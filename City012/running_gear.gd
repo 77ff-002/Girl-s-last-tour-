@@ -11,15 +11,15 @@ const HALF=.523
 
 const MASS=1200.
 const INV_MASS=1./1200.
-# Rider-loaded Kettenkrad CoM (y=0.54m gives ~44 deg physical rollover tipping angle).
-const COM_LOCAL=Vector3(0.,.54,-.06)
-# Principal inverse inertia (pitch I_x=1050, yaw I_y=720, roll I_z=240 kg*m^2).
-const INV_I=Vector3(1./1050.,1./720.,1./240.)
-const MOUNT_Y=.48
-const REST_LEN=.61
-const EQ_COMP=.13
-const MAX_DROOP=.078
-const MAX_COMP=.095
+# Low-slung heavy tracked chassis CoM (y=0.44m -> ~50 deg physical tipping angle; rock-solid in turns).
+const COM_LOCAL=Vector3(0.,.44,-.08)
+# Principal inverse inertia (pitch I_x=1350, yaw I_y=820, roll I_z=520 kg*m^2 — heavy, planted feel).
+const INV_I=Vector3(1./1350.,1./820.,1./520.)
+const MOUNT_Y=.52
+const REST_LEN=.72
+const EQ_COMP=.20
+const MAX_DROOP=.088
+const MAX_COMP=.105
 
 const SUSP_PTS=[
  Vector3(.523,MOUNT_Y,.68),
@@ -46,10 +46,12 @@ var lin_vel=Vector3.ZERO
 var ang_vel=Vector3.ZERO
 var active_sim=false
 
-# Cached hull collision shapes for exact 3D rigid-body contact resolution.
+# Cached smooth rounded hull collision shapes (zero sharp box corners to snag on walls/poles/ramps!).
 var hull_shapes=[]
 var hull_offsets=[]
+var hull_rots=[]
 var col_query=PhysicsShapeQueryParameters3D.new()
+var wall_headon=false
 
 # Suspension & visual outputs (keeps full compatibility with qa15/qa20/qa24).
 var sprung=Vector3.ZERO
@@ -122,16 +124,26 @@ func _init(body):
  reset()
 
 func _init_hull_shapes():
- # 3 compound hull colliders: main tub (+0.30m clearance so flat road never scrapes),
- # upper cowl/roll-bar (supports inverted/sideways rollover resting), and rounded front nose.
- var hbox=BoxShape3D.new()
- hbox.size=Vector3(1.04,.44,1.66)
- var ubox=BoxShape3D.new()
- ubox.size=Vector3(.86,.42,1.42)
+ # 4 smooth rounded hull colliders (zero sharp box corners!):
+ # twin side bumper capsules (+0.44m ground clearance -> clears 35-deg ramp entries & curbs),
+ # upper roll-cowl capsule (smooth rollover resting), and rounded front fork sphere.
+ var cap_side=CapsuleShape3D.new()
+ cap_side.radius=.24
+ cap_side.height=1.64
+ var cap_top=CapsuleShape3D.new()
+ cap_top.radius=.34
+ cap_top.height=1.46
  var nsph=SphereShape3D.new()
- nsph.radius=.20
- hull_shapes=[hbox,ubox,nsph]
- hull_offsets=[Vector3(0.,.67,-.12),Vector3(0.,1.06,-.18),Vector3(0.,.78,1.02)]
+ nsph.radius=.22
+ var rot_z=Basis(Vector3.RIGHT,PI*.5)
+ hull_shapes=[cap_side,cap_side,cap_top,nsph]
+ hull_offsets=[
+  Vector3(.28,.68,-.08),
+  Vector3(-.28,.68,-.08),
+  Vector3(0.,1.02,-.18),
+  Vector3(0.,.74,1.06),
+ ]
+ hull_rots=[rot_z,rot_z,rot_z,Basis.IDENTITY]
  col_query.collision_mask=1
 
 func _inv_inertia_mul(b:Basis,v:Vector3)->Vector3:
@@ -244,50 +256,57 @@ func animate_track(k,travel):
 func _resolve_hull_contacts(space,excl,com_w:Vector3,b:Basis)->Vector3:
  col_query.exclude=excl
  var new_com=com_w
- var bounce_e=.14
- var mu=.54
+ var mu_ground=.52
+ var rig_up=b.y
+ var rig_fwd=b.z
  for pass_idx in 2:
   var any_hit=false
-  for s_idx in 3:
+  for s_idx in hull_shapes.size():
    col_query.shape=hull_shapes[s_idx]
    var shape_pos=new_com+b*(hull_offsets[s_idx]-COM_LOCAL)
-   col_query.transform=Transform3D(b,shape_pos)
+   col_query.transform=Transform3D(b*hull_rots[s_idx],shape_pos)
    var pts=space.collide_shape(col_query,6)
    if pts.is_empty():continue
    any_hit=true
+   # Pick the exact deepest contact pair so contact point p_c and normal n always match 1:1!
    var best_sep=Vector3.ZERO
    var best_depth=0.
-   var avg_pt=Vector3.ZERO
-   var cnt=0
+   var best_pt=Vector3.ZERO
    for k in range(0,pts.size(),2):
     var p_self=pts[k]
     var p_world=pts[k+1]
     var sep=p_world-p_self
     var d=sep.length()
-    if d<.0005:continue
-    avg_pt+=p_world
-    cnt+=1
     if d>best_depth:
      best_depth=d
      best_sep=sep
-   if cnt==0 or best_depth<.0005:continue
+     best_pt=p_world
+   if best_depth<.0005:continue
    var n=best_sep/best_depth
-   var p_c=avg_pt/float(cnt)
-   # Positional depenetration (85% per pass for jitter-free resting contact).
-   new_com+=n*minf(best_depth*.85,.35)
+   var p_c=best_pt
+   var is_wall=absf(n.y)<.55
+   if is_wall and n.dot(rig_fwd)<-.50:
+    wall_headon=true
+   # Positional depenetration (85% per pass for jitter-free resting & smooth wall sliding).
+   new_com+=n*minf(best_depth*.85,.32)
    var r=p_c-new_com
    var v_pt=lin_vel+ang_vel.cross(r)
    var vn=v_pt.dot(n)
    if vn<0.:
     var rcn=r.cross(n)
     var denom=INV_MASS+(_inv_inertia_mul(b,rcn).cross(r)).dot(n)
-    # Walls rebound crisply; flat floor landings absorb into suspension without bouncing like rubber.
-    var is_wall=absf(n.y)<.55
-    var rest=(.28 if is_wall else .03) if -vn>1.5 else 0.
+    # Walls rebound crisply without catapulting; flat floors absorb cleanly.
+    var rest=(.24 if is_wall else .02) if -vn>1.8 else 0.
     var jn=-(1.+rest)*vn/maxf(denom,.00001)
     lin_vel+=n*(jn*INV_MASS)
-    ang_vel+=_inv_inertia_mul(b,rcn*jn)
-    # Tangential Coulomb friction at contact point.
+    var d_ang=_inv_inertia_mul(b,rcn*jn)
+    # Side wall scrapes deflect yaw smoothly instead of snapping into instant barrel rolls!
+    if is_wall and rig_up.y>.58:
+     var yaw_part=rig_up*d_ang.dot(rig_up)
+     var tilt_part=d_ang-yaw_part
+     d_ang=yaw_part*.52+tilt_part*.16
+    ang_vel+=d_ang
+    # Low sliding friction on walls (glides smoothly past poles/guardrails), solid friction on ground.
     var v_after=lin_vel+ang_vel.cross(r)
     var vt=v_after-n*v_after.dot(n)
     var vtl=vt.length()
@@ -295,10 +314,13 @@ func _resolve_hull_contacts(space,excl,com_w:Vector3,b:Basis)->Vector3:
      var t_dir=vt/vtl
      var rct=r.cross(t_dir)
      var denom_t=INV_MASS+(_inv_inertia_mul(b,rct).cross(r)).dot(t_dir)
-     var mu_use=.22 if is_wall else mu
+     var mu_use=.05 if is_wall else mu_ground
      var jt=clampf(-vtl/maxf(denom_t,.00001),-mu_use*jn,mu_use*jn)
      lin_vel+=t_dir*(jt*INV_MASS)
-     ang_vel+=_inv_inertia_mul(b,rct*jt)
+     var dt_ang=_inv_inertia_mul(b,rct*jt)
+     if is_wall and rig_up.y>.58:
+      dt_ang=rig_up*dt_ang.dot(rig_up)*.45+(dt_ang-rig_up*dt_ang.dot(rig_up))*.15
+     ang_vel+=dt_ang
   if not any_hit:break
  return new_com
 
@@ -331,7 +353,7 @@ func step_physics(host,dt,throttle,steering,fast,braking):
  var rig_fwd0=b0.z
  var xf0=Transform3D(b0,pos)
 
- # 1. Cast 7 real suspension rays once per physics frame (re-evaluated analytically at 240 Hz in substeps).
+ # 1. Cast 7 real suspension rays from +0.46m above mounts (never starts inside steep ramps/curbs!).
  var hit_cnt=0
  var track_hit_cnt=0
  var comp_sum=0.
@@ -339,9 +361,10 @@ func step_physics(host,dt,throttle,steering,fast,braking):
  var ray_q=PhysicsRayQueryParameters3D.new()
  ray_q.collision_mask=1
  ray_q.exclude=excl
+ var v_fwd_probe=lin_vel.dot(rig_fwd0)
  for i in 7:
   var mount_w=xf0*SUSP_PTS[i]
-  ray_q.from=mount_w+rig_up0*.10
+  ray_q.from=mount_w+rig_up0*.46
   ray_q.to=mount_w-rig_up0*REST_LEN
   var hit=space.intersect_ray(ray_q)
   var got=false
@@ -355,21 +378,24 @@ func step_physics(host,dt,throttle,steering,fast,braking):
     hp=hit.position
     hn=hit.normal
     got=true
-  # Forward wheel-arc probe on front wheel & front track sprockets so wheels physically climb curbs!
-  if i in [0,3,6] and rig_up0.y>.55:
-   var probe_fwd=mount_w+rig_fwd0*(.32 if i==6 else .24)
-   ray_q.from=probe_fwd+rig_up0*.18
+  # Step-only forward wheel-arc probe: ONLY activates on true step-ups/concave transitions
+  # (above the current ground tangent plane by >5cm), NEVER interferes with continuous slopes!
+  if i in [0,3,6] and rig_up0.y>.72 and (v_fwd_probe>.2 or throttle>.1):
+   var probe_fwd=mount_w+rig_fwd0*(.28 if i==6 else .22)
+   ray_q.from=probe_fwd+rig_up0*.46
    ray_q.to=probe_fwd-rig_up0*(REST_LEN-.04)
    var fhit=space.intersect_ray(ray_q)
-   if fhit and fhit.normal.y>.65:
-    var fd=(probe_fwd-fhit.position).dot(rig_up0)
-    if fd<REST_LEN-.04:
-     var fcomp=((REST_LEN-.04)-fd)*.90
-     if fcomp>best_comp:
-      best_comp=fcomp
-      hp=mount_w-rig_up0*(REST_LEN-fcomp)
-      hn=fhit.normal.lerp(rig_up0,.35).normalized()
-      got=true
+   if fhit and fhit.normal.y>.82:
+    var above_plane=(fhit.position-hp).dot(hn) if got else 1.
+    if above_plane>.05 and above_plane<.44:
+     var fd=(probe_fwd-fhit.position).dot(rig_up0)
+     if fd<REST_LEN-.04:
+      var fcomp=((REST_LEN-.04)-fd)*.92
+      if fcomp>best_comp:
+       best_comp=fcomp
+       hp=mount_w-rig_up0*(REST_LEN-fcomp)
+       hn=fhit.normal.lerp(hn,.45).normalized()
+       got=true
   susp_hit[i]=1 if got else 0
   hit_pos[i]=hp
   hit_norm[i]=hn
@@ -384,7 +410,7 @@ func step_physics(host,dt,throttle,steering,fast,braking):
  grounded_count=hit_cnt
  var landing_load=true
  if host.air_time>.35 and rig_up0.y>.75:
-  landing_load=hit_cnt>=4 and (comp_sum/float(maxi(hit_cnt,1)))>=.065
+  landing_load=hit_cnt>=4 and (comp_sum/float(maxi(hit_cnt,1)))>=.095
  grounded=hit_cnt>=2 and landing_load and rig_up0.y>.42
  ground_normal=n_sum.normalized() if hit_cnt>0 else Vector3.UP
 
@@ -417,8 +443,10 @@ func step_physics(host,dt,throttle,steering,fast,braking):
 
  if grounded and not overturned:
   if not (host.city and host.city.pilot.active):
-   if absf(host.speed-v_fwd0)>1.8:
-    host.speed=lerpf(host.speed,v_fwd0,1.-exp(-dt*10.))
+   if wall_headon and host.speed>v_fwd0+.4:
+    host.speed=maxf(0.,v_fwd0)
+   elif absf(host.speed-v_fwd0)>1.1:
+    host.speed=lerpf(host.speed,v_fwd0,1.-exp(-dt*14.))
    host.handling.manual(host,throttle,steering,fast,braking,dt)
   host.air_time=0.
   host.air_velocity=Vector3.ZERO
@@ -438,6 +466,7 @@ func step_physics(host,dt,throttle,steering,fast,braking):
  var target_v=host.speed
  var grip_scale=clampf(float(track_hit_cnt)/4.,0.35,1.0)
  var com_w=pos+b0*COM_LOCAL
+ wall_headon=false
 
  for step_i in substeps:
   var b=Basis(ori)
@@ -460,8 +489,10 @@ func step_physics(host,dt,throttle,steering,fast,braking):
    var comp=clampf(REST_LEN-dist,0.,REST_LEN-.02)
    sub_comp[i]=comp
    if comp<=0.:continue
-   # Physical rubber bump-stop on the 6 main track stations (front motorcycle fork i=6 compresses freely!).
-   var min_dist=MOUNT_Y-.042
+   # Off-road track bump-stop: 14cm full compression travel on slopes/bumps so tracks hug steep ramps flush;
+   # tightens to 4.2cm hydraulic drop-stop on >6 m/s hard vertical landings to prevent underground sinking.
+   var v_into=lin_vel.dot(hit_norm[i])
+   var min_dist=MOUNT_Y-(.042 if v_into<-6. else .14)
    if i<6 and dist<min_dist and rig_up.y>.75:
     var over=min_dist-dist
     if over>bump_push:
@@ -473,9 +504,9 @@ func step_physics(host,dt,throttle,steering,fast,braking):
    var w_share=SUSP_WEIGHT[i]
    var k_i=k_total*w_share
    var m_eff=MASS*w_share
-   var damp_ratio=1.45 if v_spring>0. else .98
+   var damp_ratio=1.45 if v_spring>0. else .92
    var c_i=2.*damp_ratio*sqrt(k_i*m_eff)
-   var f_mag=clampf(k_i*comp-c_i*v_spring,0.,MASS*9.81*w_share*4.5)
+   var f_mag=clampf(k_i*comp-c_i*v_spring,0.,MASS*9.81*w_share*5.5)
    var push_dir=hit_norm[i] if rig_up.y<.85 else rig_up.lerp(hit_norm[i],.40).normalized()
    var f_vec=push_dir*f_mag
    force+=f_vec
@@ -487,24 +518,28 @@ func step_physics(host,dt,throttle,steering,fast,braking):
   if bump_push>0.:
    com_w+=bump_norm*bump_push
    var vn_b=lin_vel.dot(bump_norm)
-   if vn_b<0.:lin_vel-=bump_norm*vn_b*.98
-   # Bump-stop already absorbed the landing impact — prevent pre-impact damper spike from catapulting the vehicle!
-   if force.y>MASS*9.81*1.05:force.y=MASS*9.81*1.05
-   ang_vel-=rig_right*(ang_vel.dot(rig_right)*.45)
+   if vn_b<-4.5 and hit_cnt>=4:
+    # Hard drop landing (e.g. 16m/46m fall): absorb vertical impact cleanly without trampoline rebound!
+    lin_vel-=bump_norm*vn_b*.98
+    if force.y>MASS*9.81*1.05:force.y=MASS*9.81*1.05
+    ang_vel-=rig_right*(ang_vel.dot(rig_right)*.45)
+   elif vn_b<0.:
+    lin_vel-=bump_norm*vn_b*.35
 
-  # Gentle anti-roll bar fades out past ~28 deg tilt so steep side-slopes & crashes genuinely roll over!
-  var arb_w=smoothstep(.66,.92,rig_up.y)
+  # True-sign progressive anti-roll bar: pushes compressed side UP & extended side DOWN!
+  # Keeps turns & 25-35 deg side-slopes rock-solid, smoothly yields past ~44 deg for genuine rollovers.
+  var arb_w=smoothstep(.60,.82,rig_up.y)
   if hit_cnt>=2 and arb_w>.01:
    for pair in [[0,3],[1,4],[2,5]]:
     var il=pair[0]
     var ir=pair[1]
     if susp_hit[il] or susp_hit[ir]:
      var diff=sub_comp[il]-sub_comp[ir]
-     var arb=clampf(diff*3200.*arb_w,-2400.,2400.)
-     torque+=(b*(SUSP_PTS[il]-COM_LOCAL)).cross(-rig_up*arb)
-     torque+=(b*(SUSP_PTS[ir]-COM_LOCAL)).cross(rig_up*arb)
+     var arb=clampf(diff*5200.*arb_w,-4800.,4800.)
+     torque+=(b*(SUSP_PTS[il]-COM_LOCAL)).cross(rig_up*arb)
+     torque+=(b*(SUSP_PTS[ir]-COM_LOCAL)).cross(-rig_up*arb)
 
-  # Longitudinal drive traction, crisp lateral track grip, and steering yaw torque while grounded & upright.
+  # Longitudinal drive traction (with hill-hold & gravity feedforward), crisp lateral grip, and steering yaw.
   if grounded and not overturned:
    var fwd_road=rig_fwd.slide(ground_normal)
    if fwd_road.length()<.05:fwd_road=rig_fwd
@@ -512,28 +547,39 @@ func step_physics(host,dt,throttle,steering,fast,braking):
    var side_road=ground_normal.cross(fwd_road).normalized()
    var v_fwd=lin_vel.dot(fwd_road)
    var v_lat=lin_vel.dot(side_road)
+   var g_slope=Vector3(0.,-9.81,0.).dot(fwd_road)
 
-   var f_drive=MASS*clampf((target_v-v_fwd)*24.,-38.,34.)*grip_scale
-   if absf(target_v)<.04 and absf(v_fwd)<.25 and (braking or ground_normal.y>.88):
-    f_drive=-MASS*clampf(v_fwd*28.,-24.,24.)
+   var f_drive=0.
+   if wall_headon and target_v>0.:
+    f_drive=0.
+   elif absf(throttle)<.05 and absf(target_v)<.05 and absf(v_fwd)<.45 and (braking or ground_normal.y>.72):
+    # Solid hill-hold parking brake on climbable slopes ONLY when no throttle/reverse is pressed!
+    f_drive=MASS*(-g_slope-clampf(v_fwd*24.,-22.,22.))*grip_scale
+   else:
+    f_drive=MASS*clampf((target_v-v_fwd)*24.-g_slope*.90,-36.,34.)*grip_scale
    var f_dvec=fwd_road*f_drive
    force+=f_dvec
-   torque+=(b*(Vector3(0.,.38,-.10)-COM_LOCAL)).cross(f_dvec)
+   # Subtle realistic squat/dive lever arm (0.08m below CoM, never wheelies on hills!).
+   torque+=(b*(Vector3(0.,.36,-.10)-COM_LOCAL)).cross(f_dvec)
 
    var f_lat=-MASS*clampf(v_lat*16.,-28.,28.)*grip_scale
    var f_lvec=side_road*f_lat
    force+=f_lvec
-   torque+=(b*(Vector3(0.,.06,-.08)-COM_LOCAL)).cross(f_lvec)
+   # Planted roll-center during normal driving (0.20m below CoM, capped to 0.95G); shifts to ground level past 44 deg for genuine rollovers.
+   var lat_y=lerpf(0.,.24,smoothstep(.60,.78,rig_up.y))
+   var f_lat_roll=side_road*clampf(f_lat,-MASS*9.3,MASS*9.3)
+   torque+=(b*(Vector3(0.,lat_y,-.08)-COM_LOCAL)).cross(f_lat_roll)
 
    var v_abs=absf(v_fwd)
    var angle=host.rudder*(.63+.37*absf(host.rudder))
    var gain=lerpf(1.34,.68,smoothstep(1.,12.,v_abs))
    var target_yaw=angle*gain*clampf(v_fwd/2.42,-1.,1.)
    var cur_yaw=ang_vel.dot(rig_up)
-   torque+=rig_up*(720.*clampf((target_yaw-cur_yaw)*14.,-18.,18.)*grip_scale)
-   if hit_cnt>=5 and ground_normal.y>.85:
-    torque+=-rig_right*(ang_vel.dot(rig_right)*520.)-rig_fwd*(ang_vel.dot(rig_fwd)*340.)
-   elif hit_cnt<=4 and rig_up.y>.80:
+   torque+=rig_up*(820.*clampf((target_yaw-cur_yaw)*14.,-18.,18.)*grip_scale)
+   if hit_cnt>=4 and ground_normal.y>.70:
+    torque+=-rig_right*(ang_vel.dot(rig_right)*680.)-rig_fwd*(ang_vel.dot(rig_fwd)*680.)
+   elif hit_cnt<=3 and susp_hit[6]==0 and rig_up.y>.80 and ang_vel.dot(rig_right)>0.:
+    # Only damp nose-down cliff-lip flick; NEVER fight nose-up pitching onto uphill slopes!
     torque+=-rig_right*(ang_vel.dot(rig_right)*1500.)
   elif not overturned and rig_up.y>.55:
    # Aerodynamic pitch-rate damping & gentle ballistic attitude in air (roll axis stays 100% free!).
