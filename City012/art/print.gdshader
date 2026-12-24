@@ -143,8 +143,8 @@ void fragment(){
    light+=basin*near_water*(beams*vec3(.16,.174,.168)+vec3(.026,.042,.033)*soft);
   }
   light=mix(light,raw,sky);
-  // Soft milky mist veil right across the far horizon seam (bridges sky & far water with 0px seam!).
-  float seam_veil=smoothstep(2400.,7200.,distance_m)*exp(-pow((worldray.y-base_y)/(.022+.014*mw),2.))*(.62+.28*mw)*(1.-shelter);
+  // Soft milky mist veil right along the waterline seam (never covers the distant skyline above!)
+  float seam_veil=smoothstep(2800.,7600.,distance_m)*exp(-pow((worldray.y-base_y+.006)/(.013+.008*mw),2.))*(.54+.24*mw)*(1.-shelter);
   light=mix(light,mist_col,seam_veil);
   light=mix(light,raw,.58*(1.-smoothstep(6.,11.,distance_m))*smoothstep(.59,.89,val));
   light+=grain*(.47+.35*opaque)+fiber.g*.021;
