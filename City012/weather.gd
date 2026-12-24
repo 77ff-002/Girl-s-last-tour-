@@ -134,9 +134,13 @@ func update(dt,p,id,lifting,progress):
  sky.set_shader_parameter("sun_dir",dir)
  sky.set_shader_parameter("sun_strength",(1.-night)*(1.-haze))
  sky.set_shader_parameter("dusk",amber)
+ sky.set_shader_parameter("night",night)
+ sky.set_shader_parameter("haze",haze)
+ sky.set_shader_parameter("cam_y",h.cam.global_position.y)
  sky.set_shader_parameter("wind",fmod(clock,16000.)*.0013)
  sky.set_shader_parameter("high",tint("445967","57283f","0b1428").lerp(Color("7e939a"),haze*.55))
  sky.set_shader_parameter("low",tint("bec9c6","e67c58","273e4e").lerp(Color("adbcc4"),haze*.78))
+ h.env.fog_sky_affect=0.
  h.sun.look_at(h.sun.global_position-(dir if sun_angle>0 else Vector3(dir.x,-dir.y,dir.z)),Vector3.UP)
  h.sun.light_energy=lerpf(.71,1.03,amber)*(1.-.68*night)*(1.-haze*.69)
  h.sun.light_color=tint("fff6e3","ffab72","9cbad8")
@@ -179,6 +183,12 @@ func update(dt,p,id,lifting,progress):
  h.style.screen.set_shader_parameter("wash",wash)
  h.style.screen.set_shader_parameter("basin",dock*wash)
  sky.set_shader_parameter("wash",wash)
+ var horiz_mist=tint("c2d0cf","e48e6c","233a4c").lerp(Color("b6c7ce"),haze*.78)
+ horiz_mist=horiz_mist.lerp(Color(.88,.948,.965),wash)
+ sky.set_shader_parameter("mist_col",horiz_mist)
+ h.style.screen.set_shader_parameter("mist_col",horiz_mist)
+ h.style.screen.set_shader_parameter("cam_y",h.cam.global_position.y)
+ h.style.screen.set_shader_parameter("weather_haze",haze)
  if absf(last_wash-wash)>.015 or (wash==0. and last_wash!=0.):
   last_wash=wash
   spray.set_shader_parameter("wash",wash)

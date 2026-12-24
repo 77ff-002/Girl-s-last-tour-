@@ -13,6 +13,9 @@ uniform vec2 disc;
 uniform bool mono=false;
 uniform bool night=false;
 uniform float shelter=0.;
+uniform vec3 mist_col=vec3(.865,.942,.962);
+uniform float cam_y=150.;
+uniform float weather_haze=0.;
 const vec3 L=vec3(.27,.61,.12);
 float z(vec2 uv){return textureLod(depth_map,uv,0.).r+clip.x/clip.y;}
 float tone(vec2 uv){return dot(textureLod(scene,uv,0.).rgb,L);}
@@ -42,7 +45,7 @@ void fragment(){
  }
  cavity*=1.-smoothstep(52.,240.,distance_m);
  float luminous=smoothstep(.55,.92,val)*smoothstep(.025,.21,val-dot(veil,L));
- ink*=(1.-luminous)*(1.-.69*smoothstep(75.,650.,distance_m));
+ ink*=(1.-luminous)*(1.-.69*smoothstep(75.,650.,distance_m))*(1.-smoothstep(650.,1400.,distance_m));
  ink*=1.-shelter*(.15+.80*smoothstep(5.,23.,distance_m));
  float b=clamp(val+(night?.115:.02)+.23*(val-dot(veil,L)),.0,1.);
  float grain=.043*fiber.r+.068*fiber.b;
@@ -112,11 +115,19 @@ void fragment(){
   vec3 spread=textureLod(scene,uv,4.6).rgb;
   light+=(max(spread-.603,vec3(0.))*.18+max(veil-.732,vec3(0.))*.21)*(1.-.82*haze);
   light=mix(light,vec3(.68,.856,.933),.19*haze);
+  // Seamless atmospheric horizon mist dissolve so far ocean/terrain blends smoothly into the layered skyline!
+  vec3 viewray=vec3((uv*2.-1.)/vec2(PROJECTION_MATRIX[0][0],PROJECTION_MATRIX[1][1]),-1.);
+  vec3 worldray=normalize(mat3(INV_VIEW_MATRIX)*viewray);
+  float base_y=-clamp(cam_y/14000.,0.,.082);
+  float ray_u=atan(worldray.x,worldray.z)/6.2831853+.5;
+  float mw=textureLod(paper,vec2(ray_u*8.,(worldray.y-base_y)*5.+.3),1.).r;
+  float far_dissolve=smoothstep(1100.,5200.,distance_m);
+  float horizon_band=smoothstep(480.,2200.,distance_m)*exp(-pow((worldray.y-base_y)/(.044+.024*mw),2.))*(.68+.32*mw);
+  float mist_blend=clamp(max(far_dissolve,horizon_band),0.,1.)*opaque*(1.-shelter);
+  light=mix(light,mist_col,mist_blend);
   // Soft shafts cut through the damp air between the overhead decks.
   // Project three samples towards the opening in world space, not screen UVs.
   if(basin>.001){
-   vec3 viewray=vec3((uv*2.-1.)/vec2(PROJECTION_MATRIX[0][0],PROJECTION_MATRIX[1][1]),-1.);
-   vec3 worldray=mat3(INV_VIEW_MATRIX)*viewray;
    float shafts=0.;
    for(int i=0;i<3;i++){
     float t=min(190.,distance_m)*(.32+.26*float(i));
@@ -132,9 +143,21 @@ void fragment(){
    light+=basin*near_water*(beams*vec3(.16,.174,.168)+vec3(.026,.042,.033)*soft);
   }
   light=mix(light,raw,sky);
+  // Soft milky mist veil right across the far horizon seam (bridges sky & far water with 0px seam!).
+  float seam_veil=smoothstep(2400.,7200.,distance_m)*exp(-pow((worldray.y-base_y)/(.022+.014*mw),2.))*(.62+.28*mw)*(1.-shelter);
+  light=mix(light,mist_col,seam_veil);
   light=mix(light,raw,.58*(1.-smoothstep(6.,11.,distance_m))*smoothstep(.59,.89,val));
   light+=grain*(.47+.35*opaque)+fiber.g*.021;
   c=mix(c,light,k);
+ }
+ // Also dissolve far opaque horizon seam smoothly in overcast / dusk / night / mono modes.
+ if(wash<.99 && shelter<.95){
+  float sky_m=1.-smoothstep(clip.x/clip.y*1.008,clip.x/clip.y*1.05,d);
+  float far_m=smoothstep(mix(1600.,480.,weather_haze),mix(7600.,2600.,weather_haze),distance_m)*(1.-sky_m)*(1.-shelter)*(1.-wash*(1.-slit));
+  if(far_m>.002){
+   vec3 target_m=mono?vec3(dot(mist_col,L)):mix(mist_col,vec3(.86,.24,.18),slit);
+   c=mix(c,target_m,far_m*.92);
+  }
  }
  // Test the solar disc against foreground depth before adding glare.
  if(sun_radius>0.){
