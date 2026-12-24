@@ -137,6 +137,7 @@ func update(dt,p,id,lifting,progress):
  sky.set_shader_parameter("night",night)
  sky.set_shader_parameter("haze",haze)
  sky.set_shader_parameter("cam_y",h.cam.global_position.y)
+ sky.set_shader_parameter("cam_pos",h.cam.global_position)
  sky.set_shader_parameter("wind",fmod(clock,16000.)*.0013)
  sky.set_shader_parameter("high",tint("445967","57283f","0b1428").lerp(Color("7e939a"),haze*.55))
  sky.set_shader_parameter("low",tint("bec9c6","e67c58","273e4e").lerp(Color("adbcc4"),haze*.78))
