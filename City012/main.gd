@@ -264,6 +264,7 @@ func reset():
  if bike:
   bike.position=checkpoint
   bike.rotation=Vector3(0,last_yaw+PI,0)
+  if gear:gear.sync_pose(checkpoint,last_yaw+PI)
 
 func home():
  state="title"
@@ -408,7 +409,7 @@ func use_car():
   say("这里适合步行")
   return
  if driving:
-  if air_time>0. or not player.is_on_floor():say("落地后才能下车");return
+  if not (gear and gear.overturned) and (air_time>0. or not player.is_on_floor()):say("落地后才能下车");return
   if abs(speed)>1.2:say("先停稳车再下来");return
   if not stroll:
    stroll=preload("res://walk18.gd").new()
@@ -416,6 +417,9 @@ func use_car():
   if not stroll.start():say("这里太窄，换个地方停车")
   else:handling.clear()
  elif player.position.distance_to(bike.position)<4:
+  if gear and gear.overturned:
+   gear.start_righting(self)
+   return
   if stroll and stroll.active:stroll.mounting.ask(stroll)
   else:take_seat()
  else:say("靠近车身再按 E")
@@ -428,6 +432,7 @@ func take_seat():
  zoom=0.
  player.position=bike.position+Vector3.UP*.80
  player.rotation.y=atan2(-bike.basis.z.x,-bike.basis.z.z)
+ if gear:gear.sync_pose(bike.position,atan2(bike.basis.z.x,bike.basis.z.z))
  rudder=0.
  pitch=-.16
  look=0.
@@ -533,6 +538,7 @@ func fly_step(dt):
   air_velocity=Vector3.ZERO
   player.velocity=Vector3.ZERO
   player.rotation=Vector3(0,fly_yaw,0)
+  if gear:gear.sync_pose(player.position-Vector3.UP*.79,fly_yaw+PI,Vector3.ZERO)
   pitch=clampf(fly_pitch,-.48,-.16)
   look=orbit
   zoom=0.
@@ -619,6 +625,9 @@ func _unhandled_input(e):
    city.pilot.stop(self,"已切换为手动驾驶")
   if city.trip.climb!="" and k!=KEY_H:return
   if air_time>.1 and k==KEY_F and not flying:return
+  if k==KEY_R and gear and gear.overturned and not flying:
+   gear.start_righting(self)
+   return
   if city.handle(k):return
   if k not in [KEY_H,KEY_C,KEY_L,KEY_K,KEY_Q,KEY_E,KEY_SPACE]:return
   if city.lifting and k not in [KEY_H,KEY_C]:return
@@ -678,34 +687,61 @@ func _physics_process(dt):
  var steering=float(Input.is_key_pressed(KEY_A))-float(Input.is_key_pressed(KEY_D))
  var fast=Input.is_key_pressed(KEY_SHIFT)
  var dir=Vector3.ZERO
- if driving:
+ if driving and gear:
+  # Real 240 Hz 6-DOF Rigid-Body + 7-Point Raycast Suspension Kettenkrad!
   var braking=Input.is_key_pressed(KEY_CTRL)
   var manual=braking or throttle!=0. or steering!=0.
-  if manual:
+  if manual and not gear.overturned:
    if city.pilot.active:city.pilot.stop(self,"已切换为手动驾驶")
    city.pilot.braking=false
-  if city.pilot.active:city.pilot.update(city,dt)
+  if city.pilot.active and not gear.overturned:
+   # Autopilot controls speed & heading smoothly; sync any yaw adjustment onto the rigid body.
+   var pre_yaw=player.rotation.y
+   city.pilot.update(city,dt)
+   var ap_dyaw=angle_difference(pre_yaw,player.rotation.y)
+   if absf(ap_dyaw)>.0001:
+    gear.ori=(Quaternion(Vector3.UP,ap_dyaw)*gear.ori).normalized()
   if city.pilot.braking:
    braking=true
    if absf(speed)<.01:city.pilot.braking=false
-  if air_time>0.:
-   dir=air_velocity
-   rudder=move_toward(rudder,steering,dt*3.3)
-  else:
-   if not city.pilot.active:
-    handling.manual(self,throttle,steering,fast,braking,dt)
-   dir=-player.basis.z*speed
+  # Detect external teleports (e.g. QA park() or city.depart() moving player.position directly).
+  var expected_p=gear.pos+Vector3.UP*.79
+  if gear.active_sim and player.position.distance_to(expected_p)>1.4:
+   gear.sync_pose(player.position-Vector3.UP*.79,player.rotation.y+PI,Vector3.ZERO)
   if front:front.rotation.y=rudder*.42
- elif stroll and stroll.active:
-  if journey and journey.poor():fast=false
-  dir=stroll.motion((-player.basis.z*throttle-player.basis.x*steering).normalized(),fast,dt)
+  var before_rig=gear.pos
+  gear.step_physics(self,dt,throttle,steering,fast,braking)
+  # Sync CharacterBody3D shadow capsule so native player.is_on_floor() / get_floor_normal() stay 100% accurate!
+  var fwd_h=bike.basis.z.slide(Vector3.UP)
+  if fwd_h.length()>.15:
+   player.rotation.y=atan2(-fwd_h.x,-fwd_h.z)
+  if gear.grounded:
+   player.position=gear.pos+Vector3.UP*.795
+   player.floor_snap_length=.35
+   player.velocity=Vector3(0.,-12.,0.)
+   player.move_and_slide()
+   player.position=gear.pos+Vector3.UP*.79
+   player.velocity=gear.lin_vel
+  else:
+   player.position=gear.pos+Vector3.UP*.79
+   player.floor_snap_length=0.
+   player.velocity=Vector3(0.,.05,0.)
+   player.move_and_slide()
+   player.position=gear.pos+Vector3.UP*.79
+   player.velocity=gear.lin_vel
+  if player.position.y<-760. or air_time>90.:
+   reset()
+   return
+  if journey:journey.update(dt,(gear.pos-before_rig).slide(Vector3.UP).length())
  else:
-  dir=(-player.basis.z*throttle-player.basis.x*steering).normalized()*(7. if fast else 3.7)
- var airborne=air_time>0.
- var vy=player.velocity.y if airborne else 0.
- var floor_slope=player.get_floor_normal() if not airborne and player.is_on_floor() else Vector3.UP
- jump_buffer=maxf(0.,jump_buffer-dt)
- if not driving:
+  if stroll and stroll.active:
+   if journey and journey.poor():fast=false
+   dir=stroll.motion((-player.basis.z*throttle-player.basis.x*steering).normalized(),fast,dt)
+  else:
+   dir=(-player.basis.z*throttle-player.basis.x*steering).normalized()*(7. if fast else 3.7)
+  var airborne=air_time>0.
+  var vy=player.velocity.y if airborne else 0.
+  jump_buffer=maxf(0.,jump_buffer-dt)
   if not airborne and player.is_on_floor():coyote=.10
   else:coyote=maxf(0.,coyote-dt)
   var can_jump=not stroll or not stroll.active or (stroll.age>=.84 and not stroll.mounting.requested and not stroll.mounting.boarding)
@@ -717,54 +753,27 @@ func _physics_process(dt):
    coyote=0.
    if stroll and stroll.active:stroll.chito.trigger_jump()
    if not silent_test:audio.step.play()
- var gravity=GRAVITY if driving else 19.
- vy=maxf(-FALL_LIMIT,vy-gravity*dt)
- player.floor_snap_length=0. if airborne else (.23 if driving else .38)
- player.velocity=Vector3(dir.x,vy,dir.z)
- var before=player.position
- player.move_and_slide()
- impact=0.
- foot_impact=0.
- if player.is_on_floor():
-  if airborne:
-   if driving and air_time>.12:
-    impact=maxf(0.,-vy)
-    suspension_kick=clampf((impact-2.5)/30.,0.,1.)
-   elif not driving and air_time>.08:
+  vy=maxf(-FALL_LIMIT,vy-19.*dt)
+  player.floor_snap_length=0. if airborne else .38
+  player.velocity=Vector3(dir.x,vy,dir.z)
+  var before=player.position
+  player.move_and_slide()
+  impact=0.
+  foot_impact=0.
+  if player.is_on_floor():
+   if airborne and air_time>.08:
     foot_impact=maxf(0.,-vy)
     if stroll and stroll.active:stroll.on_land(foot_impact)
-   if dropping:
-    say("已着地　可以继续驾驶",1.6)
-   dropping=false
-  air_time=0.
-  air_velocity=Vector3.ZERO
- else:
-  if not airborne:
-   air_velocity=Vector3(dir.x,0.,dir.z)
-   if driving and dir.length_squared()>.01:
-    var trail=before-dir.normalized()*.79
-    var probe=PhysicsRayQueryParameters3D.create(trail+Vector3.UP*.45,trail-Vector3.UP*1.8,1,[player.get_rid()])
-    var ground_hit=get_world_3d().direct_space_state.intersect_ray(probe)
-    if ground_hit and ground_hit.normal.y>.69:floor_slope=ground_hit.normal
-    elif floor_slope.y<.93:floor_slope=Vector3.UP
-    player.velocity.y=clampf(vy-floor_slope.dot(dir)/maxf(.69,floor_slope.y),-6.,6.)
-  if player.is_on_wall():air_velocity=Vector3(player.velocity.x,0.,player.velocity.z)
-  air_time+=dt
- if driving:
-  var actual=(player.position-before).dot(-player.basis.z)
-  if player.is_on_wall() and abs(actual)<abs(speed)*dt*.4:speed=actual/dt
-  var delta_yaw=angle_difference(starting_heading,player.rotation.y)
-  var travel=actual
-  if player.is_on_floor():
-   var slope=player.get_floor_normal()
-   travel=actual*sqrt(1.+pow(slope.dot(player.basis.z)/maxf(slope.y,.68),2))
-  handling.sense(self,dt,old_speed,delta_yaw)
-  gear.update(self,dt,travel,delta_yaw)
-  grade=lerpf(grade,asin(clampf(bike.basis.z.y,-1.,1.)),1.-exp(-dt*8.))
- if player.position.y<-760. or air_time>90.:
-  reset()
-  return
- if journey:journey.update(dt,(player.position-before).slide(Vector3.UP).length())
+   air_time=0.
+   air_velocity=Vector3.ZERO
+  else:
+   if not airborne:air_velocity=Vector3(dir.x,0.,dir.z)
+   if player.is_on_wall():air_velocity=Vector3(player.velocity.x,0.,player.velocity.z)
+   air_time+=dt
+  if player.position.y<-760. or air_time>90.:
+   reset()
+   return
+  if journey:journey.update(dt,(player.position-before).slide(Vector3.UP).length())
  var glimpse=slot_weight(player.position) if driving and not flying and detail_view==0 else 0.
  var focus=glimpse>0. and Input.is_key_pressed(KEY_X)
  var glance_goal=1. if focus else 0.
@@ -782,7 +791,7 @@ func _physics_process(dt):
   cam.rotation.x=clampf(cam.rotation.x-.33*drop_pitch,-1.46,1.32)
   pivot.y-=suspension_kick*.14
   suspension_kick*=exp(-dt*11.)
-  var arm=5.8+drop_pitch*.91
+  var arm=5.8+drop_pitch*.91+(1.3 if gear and gear.overturned else 0.)
   if detail_view>=3:
    var id=detail_view-3
    pivot=bike.global_transform*[Vector3(0,1.413,.445),Vector3(0,1.538,-.918),Vector3(0,.958,0)][id]

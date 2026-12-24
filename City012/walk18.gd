@@ -91,13 +91,16 @@ func landing_at(p,origin,mask=3):
 func start():
  basin_view=false
  var bike=h.bike
- parked.transform=bike.transform
- var f=bike.basis.z.slide(Vector3.UP).normalized()
+ var flipped=h.gear!=null and h.gear.overturned
+ parked.transform=Transform3D(Basis(Vector3.UP,h.player.rotation.y+PI),bike.position) if flipped else bike.transform
+ var f=bike.basis.z.slide(Vector3.UP)
+ if f.length()<.2:f=-h.player.basis.z
+ f=f.normalized()
  var right=f.cross(Vector3.UP)
  for s in [-1.,1.]:
   side=right*s
   var port=signf(side.dot(bike.basis.x))
-  if not mounting.room(self,port,0) or not mounting.room(self,port,1):continue
+  if not flipped and (not mounting.room(self,port,0) or not mounting.room(self,port,1)):continue
   for back in [0.,.56,-.61]:
    var p=landing_at(bike.position+side*1.42+f*back,bike.position,1)
    if p==null:continue
