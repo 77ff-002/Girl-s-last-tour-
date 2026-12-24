@@ -1,0 +1,27 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="PackedScene" path="Crossing.glb" id="1_model"]
+[ext_resource type="Script" path="structure.gd" id="2_script"]
+
+[node name="Crossing" type="Node3D"]
+script = ExtResource("2_script")
+
+[node name="Structure" parent="." instance=ExtResource("1_model")]
+
+[node name="West" type="Marker3D" parent="."]
+position = Vector3(-70, 0.05, 0)
+
+[node name="East" type="Marker3D" parent="."]
+position = Vector3(70, 0.05, 0)
+
+[node name="Lookout" type="Marker3D" parent="."]
+position = Vector3(1.6, 4.65, 8.9)
+
+[node name="WestSlope" type="Marker3D" parent="."]
+position = Vector3(-73,0.05,-6)
+
+[node name="EastSlope" type="Marker3D" parent="."]
+position = Vector3(73,0.05,-6)
+
+[node name="Surface" type="Marker3D" parent="."]
+position = Vector3(0,11.75,-6)

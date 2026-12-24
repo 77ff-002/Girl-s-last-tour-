@@ -1,0 +1,15 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="PackedScene" path="Afterglow.glb" id="1"]
+[ext_resource type="Script" path="deck.gd" id="2"]
+
+[node name="Sunset" type="Node3D"]
+script = ExtResource("2")
+
+[node name="Model" parent="." instance=ExtResource("1")]
+
+[node name="Landing" type="Marker3D" parent="."]
+position = Vector3(0,-10,56)
+
+[node name="Viewpoint" type="Marker3D" parent="."]
+position = Vector3(0,0,-8)

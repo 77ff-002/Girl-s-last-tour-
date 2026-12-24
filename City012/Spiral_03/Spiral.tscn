@@ -1,0 +1,9 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="PackedScene" path="Spiral.glb" id="1_spiral"]
+[ext_resource type="Script" path="structure.gd" id="2_script"]
+
+[node name="SpiralTower" type="Node3D"]
+script = ExtResource("2_script")
+
+[node name="Structure" parent="." instance=ExtResource("1_spiral")]

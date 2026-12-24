@@ -1,0 +1,18 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="PackedScene" path="Factory_07.glb" id="1_model"]
+[ext_resource type="Script" path="structure.gd" id="2_script"]
+
+[node name="Factory_07" type="Node3D"]
+script = ExtResource("2_script")
+
+[node name="Structure" parent="." instance=ExtResource("1_model")]
+
+[node name="Route00" type="Marker3D" parent="."]
+position = Vector3(0, 0, 79)
+
+[node name="Route01" type="Marker3D" parent="."]
+position = Vector3(0, 0, 11)
+
+[node name="Route02" type="Marker3D" parent="."]
+position = Vector3(0, 0, -49)

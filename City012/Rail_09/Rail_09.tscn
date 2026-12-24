@@ -1,0 +1,33 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="PackedScene" path="Rail_09.glb" id="1_model"]
+[ext_resource type="Script" path="structure.gd" id="2_script"]
+
+[node name="Rail_09" type="Node3D"]
+script = ExtResource("2_script")
+
+[node name="Structure" parent="." instance=ExtResource("1_model")]
+
+[node name="Route00" type="Marker3D" parent="."]
+position = Vector3(11, 0, 50)
+
+[node name="Route01" type="Marker3D" parent="."]
+position = Vector3(11, 0, 35)
+
+[node name="Route02" type="Marker3D" parent="."]
+position = Vector3(0, 0, 35)
+
+[node name="Route03" type="Marker3D" parent="."]
+position = Vector3(0, 0, -35)
+
+[node name="Route04" type="Marker3D" parent="."]
+position = Vector3(-10, 0, -35)
+
+[node name="Route05" type="Marker3D" parent="."]
+position = Vector3(-10, 0, 0)
+
+[node name="Route06" type="Marker3D" parent="."]
+position = Vector3(0, 0, 0)
+
+[node name="Route07" type="Marker3D" parent="."]
+position = Vector3(11, 0, 0)

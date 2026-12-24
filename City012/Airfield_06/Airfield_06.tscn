@@ -1,0 +1,27 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="PackedScene" path="Airfield_06.glb" id="1_model"]
+[ext_resource type="Script" path="structure.gd" id="2_script"]
+
+[node name="Airfield_06" type="Node3D"]
+script = ExtResource("2_script")
+
+[node name="Structure" parent="." instance=ExtResource("1_model")]
+
+[node name="Route00" type="Marker3D" parent="."]
+position = Vector3(0, 0, 201)
+
+[node name="Route01" type="Marker3D" parent="."]
+position = Vector3(0, 0, -75)
+
+[node name="Route02" type="Marker3D" parent="."]
+position = Vector3(-14, 0, -75)
+
+[node name="Route03" type="Marker3D" parent="."]
+position = Vector3(-14, 0, -77)
+
+[node name="Route04" type="Marker3D" parent="."]
+position = Vector3(-14, 0, -75)
+
+[node name="Route05" type="Marker3D" parent="."]
+position = Vector3(0, 0, -75)

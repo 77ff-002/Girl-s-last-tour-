@@ -1,0 +1,33 @@
+[gd_scene load_steps=4 format=3]
+
+[ext_resource type="PackedScene" path="Aquarium_08.glb" id="1_model"]
+[ext_resource type="Script" path="structure.gd" id="2_script"]
+
+[sub_resource type="BoxShape3D" id="panel"]
+size = Vector3(44, 14, 0.14)
+
+[node name="Aquarium_08" type="Node3D"]
+script = ExtResource("2_script")
+
+[node name="Structure" parent="." instance=ExtResource("1_model")]
+
+[node name="Route00" type="Marker3D" parent="."]
+position = Vector3(0, 0, 57)
+
+[node name="Route01" type="Marker3D" parent="."]
+position = Vector3(0, 0, -3)
+
+[node name="Route02" type="Marker3D" parent="."]
+position = Vector3(17, 0, -3)
+
+[node name="Route03" type="Marker3D" parent="."]
+position = Vector3(-17, 0, -3)
+
+[node name="Route04" type="Marker3D" parent="."]
+position = Vector3(0, 0, -3)
+
+[node name="Vista" type="StaticBody3D" parent="."]
+
+[node name="Glass" type="CollisionShape3D" parent="Vista"]
+shape = SubResource("panel")
+position = Vector3(0, 7, -5.8)
