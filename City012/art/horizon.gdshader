@@ -118,49 +118,54 @@ void sky(){
   vec3 roof_lit=mix(vec3(.92,.96,.98),vec3(1.,.78,.58),dusk)*(1.-.62*night);
   float grain_tex=texture(paper,vec2(u0*24.,rel_y0*26.)).b-.5;
 
-  // === DEPTH 3 (ULTRA-FAR / 更远的远景): Image 3 colossal looming upper-stratum citadels! ===
-  vec2 ur3=ring_coords(dir,30000.,-.008);
-  vec2 s3=sample_pano(pano_ultra,ur3,-.02,.32,.85);
+  // === DEPTH 3 (ULTRA-FAR / 极远巨构): Rare, vast, ghostly misty Image 3 massifs dissolving into the sky! ===
+  vec2 ur3=ring_coords(dir,36000.,-.008);
+  vec2 s3=sample_pano(pano_ultra,ur3,-.02,.29,1.1);
   if(s3.r>.005){
-   float vf3=smoothstep(-.015,.060,ur3.y)*(1.-.26*smoothstep(.18,.31,ur3.y));
+   // Wispy drifting fog eats softly into the towering upper silhouettes so they dissolve like anime watercolor!
+   float wisp3=texture(paper,vec2(u0*5.+wind*.22,ur3.y*5.5+.2)).r;
+   float vf3=smoothstep(-.01,.075+.03*wisp3,ur3.y)*(1.-.62*smoothstep(.12,.27,ur3.y));
    float shade3=clamp(s3.g/max(s3.r,.15),.2,.95);
-   vec3 col3=mix(horiz_mist,city_ink*(.84+.26*shade3),.26*(1.-.45*haze));
-   sky=mix(sky,col3+grain_tex*.008,clamp(s3.r*1.12,0.,1.)*vf3*city_vis);
+   // Subtle & calm down at water level, slightly richer monumentality when high up in the strata!
+   float ultra_k=mix(.16,.24,smoothstep(220.,780.,cam_y))*(1.-.45*haze);
+   vec3 col3=mix(horiz_mist,city_ink*(.84+.24*shade3),ultra_k);
+   sky=mix(sky,col3+grain_tex*.007,clamp(s3.r*1.08,0.,1.)*vf3*(.68+.32*wisp3)*city_vis);
   }
 
-  // Rolling dreamy cloud-mist valley separating Ultra-Far Citadels from Far City (Image 3 depth!)
-  float mv32=puff_mist(u0,rel_y0,.052,.062,wind*.25,4.5);
-  sky=mix(sky,horiz_mist,mv32*.48*city_vis);
+  // Wide dreamy cloud-mist valley separating Ultra-Far Massifs from Far City (generous negative space!)
+  float mv32=puff_mist(u0,rel_y0,.048,.066,wind*.24,3.8);
+  sky=mix(sky,horiz_mist,mv32*.56*city_vis);
 
-  // === DEPTH 2 (FAR / 远景): Tiered industrial complexes & elevated steel truss spans ===
-  vec2 ur2=ring_coords(dir,15000.,0.);
-  vec2 s2=sample_pano(pano_far,ur2,-.02,.21,.45);
+  // === DEPTH 2 (FAR / 更远远景): Sparse misty tiered industrial clusters ===
+  vec2 ur2=ring_coords(dir,18000.,0.);
+  vec2 s2=sample_pano(pano_far,ur2,-.018,.185,.55);
   if(s2.r>.005){
-   float vf2=smoothstep(-.018,.028,ur2.y);
+   float wisp2=texture(paper,vec2(u0*7.-wind*.18,ur2.y*6.+.4)).g;
+   float vf2=smoothstep(-.015,.032+.018*wisp2,ur2.y)*(1.-.32*smoothstep(.10,.18,ur2.y));
    float shade2=clamp(s2.g/max(s2.r,.15),.2,.95);
-   vec3 col2=mix(horiz_mist,mix(city_ink*(.70+.36*shade2),roof_lit,smoothstep(.76,.95,shade2)*.28),.44*(1.-.48*haze));
-   sky=mix(sky,col2+grain_tex*.012,clamp(s2.r*1.12,0.,1.)*vf2*city_vis);
+   vec3 col2=mix(horiz_mist,mix(city_ink*(.72+.34*shade2),roof_lit,smoothstep(.76,.95,shade2)*.26),.35*(1.-.48*haze));
+   sky=mix(sky,col2+grain_tex*.011,clamp(s2.r*1.10,0.,1.)*vf2*city_vis);
   }
 
-  // Soft milky mist valley separating Far City from Mid-Far Skyline (makes Layer 1 stand out crisply!)
-  float mv21=puff_mist(u0+.33,rel_y0,.020,.034,-wind*.20,6.2);
-  sky=mix(sky,horiz_mist,mv21*.46*city_vis);
+  // Bright milky mist valley separating Far City from Mid-Far Skyline
+  float mv21=puff_mist(u0+.33,rel_y0,.018,.032,-wind*.20,5.5);
+  sky=mix(sky,horiz_mist,mv21*.52*city_vis);
 
-  // === DEPTH 1 (MID-FAR / 近远景): Image 2 & 3 crisp vertical industrial towers, cranes & X-truss bridges! ===
-  vec2 ur1=ring_coords(dir,7500.,.004);
-  vec2 s1=sample_pano(pano_near,ur1,-.015,.185,.0);
+  // === DEPTH 1 (MID-FAR / 远景): Delicate, slender, airy Image 2 industrial skyline & fine steel trusses! ===
+  vec2 ur1=ring_coords(dir,9000.,.004);
+  vec2 s1=sample_pano(pano_near,ur1,-.012,.122,.0);
   if(s1.r>.005){
-   float vf1=smoothstep(-.014,.014,ur1.y);
+   float vf1=smoothstep(-.012,.015,ur1.y);
    float shade1=clamp(s1.g/max(s1.r,.15),.2,.95);
-   vec3 col1=mix(horiz_mist,mix(city_ink*(.58+.44*shade1),roof_lit,smoothstep(.76,.95,shade1)*.36),.68*(1.-.50*haze));
-   sky=mix(sky,col1+grain_tex*.015,clamp(s1.r*1.08,0.,1.)*vf1*city_vis);
+   vec3 col1=mix(horiz_mist,mix(city_ink*(.62+.42*shade1),roof_lit,smoothstep(.76,.95,shade1)*.34),.58*(1.-.50*haze));
+   sky=mix(sky,col1+grain_tex*.014,clamp(s1.r*1.06,0.,1.)*vf1*city_vis);
   }
 
-  // === FOREGROUND ROLLING MILKY WATERLINE MIST / FLUFFY CLOUD-SEA PUFFS (hugs bottom 25% like Image 2 & 3!) ===
-  float base_puff=puff_mist(u0+.61,rel_y0,-.006,.018,wind*.32,8.5);
-  float seam_soft=exp(-pow((rel_y0+.004)/.012,2.))*.62;
-  float alt_cloud=smoothstep(280.,960.,cam_y)*smoothstep(.028,-.055,rel_y0)*(.38+.30*base_puff);
-  sky=mix(sky,horiz_mist,clamp(max(base_puff*.82,seam_soft)+alt_cloud,0.,.92)*(1.-.3*slit));
+  // === FOREGROUND ROLLING MILKY WATERLINE MIST / FLUFFY CLOUD-SEA PUFFS ===
+  float base_puff=puff_mist(u0+.61,rel_y0,-.006,.019,wind*.30,7.5);
+  float seam_soft=exp(-pow((rel_y0+.004)/.012,2.))*.65;
+  float alt_cloud=smoothstep(260.,940.,cam_y)*smoothstep(.030,-.055,rel_y0)*(.42+.32*base_puff);
+  sky=mix(sky,horiz_mist,clamp(max(base_puff*.86,seam_soft)+alt_cloud,0.,.94)*(1.-.3*slit));
  }
 
  COLOR=sky;
