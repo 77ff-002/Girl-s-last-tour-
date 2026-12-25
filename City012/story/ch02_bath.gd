@@ -567,6 +567,7 @@ func _exit_bath():
  if transitioning or scene_mode!="bath":return
  transitioning=true
  bath_done=true
+ if dir_ref and dir_ref.bgm:dir_ref.bgm.fade_to_silence(1.2,8.0)
  if dir_ref and dir_ref.title_fx:
   dir_ref.title_fx.begin_transition(Color(.92,.97,.99,1.),.34,.44,.88,func():
    _finish_bath_restore()
@@ -616,6 +617,7 @@ func _exit_camp_morning():
  if transitioning or scene_mode!="camp":return
  transitioning=true
  camp_done=true
+ if dir_ref and dir_ref.bgm:dir_ref.bgm.fade_to_silence(1.8,10.0)
  if dir_ref and dir_ref.title_fx:
   # Overnight sleep transition: soft dark night -> warm bright morning clear sky!
   dir_ref.title_fx.begin_transition(Color(.03,.05,.08,1.),.72,1.18,2.45,func():

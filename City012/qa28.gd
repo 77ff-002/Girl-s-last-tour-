@@ -16,7 +16,7 @@ func run(h):
  var bgm_end=h.story.bgm.resolve_bgm("bgm_end")
  var bgm_sil=h.story.bgm.resolve_bgm("bgm_silence")
  var quiet_old=h.audio.bells.volume_db<=-75. and h.audio.wind.volume_db<=-75.
- var wav_ok=w1!=null and w1.format==AudioStreamWAV.FORMAT_16_BITS and w1.mix_rate==44100 and w9a!=null and w9a.get_length()>4.5 and w9b!=null and w9b.get_length()>9.0 and bgm_s!=null and bgm_s.get_length()>30. and bgm_m!=null and bgm_m.get_length()>300. and bgm_e!=null and bgm_e.get_length()>180. and bgm_end!=null and bgm_end.get_length()>240. and bgm_sil!=null and bgm_sil.get_length()>200. and quiet_old
+ var wav_ok=w1!=null and w1.format==AudioStreamWAV.FORMAT_16_BITS and w1.mix_rate==44100 and w9a!=null and w9a.get_length()>4.5 and w9b!=null and w9b.get_length()>9.0 and bgm_s!=null and bgm_s.get_length()>50. and bgm_m!=null and bgm_m.get_length()>300. and bgm_e!=null and bgm_e.get_length()>180. and bgm_end!=null and bgm_end.get_length()>240. and bgm_sil!=null and bgm_sil.get_length()>200. and quiet_old
  print("STORY_WAV_BGM ",wav_ok," starry=",snappedf(bgm_s.get_length(),.1) if bgm_s else 0.,"s main=",snappedf(bgm_m.get_length(),.1) if bgm_m else 0.,"s eyes=",snappedf(bgm_e.get_length(),.1) if bgm_e else 0.,"s end=",snappedf(bgm_end.get_length(),.1) if bgm_end else 0.,"s silence=",snappedf(bgm_sil.get_length(),.1) if bgm_sil else 0.,"s quiet_old=",quiet_old)
  if not wav_ok:errs+=1
 
@@ -27,8 +27,8 @@ func run(h):
  h.city.sync(h.checkpoint)
  for i in 90:await h.get_tree().physics_frame
  var sub_v=h.story.sub_view
- var tun_ok=h.story.triggered.has("ep1_tunnel") and h.story.cur_clip_key=="ep01_01" and sub_v!=null and sub_v.visible and sub_v.fade_a>.5 and sub_v.shown_text!="" and h.toast!=null
- print("STORY_TUNNEL ",tun_ok," clip=",h.story.cur_clip_key," sub=",h.story.cur_text," sub_a=",snappedf(sub_v.fade_a,.02) if sub_v else 0.)
+ var tun_ok=h.story.triggered.has("ep1_tunnel") and h.story.cur_clip_key=="ep01_01" and sub_v!=null and sub_v.visible and sub_v.fade_a>.5 and sub_v.shown_text!="" and h.toast!=null and h.story.bgm.cur_key==""
+ print("STORY_TUNNEL ",tun_ok," clip=",h.story.cur_clip_key," sub=",h.story.cur_text," sub_a=",snappedf(sub_v.fade_a,.02) if sub_v else 0.," bgm=",h.story.bgm.cur_key)
  if not tun_ok:errs+=1
 
  # 02. Tunnel exit + persistent starry night sky
@@ -230,9 +230,29 @@ func run(h):
  var SfxChk=preload("res://sfx_synth.gd")
  var step_s=SfxChk.make_footstep_wav(0,true)
  var step_c=SfxChk.make_footstep_wav(1,false)
- var bgm_non_loop=(bgm_s is AudioStreamWAV and bgm_s.loop_mode==AudioStreamWAV.LOOP_DISABLED) and (bgm_m is AudioStreamOggVorbis and not bgm_m.loop) and (bgm_e is AudioStreamOggVorbis and not bgm_e.loop)
- var audio3d_ok=p_chito.distance_to(p_yuuri)>.45 and step_s.get_length()>.12 and step_c.get_length()>.10 and bgm_non_loop and (h.audio.motor is AudioStreamPlayer3D)
- print("STORY_AUDIO_3D ",audio3d_ok," sep=",snappedf(p_chito.distance_to(p_yuuri),.02)," non_loop=",bgm_non_loop)
+ var bgm_non_loop=(bgm_s is AudioStreamOggVorbis and not bgm_s.loop) and (bgm_m is AudioStreamOggVorbis and not bgm_m.loop) and (bgm_e is AudioStreamOggVorbis and not bgm_e.loop)
+ # Verify sequential zero-overlap cinema transition (fade-out -> silent breath -> fade-in) & non-interrupt guard!
+ var bm=h.story.bgm
+ bm.fade_to_silence(.25,0.)
+ bm.update(.3,h.story)
+ bm.cue("bgm_main",-12.8,.4,.6,.5,true)
+ bm.update(.5,h.story)
+ var seq_a=bm.cur_key=="bgm_main" and bm.state==bm.ST_PLAYING
+ # Non-interrupting cue must NEVER cut off a currently playing studio track mid-phrase!
+ bm.cue("bgm_silence",-12.8,.4,.6,.5,false)
+ var no_cut=bm.cur_key=="bgm_main" and bm.state==bm.ST_PLAYING
+ bm.cue("bgm_eyes",-12.0,.4,.6,.5,true)
+ bm.update(.3,h.story)
+ var seq_fade=bm.state==bm.ST_FADING_OUT and bm.cur_key=="" and bm.active_key=="bgm_main"
+ bm.update(.5,h.story)
+ var seq_breath=bm.state==bm.ST_BREATHING and bm.active_key==""
+ bm.update(.6,h.story)
+ var seq_in=bm.state==bm.ST_PLAYING and bm.cur_key=="bgm_eyes"
+ bm.fade_to_silence(.25,0.)
+ bm.update(.3,h.story)
+ var seq_ok=seq_a and no_cut and seq_fade and seq_breath and seq_in
+ var audio3d_ok=p_chito.distance_to(p_yuuri)>.45 and step_s.get_length()>.12 and step_c.get_length()>.10 and bgm_non_loop and seq_ok and (h.audio.motor is AudioStreamPlayer3D)
+ print("STORY_AUDIO_3D ",audio3d_ok," sep=",snappedf(p_chito.distance_to(p_yuuri),.02)," non_loop=",bgm_non_loop," seq_cinema=",seq_ok)
  if not audio3d_ok:errs+=1
 
  var rg_started=h.story.trigger_route_guide()

@@ -1,51 +1,79 @@
 extends RefCounted
-# Studio Original Anime OST Director (Kenichiro Suehiro full-length OGG tracks):
-# - 5 curated tracks (~18 minutes of studio music, zero harsh looping):
-#   * bgm_silence (静寂ノ旅路, 3m42s): dark tunnel & quiet snowy ruins
-#   * bgm_starry  (星空特写, 37.8s): iconic bridge & starry sky reveal
-#   * bgm_main    (Main Theme, 6m08s): snowfield exploration & sunlit dam
-#   * bgm_eyes    (瞳ニ映ル景色, 3m13s): wonder, bomber, pipe bath & dam rainbow
-#   * bgm_end     (終ワリノ歌, 4m15s): weapons graveyard, war dialogue & campfire
-# - Smart rotation with natural 9s breaths between tracks (never repeats the same track twice in a row),
-#   5.5s dawn fade-out at Chapter 1 finale followed by a serene morning pause before Chapter 2 OST resumes,
-#   -5.5 dB smooth voice auto-ducking, and Rain Song mute.
+# Anime-Faithful Sequential OST Director (Girls' Last Tour EP01/EP02 Spotting):
+# - Zero simultaneous song crossfades: every mood shift uses a single-deck cinema transition
+#   (smooth perceptual fade-out -> brief ambient breath of silence -> gentle fade-in).
+# - Faithful to original anime pacing:
+#   * EP01 Dark Tunnel: pure silence + Kettenkrad engine echo (no abrupt cut when exiting!).
+#   * EP01 Tunnel Exit -> Bridge -> "星 空" Scenic: one unbroken 57s clean anime piano+strings cue
+#     (bgm_starry.ogg) that resolves gently to silence on its own final chord.
+#   * EP01 Shooting Range: respects quiet rifle/can acoustics while Yuuri is armed.
+#   * EP01 Snowfield / Bomber / War Talk: uninterrupted Kenichiro Suehiro studio tracks
+#     (bgm_main -> bgm_silence -> bgm_end) with 16s ambient breaths between songs.
+#   * EP01 Dawn White Flash: smooth 5.5s fade-out into quiet sunlit morning air.
+#   * EP02 Howling Blizzard: pure wind & snowstorm silence (just like EP02 opening!).
+#   * EP02 Pipe Bath & Warehouse Campfire: gentle cozy cues synced behind visual scene fades,
+#     fading cleanly out on exit / overnight sleep.
+#   * EP02 Sunlit Dam & Rainbow: fresh morning air -> bgm_main, then graceful breath into
+#     bgm_eyes (瞳ニ映ル景色) when the Dam Rainbow blooms.
 
-const CH1_PLAYLIST=["bgm_main","bgm_eyes","bgm_end","bgm_silence"]
-const CH2_PLAYLIST=["bgm_eyes","bgm_silence","bgm_end","bgm_main"]
+const CH1_EXPLORE=["bgm_main","bgm_silence","bgm_end"]
+const CH2_EXPLORE=["bgm_main","bgm_silence","bgm_eyes","bgm_end"]
+
+const ST_SILENT=0
+const ST_PLAYING=1
+const ST_FADING_OUT=2
+const ST_BREATHING=3
 
 var h
 var root
-var deck_a:AudioStreamPlayer
-var deck_b:AudioStreamPlayer
-var active_deck=0
-var cur_key=""
-var last_key=""
+var player:AudioStreamPlayer
 var cache={}
-var played_starry=false
-var ch1_idx=0
-var ch2_idx=0
+var enabled=true
+
+# Single-deck sequential transition state (mathematically zero overlapping tracks!).
+var state=ST_SILENT
+var cur_key=""          # Logical active track ("" immediately when fading out to silence)
+var active_key=""       # Physical stream currently loaded in player
+var last_key=""
 var track_elapsed=0.
 var track_dur=0.
+var master_gain=0.      # 0..1 smooth fade envelope
+var fade_in_dur=2.6
+var fade_out_dur=3.4
+var breath_t=0.
 var quiet_cd=0.
+
+# Queued next track waiting for current track to fade out & breathe in silence first.
+var queued_key=""
+var queued_db=-12.8
+var queued_fade_in=2.6
+var queued_breath=1.4
+
+# Smooth volume & asymmetric broadcast voice auto-ducking.
+var target_db=-12.8
+var cur_db=-12.8
+var duck_db=0.
+
+# Anime story spotting flags (one-shot beats so driving around never re-triggers cuts!).
+var ch1_idx=0
+var ch2_idx=0
+var played_exit_starry=false
+var played_scenic_starry=false
+var played_war_cue=false
 var dawn_faded=false
 var dawn_rest_t=0.
-var mix_a=0.
-var mix_b=0.
-var master_gain=1.
-var duck_db=0.
-var target_db=-11.5
-var enabled=true
+var bliz_silenced=false
+var dam_arrived_t=-1.
+var played_rainbow=false
+var prev_vignette=""
 
 func setup(host,root_node):
  h=host
  root=root_node
  if h.silent_test:return
- deck_a=AudioStreamPlayer.new()
- deck_a.volume_db=-80.
- root.add_child(deck_a)
- deck_b=AudioStreamPlayer.new()
- deck_b.volume_db=-80.
- root.add_child(deck_b)
+ player=AudioStreamPlayer.new()
+ player.volume_db=-80.
+ root.add_child(player)
 
 func _load_wav_stream(path:String)->AudioStreamWAV:
  var f=FileAccess.open(path,FileAccess.READ)
@@ -123,149 +151,222 @@ func _next_from(list:Array,is_ch2:bool)->String:
    return pick
  return str(list[0])
 
-func request_track(key:String,base_db:float=-11.5):
+func _start_stream(key:String,base_db:float,f_in:float):
+ var stream=resolve_bgm(key)
+ if not stream:
+  state=ST_SILENT
+  cur_key=""
+  active_key=""
+  return
+ cur_key=key
+ active_key=key
+ target_db=base_db
+ cur_db=base_db
+ fade_in_dur=maxf(.15,f_in)
+ track_elapsed=0.
+ track_dur=stream.get_length()
+ master_gain=0.001
+ state=ST_PLAYING
+ queued_key=""
+ if player and not h.silent_test:
+  player.stop()
+  player.stream=stream
+  player.volume_db=-80.
+  player.play()
+
+func cue(key:String,base_db:float=-12.8,f_in:float=2.6,f_out:float=3.2,breath:float=1.4,interrupt:bool=false):
  if key=="":
+  fade_to_silence(f_out,breath)
+  return
+ if state==ST_PLAYING and cur_key==key:
+  target_db=base_db
+  return
+ if state==ST_SILENT:
+  _start_stream(key,base_db,f_in)
+  return
+ if state==ST_BREATHING:
+  queued_key=key
+  queued_db=base_db
+  queued_fade_in=f_in
+  if interrupt:breath_t=minf(breath_t,maxf(.2,breath))
+  return
+ # Currently PLAYING or FADING_OUT another track.
+ if not interrupt and state==ST_PLAYING:
+  return
+ queued_key=key
+ queued_db=base_db
+ queued_fade_in=f_in
+ queued_breath=maxf(.4,breath)
+ fade_out_dur=maxf(.4,f_out)
+ if state==ST_PLAYING:
   if cur_key!="":last_key=cur_key
   cur_key=""
-  return
- target_db=base_db
- if key==cur_key:return
+  state=ST_FADING_OUT
+
+func fade_to_silence(f_out:float=3.8,quiet_after:float=12.0):
+ queued_key=""
  if cur_key!="":last_key=cur_key
- cur_key=key
- track_elapsed=0.
- var stream=resolve_bgm(key)
- track_dur=stream.get_length() if stream else 0.
- if h.silent_test or not deck_a or not deck_b or not stream:return
- active_deck=1-active_deck
- var incoming=deck_a if active_deck==0 else deck_b
- incoming.stop()
- incoming.stream=stream
- incoming.volume_db=-80.
- incoming.play()
+ cur_key=""
+ quiet_cd=maxf(quiet_cd,quiet_after)
+ fade_out_dur=maxf(.25,f_out)
+ if state==ST_PLAYING or (state==ST_FADING_OUT and master_gain>.002):
+  state=ST_FADING_OUT
+ else:
+  state=ST_SILENT
+  active_key=""
+  master_gain=0.
+  if player and not h.silent_test and player.playing:
+   player.stop()
+
+func _is_dam_rainbow_active()->bool:
+ if h and h.city and h.city.places.size()>1 and h.city.places[1].dam_water:
+  return bool(h.city.places[1].dam_water.rainbow_active)
+ return false
 
 func update(dt:float,story_dir):
  if not enabled or not h:return
  if quiet_cd>0.:quiet_cd=maxf(0.,quiet_cd-dt)
+ if dawn_rest_t>0.:dawn_rest_t=maxf(0.,dawn_rest_t-dt)
 
- # Advance track clock and enter a brief natural breath when a full studio track finishes.
- if cur_key!="":
+ # 1. Advance sequential single-deck state machine (PLAYING -> FADING_OUT -> BREATHING -> PLAYING).
+ if state==ST_PLAYING:
   track_elapsed+=dt
-  var active_pl=deck_a if active_deck==0 else deck_b
-  var ended=(track_dur>.5 and track_elapsed>=track_dur) or (active_pl and not h.silent_test and not active_pl.playing and track_elapsed>1.0)
+  master_gain=minf(1.,master_gain+dt/maxf(.15,fade_in_dur))
+  var ended=(track_dur>.5 and track_elapsed>=track_dur) or (player and not h.silent_test and not player.playing and track_elapsed>1.0)
   if ended:
    last_key=cur_key
    cur_key=""
+   active_key=""
+   master_gain=0.
    track_elapsed=0.
    track_dur=0.
-   quiet_cd=4.5 if last_key=="bgm_starry" else 9.5
+   state=ST_SILENT
+   # Natural anime-like ambient breath after a track finishes on its own final chord.
+   quiet_cd=14.0 if last_key=="bgm_starry" else 17.5
+ elif state==ST_FADING_OUT:
+  track_elapsed+=dt
+  master_gain=maxf(0.,master_gain-dt/maxf(.25,fade_out_dur))
+  if master_gain<=.001:
+   master_gain=0.
+   if player and not h.silent_test and player.playing:
+    player.stop()
+   if active_key!="":last_key=active_key
+   active_key=""
+   if queued_key!="":
+    breath_t=queued_breath
+    state=ST_BREATHING
+   else:
+    state=ST_SILENT
+ elif state==ST_BREATHING:
+  breath_t=maxf(0.,breath_t-dt)
+  if breath_t<=0.:
+   if queued_key!="":
+    _start_stream(queued_key,queued_db,queued_fade_in)
+   else:
+    state=ST_SILENT
 
+ # 2. Determine anime-faithful musical spotting (event & mood driven — zero brittle coord thrashing!).
+ var trig=story_dir.triggered if story_dir else {}
  var ch_done=story_dir!=null and story_dir.chapter!=null and bool(story_dir.chapter.chapter_done)
  if ch_done and not dawn_faded:
   dawn_faded=true
-  dawn_rest_t=14.0
-  request_track("",-80.)
- if dawn_rest_t>0.:
-  dawn_rest_t=maxf(0.,dawn_rest_t-dt)
+  dawn_rest_t=18.0
+  fade_to_silence(5.5,18.0)
 
- var in_ep2=story_dir!=null and story_dir.ch02!=null and (story_dir.triggered.has("ep2_blizzard_start") or story_dir.ch02.scene_mode!="" or (h.player and h.player.position.x<-15.))
- var want_key=cur_key
- var want_db=target_db
+ var sm=story_dir.ch02.scene_mode if (story_dir and story_dir.ch02) else ""
+ var in_ep2=story_dir!=null and story_dir.ch02!=null and (trig.has("ep2_blizzard_start") or sm!="" or (h.player and h.player.position.x<-15.))
+ var is_blizzard=h.city!=null and h.city.air!=null and int(h.city.air.preset)==5
+ var is_starry_scenic=story_dir!=null and story_dir.is_scenic() and story_dir.scenic!=null and str(story_dir.scenic.get("style",""))=="starry_anime"
+
+ # Sync gentle BGM fades directly with Episode 2 Pipe Bath / Warehouse Campfire visual transitions!
+ if sm!=prev_vignette:
+  if sm=="bath":
+   cue("bgm_silence",-14.5,2.8,1.2,.8,true)
+  elif sm=="camp":
+   cue("bgm_end",-14.5,2.8,1.2,.8,true)
+  elif prev_vignette=="bath":
+   fade_to_silence(2.6,8.0)
+  elif prev_vignette=="camp":
+   fade_to_silence(2.4,10.0)
+  prev_vignette=sm
 
  if h.state=="concert":
-  want_key=""
-  want_db=-80.
+  if state!=ST_SILENT:fade_to_silence(.3,2.0)
+ elif sm=="bath" or sm=="camp":
+  # Stay gently inside cozy vignette score (handled on transition above).
+  pass
  elif dawn_rest_t>0. and not in_ep2:
-  # Gently fade out Chapter 1 BGM over ~5.5s right after the Dawn White Flash, then let morning air breathe ~14s.
-  want_key=""
- elif story_dir and story_dir.is_scenic() and story_dir.scenic and str(story_dir.scenic.get("style",""))=="starry_anime":
-  want_key="bgm_starry"
-  want_db=-8.5
-  played_starry=true
+  # Chapter 1 Dawn White Flash -> quiet bright morning silence.
+  pass
+ elif is_starry_scenic:
+  # "星 空" scenic reveal: if bgm_starry already entered on tunnel exit, keep flowing seamlessly!
+  if cur_key=="bgm_starry":
+   target_db=-8.5
+  elif not played_scenic_starry:
+   played_scenic_starry=true
+   played_exit_starry=true
+   cue("bgm_starry",-8.5,1.2,2.2,.6,true)
  elif in_ep2:
-  # Episode 2 (Blizzard -> Pipe Bath -> Campfire -> Sunlit Dam): warm varied studio playlist!
-  var sm=story_dir.ch02.scene_mode if (story_dir and story_dir.ch02) else ""
-  if sm=="bath":
-   want_db=-12.5
-   if cur_key=="":want_key="bgm_eyes"
-  elif sm=="camp":
-   want_db=-13.5
-   if cur_key=="":want_key="bgm_end"
-  elif cur_key=="" and quiet_cd<=0.:
-   want_key=_next_from(CH2_PLAYLIST,true)
-   want_db=-11.5
+  if is_blizzard:
+   # Original EP02 Blizzard: pure howling snowstorm wind & engine, zero BGM!
+   if not bliz_silenced:
+    bliz_silenced=true
+    if state==ST_PLAYING or state==ST_BREATHING:
+     fade_to_silence(4.0,12.0)
+  else:
+   # Sunlit Dam & Shallow Water (after overnight rest clears the blizzard).
+   if trig.has("ep2_dam_arrive") and dam_arrived_t<0.:
+    dam_arrived_t=0.
+   if dam_arrived_t>=0.:
+    dam_arrived_t+=dt
+   if trig.has("ep2_rainbow_talk") and _is_dam_rainbow_active() and not played_rainbow:
+    played_rainbow=true
+    cue("bgm_eyes",-11.0,2.8,3.2,1.2,true)
+   elif state==ST_SILENT and quiet_cd<=0.:
+    if dam_arrived_t>=5.0 or not trig.has("ep2_dam_arrive"):
+     cue(_next_from(CH2_EXPLORE,true),-12.8,3.2,3.2,1.4,false)
  elif h.player and h.player.position.y<270.:
   var px=h.player.position.x
-  if px>515.:
-   # Quiet contemplative "Journey of Silence" softly echoing in the dark underground tunnel.
-   if cur_key=="" and quiet_cd<=0.:
-    want_key="bgm_silence"
-   want_db=-17.0
-  elif px>385. and story_dir and not story_dir.triggered.has("ep1_weapons_field"):
-   # Emerging onto the truss bridge & seeing the Starry Sky: iconic bgm_starry once!
-   if not played_starry:
-    want_key="bgm_starry"
-    want_db=-9.5
-    played_starry=true
-   elif cur_key=="" and quiet_cd<=0.:
-    want_key=_next_from(CH1_PLAYLIST,false)
-    want_db=-11.5
-  else:
-   # Open Chapter 1 snowfield exploration: full 17+ minute Kenichiro Suehiro studio playlist (zero repetition)!
-   if cur_key=="bgm_silence" and track_elapsed>18.:
-    # Transition smoothly from dark-tunnel track into Main Theme once out on the open snowfield!
-    want_key=_next_from(CH1_PLAYLIST,false)
-    want_db=-11.5
-   elif cur_key=="" and quiet_cd<=0.:
-    want_key=_next_from(CH1_PLAYLIST,false)
-    want_db=-11.5
-   else:
-    want_db=-11.5
- elif cur_key=="" and quiet_cd<=0.:
-  want_key=_next_from(CH1_PLAYLIST,false)
-  want_db=-11.5
+  var in_tunnel=px>515. and not trig.has("ep1_exit_tunnel") and not played_exit_starry
+  if in_tunnel:
+   # Original EP01 Dark Underground Tunnel: 100% silent musically (pure engine pipe echo!).
+   pass
+  elif (trig.has("ep1_exit_tunnel") or px<=515.) and not played_exit_starry and not trig.has("ep1_weapons_field"):
+   # Emerging from tunnel onto bridge: start the single 57s clean EP01 Starry Sky piano+strings cue!
+   played_exit_starry=true
+   cue("bgm_starry",-9.2,1.5,2.2,.6,true)
+  elif trig.has("ep1_food_war") and not played_war_cue:
+   played_war_cue=true
+   # Only gently enter bgm_end solo violin if currently silent (NEVER rudely cut a playing song!).
+   if state==ST_SILENT:
+    cue("bgm_end",-13.2,2.8,3.2,1.4,false)
+  elif state==ST_SILENT and quiet_cd<=0.:
+   # Respect quiet rifle & tin-can acoustics while Yuuri is armed at the shooting range (just like EP01!).
+   var armed_now=story_dir!=null and story_dir.yuuri_armed
+   if not armed_now:
+    cue(_next_from(CH1_EXPLORE,false),-12.8,3.2,3.2,1.4,false)
+ elif state==ST_SILENT and quiet_cd<=0.:
+  cue(_next_from(CH1_EXPLORE,false),-12.8,3.2,3.2,1.4,false)
 
- request_track(want_key,want_db)
+ # 3. Apply velvety perceptual gain curve + natural end-tail fade + broadcast voice auto-ducking.
+ var armed_dip=-2.5 if (story_dir!=null and story_dir.yuuri_armed and state==ST_PLAYING) else 0.
+ cur_db=lerpf(cur_db,target_db+armed_dip,1.-exp(-dt*2.2))
 
- # Smoothly fade master_gain down over ~5.5s when silent/dawn-transitioning, and gently back up over 2.2s.
- if h.state=="concert":
-  master_gain=0.
- elif want_key=="":
-  master_gain=maxf(0.,master_gain-dt/5.5)
- else:
-  master_gain=minf(1.,master_gain+dt/2.2)
+ var speaking_now=story_dir!=null and story_dir.clip_playing
+ var goal_duck=-6.0 if speaking_now else 0.
+ var duck_rate=5.2 if goal_duck<duck_db else 1.8
+ duck_db=lerpf(duck_db,goal_duck,1.-exp(-dt*duck_rate))
 
- # Soft natural tail fade-out on the last 4 seconds of any track.
  var tail_gain=1.
- if cur_key!="" and track_dur>8.:
+ if active_key!="" and active_key!="bgm_starry" and track_dur>8.:
   tail_gain=1.-smoothstep(track_dur-4.0,track_dur,track_elapsed)
 
- # Smoothly duck BGM whenever Chito or Yuuri are speaking so 3D Japanese voices stay crystal clear.
- var speaking_now=story_dir!=null and story_dir.clip_playing
- var goal_duck=-5.5 if speaking_now else 0.
- duck_db=lerpf(duck_db,goal_duck,1.-exp(-dt*4.5))
-
- if h.silent_test or not deck_a or not deck_b:return
- var fade_rate=dt/2.6
- if want_key!="":
-  if active_deck==0:
-   mix_a=minf(1.,mix_a+fade_rate)
-   mix_b=maxf(0.,mix_b-fade_rate)
-  else:
-   mix_b=minf(1.,mix_b+fade_rate)
-   mix_a=maxf(0.,mix_a-fade_rate)
-
- var eff_db=target_db+duck_db
- var eff_lin=db_to_linear(eff_db)*master_gain*tail_gain
- if h.state=="concert" or eff_lin<=.00025:
-  deck_a.volume_db=-80.
-  deck_b.volume_db=-80.
-  if master_gain<=.001:
-   if deck_a.playing:deck_a.stop()
-   if deck_b.playing:deck_b.stop()
-   mix_a=0.
-   mix_b=0.
+ if h.silent_test or not player:return
+ var env=pow(clampf(master_gain,0.,1.),1.6)*tail_gain
+ var eff_lin=db_to_linear(cur_db+duck_db)*env
+ if h.state=="concert" or active_key=="" or eff_lin<=.00025:
+  player.volume_db=-80.
+  if state==ST_SILENT and player.playing:
+   player.stop()
  else:
-  deck_a.volume_db=linear_to_db(maxf(.0001,mix_a*eff_lin)) if mix_a>.002 else -80.
-  deck_b.volume_db=linear_to_db(maxf(.0001,mix_b*eff_lin)) if mix_b>.002 else -80.
-  if mix_a<=.002 and deck_a.playing:deck_a.stop()
-  if mix_b<=.002 and deck_b.playing:deck_b.stop()
+  player.volume_db=linear_to_db(maxf(.0001,eff_lin))
