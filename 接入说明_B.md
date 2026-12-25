@@ -1,6 +1,6 @@
 # AI B 改动与交接报告书（给 AI A / Codex）
 
-- **交付轮次**：第 21 轮（原版动画 BGM 接入 + 取消旧铃声/风声底噪与降噪车声 + 原版几何字体「星 空」与蓝白流星演出 + 50ms 级字幕精准校对与音频延迟补偿；6 项 QA 全绿 0 报错）
+- **交付轮次**：第 22 轮（3D 天空幕布真实流星 + 放缓星空特写至 12.5s + 第一章完结闪白转晴朗白天过渡；实机 OpenGL 着色器零报错 + 6 项 QA 全绿）
 - **交付时间**：2026-12-25
 - **工作目录**：`C:\Users\33709\Documents\ChatGPT\comfyui\LastLight_Coop_0261\AgentB\LastLight_012`
 - **本地 Git 节点**（仅在 `AgentB\LastLight_012` 内部，未触碰父目录与 AI A 工作区）：
@@ -13,31 +13,28 @@
   - `v0.26.1-chalk-ui-v1`：第 18 轮手绘粉笔风互动气泡与 3D 按需引路线版
   - `v0.26.1-ep01-canon-v1`：第 19 轮第一章原片剧情顺序与实听字幕精校版
   - `v0.26.1-ep01-spacious-v1`：第 20 轮三块红 X 空地大空间排布与两段式开箱口粮版
-  - `v0.26.1-ost-starryfx-v1`：本轮原版 BGM、原版「星 空」字体+流星与 50ms 字幕精校版（当前最新）
+  - `v0.26.1-ost-starryfx-v1`：第 21 轮原版 BGM、原版「星 空」字体与 50ms 字幕精校版
+  - `v0.26.1-ch1-dawn-skymeteors-v1`：本轮天空幕布真实流星、舒缓星空运镜与第一章闪白转白天版（当前最新）
 - **双人边界说明**：
-  - B 职责改动：`City012/art/chalk28.gdshader`、`City012/art/horizon.gdshader`、`City012/art/print.gdshader`、`City012/weather.gd`、`City012/horizon_pano.gd`、`City012/snow20.gd`、`City012/marks24.gd`、`City012/art/drift20.gdshader`
-  - 跨边界 / 新增系统模块（新增两个高内聚独立模块 `City012/audio28.gd` 与 `City012/title_fx28.gd`）：
-    - 剧情、引导、标题特效与音频：`City012/audio28.gd`（本轮新增）、`City012/title_fx28.gd`（本轮新增）、`City012/guide28.gd`、`City012/story28.gd`、`City012/story/ch01_starry.gd`、`City012/rifle28.gd`、`City012/sfx_synth.gd`、`City012/bag28.gd`、`City012/qa28.gd`、`City012/voices/ep01/*.wav`（14 个）、`City012/bgm/*.wav`（2 个原版 BGM，随 `Tools/testpack.py` 自动打入 `CityTest/LastLight.pck`）
+  - B 职责改动：`City012/art/horizon.gdshader`（本轮新增天空幕布流星）、`City012/art/chalk28.gdshader`、`City012/art/print.gdshader`、`City012/weather.gd`、`City012/horizon_pano.gd`、`City012/snow20.gd`、`City012/marks24.gd`、`City012/art/drift20.gdshader`
+  - 跨边界 / 新增系统模块（本轮仅更新 `title_fx28.gd`、`story28.gd`、`story/ch01_starry.gd`、`qa28.gd`）：
+    - 剧情、引导、标题特效与音频：`City012/audio28.gd`、`City012/title_fx28.gd`、`City012/guide28.gd`、`City012/story28.gd`、`City012/story/ch01_starry.gd`、`City012/rifle28.gd`、`City012/sfx_synth.gd`、`City012/bag28.gd`、`City012/qa28.gd`、`City012/voices/ep01/*.wav`、`City012/bgm/*.wav`
     - 角色与车辆：`City012/companion21.gd`、`City012/walker18.gd`、`City012/rifle_ik.gd`、`City012/walk18.gd`、`City012/running_gear.gd`、`City012/kit17.gd`、`City012/riders.gd`、`City012/main.gd`、`City012/bearing19.gd`
     - 打包工具：`Tools/testpack.py`
-  - **关键保护**：原版手感核心 `City012/control20.gd` 与 `City012/city.gd` **全程未改动（与 0.26.1 基线 0 差异）**。
+  - **关键保护**：原版手感核心 `City012/control20.gd`、`City012/city.gd` 与 `City012/main.gd` **本轮未改动**（`control20.gd` 与 `city.gd` 与 0.26.1 基线 0 差异）。
 
 ---
 
 ## 1. 本轮核心改动
 
-1. **原版动画 BGM 接入 + 彻底消除旧底噪与大音量车声（`City012/audio28.gd` + `City012/main.gd` + `Tools/testpack.py`）**
-   - 从 `F:\少终\剧情与语音库\work\ep01\no_vocals.wav` 提取两段纯净无杂音的末广健一郎原版纯器乐 BGM，并做无缝淡入淡出循环（22050Hz 立体声 16-bit WAV，自动打包入 `CityTest/LastLight.pck`，拔盘可独立运行）：
-     - `City012/bgm/bgm_starry.wav`（37.8s，第一集「星空」钢琴与弦乐主题）
-     - `City012/bgm/bgm_main.wav`（80.7s，《少女终末旅行》竖琴与弦乐主旋律）
-   - 新增独立模块 `City012/audio28.gd`：双音轨 2.2s 平滑交叉淡入淡出（隧道低氛围 → 出洞与星空渐强切入 `bgm_starry` → 雪原探索切入 `bgm_main`），说话时自动压低 `-5.5 dB` 避让人声，支持玩家在 `user://bgm/` 放 `.wav`/`.ogg`/`.mp3` 自由替换。
-   - 在 `main.gd` 彻底关闭旧版合成 `bells.wav` BGM（`-80 dB`）与刺耳常驻白噪 `wind.wav` 底噪（`-80 dB`）；停车/步行时引擎完全静音（`-80 dB`），行驶时大幅柔化至 `-35 ~ -28.5 dB` 轻柔低鸣，绝不盖过原版 BGM 和对话。
-2. **原版几何建筑风「星 空」字体 + 蓝白斜向流星演出（`City012/title_fx28.gd` + `City012/story28.gd`）**
-   - 新增独立模块 `City012/title_fx28.gd`，按原片第 1 集标题画面 1:1 矢量绘制几何建筑风格 **「星 空」**（保留 `星` 上方 `日` 框内的标志性圆点 `•`、粗竖柱+细横线建筑比例与冷白柔光，`空` 的对称几何 `穴` 与 `工`；去掉旧英文副标与金线，还原纯净原片构图）。
-   - 同步渲染 **5 道从右上斜划向左下的蓝白长尾流星**（深钴蓝大气尾焰 + 冰青内束 + 纯白核心 + 彗头光晕），在 7.6s 星空仰拍期间错峰划过夜空。
-3. **50ms 级全量字幕时间轴重校 + 音频输出延迟补偿（`City012/story28.gd` + `City012/story/ch01_starry.gd`）**
-   - `story28.gd` 改为 `get_playback_position() + AudioServer.get_time_since_last_mix() - AudioServer.get_output_latency()`，消除播放缓冲与系统输出延迟导致的字幕提前/滞后。
-   - 实听补校 `ep01_01`（修正此前 7.9s–11.2s 仍是尤莉 `"好——暗——啊——"`、12.25s 才是千户 `"吵死了。"` 的整句错位）与 `ep01_09b`（修正此前早 0.7s 偏差，并同步千户 `"一、二、起！"` 抬箱动作至 `8.05s`），全部 9 条语音按 50ms 实测波形包络逐句对齐。
+1. **流星迁入 3D 天空幕布着色器（`City012/art/horizon.gdshader` + `City012/title_fx28.gd`）**
+   - 彻底删除 `title_fx28.gd` 中会浮在城市建筑前的 2D 屏幕流星；在天空球着色器 `art/horizon.gdshader` 的夜空星海区块（位于 4K 远景天际线绘制之前、且天然处于所有 3D 城市场景之后）新增 `sky_meteor()` 函数与 `meteor_t` / `meteor_fwd` 统一变量。
+   - 5 道高空纤细渐变流星（细锐冰白核心 + 淡钴蓝高空晕尾 + 柔和仰角遮罩 `dir.y > 0.12`）完全处于真实夜空幕布上，天然被建筑、桁架和远景天际线遮挡，绝不会再飞入城里。
+2. **放缓「星 空」特写节奏（`City012/story/ch01_starry.gd` + `City012/story28.gd`）**
+   - `story28.gd` 支持按演出配置自定义 `ease_in` / `ease_out` / `title_in0..1` / `title_out0..1`；星空特写从 `7.6s` 放缓至舒缓的 **`12.5s`**（`ease_in = 2.6s` 缓慢抬镜仰望、`ease_out = 2.2s` 轻柔回正，原版几何字体「星 空」于 `2.0s–3.6s` 柔和浮现、`8.6s–10.3s` 渐隐；仍随时可按 `Space` 跳过）。
+3. **第一章完结闪白转正常白天（`City012/story/ch01_starry.gd` + `City012/title_fx28.gd` + `City012/story28.gd`）**
+   - 当第一集最后一段台词（`ep1_food_war` / `ep01_08`）播放结束并安静停顿 `1.1s` 后，自动触发 **3.65s 暖白拂晓闪白过渡**（`1.15s` 柔和升至纯白 → 峰值停顿 `0.35s` → `2.15s` 舒缓消散）。
+   - 在纯白峰值瞬间，将 `chapter_done = true` 并调用 `snap_to_daytime()` 瞬间把夜空切换为晴朗正常白天（`Light.DAY` / `Weather.CLEAR` / `night = 0.0` / `wash = 1.0`），白雾散去后整个一层世界已进入准备衔接第二集的清晨白昼，同时弹出收尾提示 `"第一章 · 星空  完  ·  驶向第 72 地上发电所"`。
 
 ---
 
@@ -45,8 +42,8 @@
 
 | 测试项 | 关键断言 / 结果 |
 | --- | --- |
-| `--map-check --story28` | `STORY_WAV_BGM true (37.8s / 80.7s / quiet_old=true)`、`STORY_STARRY true (fx_alpha=1.0 bgm=bgm_starry)`、`ep01_01`–`09b` 全流程通过，**`STORY28 ERRORS 0`** |
-| `--map-check --story28`（实机 OpenGL GPU） | `TitleCanvas` 原版「星 空」矢量字 + 5 道流星绘制 **零报错 / 零着色器警告** |
+| `--map-check --story28` | `STORY_STARRY true (meteor_t=3.6 fx_alpha=1.0)`、`STORY_CH1_DAWN true (started=true day=true ended=true night=0.0)`，**`STORY28 ERRORS 0`** |
+| `--map-check --story28`（实机 OpenGL GPU） | `horizon.gdshader` 3D 天空幕布流星编译与绘制 **零报错 / 零警告** |
 | `.\开发试玩.cmd --check`（打包 + `WALK25`） | **`WALK25 ERRORS 0` / `CHECK OK`** |
 | `--map-check --path --drop15` | **`QA15 ERRORS 0`** |
 | `--map-check --path --feel20` | **`FEEL20 ERRORS 0`** |
@@ -59,5 +56,5 @@
 
 ## 3. 回退步骤
 
-- 仅回退本轮原版 BGM、星空字体流星与字幕精校：在 `AgentB\LastLight_012` 执行 `git reset --hard v0.26.1-ep01-spacious-v1` 并跑 `.\开发试玩.cmd --check`。
-- 历史节点：`v0.26.1-pre-rigidbody`、`v0.26.1-rigidbody-v2`、`v0.26.1-horizon-v4`、`v0.26.1-yuuri-ai-v1`、`v0.26.1-clean-arch-v1`、`v0.26.1-ep01-voice-v1`、`v0.26.1-chalk-ui-v1`、`v0.26.1-ep01-canon-v1`、`v0.26.1-ep01-spacious-v1`、`v0.26.1-ost-starryfx-v1`。
+- 仅回退本轮天空幕布流星与闪白转白天：在 `AgentB\LastLight_012` 执行 `git reset --hard v0.26.1-ost-starryfx-v1` 并跑 `.\开发试玩.cmd --check`。
+- 历史节点：`v0.26.1-pre-rigidbody`、`v0.26.1-rigidbody-v2`、`v0.26.1-horizon-v4`、`v0.26.1-yuuri-ai-v1`、`v0.26.1-clean-arch-v1`、`v0.26.1-ep01-voice-v1`、`v0.26.1-chalk-ui-v1`、`v0.26.1-ep01-canon-v1`、`v0.26.1-ep01-spacious-v1`、`v0.26.1-ost-starryfx-v1`、`v0.26.1-ch1-dawn-skymeteors-v1`。

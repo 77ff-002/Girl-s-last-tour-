@@ -96,7 +96,13 @@ const BEATS=[
   "scenic":{
    "style":"starry_anime",
    "title":"星  空",
-   "dur":7.6,
+   "dur":12.5,
+   "ease_in":2.6,
+   "ease_out":2.2,
+   "title_in0":2.0,
+   "title_in1":3.6,
+   "title_out0":8.6,
+   "title_out1":10.3,
    "sky_gaze":true,
    "cam_back":4.6,
    "cam_side":.55,
@@ -197,6 +203,10 @@ var ration_lift_t=-1.
 var ration_hide_t=-1.
 var rations_count=0
 
+var chapter_done=false
+var dawn_started=false
+var dawn_wait_t=-1.
+
 func setup(host,story_dir,root_node):
  h=host
  dir_ref=story_dir
@@ -206,8 +216,8 @@ func get_beats()->Array:
  return BEATS
 
 func apply_sky(instant:bool=false):
- if not h or not h.city:return
- # Chapter 1 (Layer 1, y < 270m): starry night sky stays active throughout the chapter.
+ if not h or not h.city or chapter_done:return
+ # Chapter 1 (Layer 1, y < 270m): starry night sky stays active until Chapter 1 finishes!
  if h.player.position.y<270.:
   var air=h.city.air
   if air.manual!=air.Light.NIGHT:
@@ -221,6 +231,24 @@ func apply_sky(instant:bool=false):
    air.sky.set_shader_parameter("wash",0.)
    h.style.screen.set_shader_parameter("wash",0.)
    h.style.screen.set_shader_parameter("night",true)
+
+func snap_to_daytime():
+ chapter_done=true
+ if not h or not h.city:return
+ var air=h.city.air
+ air.set_weather(air.Weather.CLEAR)
+ air.set_light(air.Light.DAY)
+ air.sun_angle=.77
+ air.az=.94
+ air.night=0.
+ air.amber=0.
+ air.wash=1.
+ air.sky.set_shader_parameter("night",0.)
+ air.sky.set_shader_parameter("dusk",0.)
+ air.sky.set_shader_parameter("wash",1.)
+ h.style.screen.set_shader_parameter("night",false)
+ h.style.screen.set_shader_parameter("wash",1.)
+ air.update(.05,h.player.position,h.city.at,false,0.)
 
 func _ground_y(p:Vector3)->float:
  var space=h.get_world_3d().direct_space_state
@@ -580,6 +608,17 @@ func update(dt:float):
   if ration_hide_t<=0. and is_instance_valid(ration_node):
    ration_node.visible=false
    ration_hide_t=-1.
+
+ # End of Episode 1: after the final dialogue (ep1_food_war) finishes, pause briefly then trigger Dawn White Flash -> Daytime!
+ if not dawn_started and dir_ref and dir_ref.triggered.has("ep1_food_war") and not dir_ref.clip_playing and not dir_ref.is_scenic() and h.state=="play":
+  if dawn_wait_t<0.:
+   dawn_wait_t=1.1
+  else:
+   dawn_wait_t-=dt
+   if dawn_wait_t<=0.:
+    dawn_started=true
+    dawn_wait_t=-1.
+    dir_ref.begin_dawn_transition()
 
  for c in cans:
   if not c.active:continue

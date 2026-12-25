@@ -16,6 +16,31 @@ uniform float sun_strength=-1.;
 uniform float wash=0.;
 uniform float wind=0.;
 uniform float slit=0.;
+uniform float meteor_t=-1.;
+uniform vec3 meteor_fwd=vec3(-.85,.50,-.15);
+
+// Realistic high-altitude sky-dome shooting star (occluded naturally by city buildings & skyline!).
+vec3 sky_meteor(vec2 sp,float mt,float t0,float mdur,vec2 p0,vec2 p1,float tail_len,float w){
+ float u=(mt-t0)/mdur;
+ if(u<=0. || u>=1.)return vec3(0.);
+ float eu=smoothstep(0.,1.,u)*.25+u*.75;
+ vec2 head=mix(p0,p1,eu);
+ vec2 mdir=normalize(p1-p0);
+ float cur_tail=tail_len*smoothstep(0.,.18,u)*(1.-.38*smoothstep(.65,1.,u));
+ float vis=smoothstep(0.,.14,u)*(1.-smoothstep(.68,1.,u));
+ vec2 rel=sp-head;
+ float along=dot(rel,-mdir);
+ if(along<-.03 || along>cur_tail+.03)return vec3(0.);
+ float s=clamp(1.-along/max(cur_tail,.001),0.,1.);
+ vec2 closest=head-mdir*clamp(along,0.,cur_tail);
+ float d=length(sp-closest);
+ float tw=w*(.18+.82*pow(s,1.45));
+ float core=exp(-pow(d/tw,2.0))*pow(s,3.2);
+ float halo=exp(-pow(d/(tw*3.6),1.65))*pow(s,1.75);
+ float hd=exp(-pow(length(sp-head)/(w*2.1),2.0));
+ vec3 col=vec3(.28,.60,1.)*halo*.85+vec3(.78,.91,1.)*core*1.45+vec3(1.,.99,.97)*hd*1.6;
+ return col*vis;
+}
 
 // Virtual cylindrical ring projection for genuine 3D horizontal + gentle vertical parallax across depth tiers.
 vec2 ring_coords(vec3 dir,float R,float v_shift){
@@ -96,6 +121,24 @@ void sky(){
    vec3 tint=mix(vec3(.78,.88,1.),vec3(1.,.92,.76),h2);
    float amp=(layer==0?.95:1.65)*(.45+.75*mw_band);
    sky+=tint*present*core*twink*amp*star_vis;
+  }
+  // Real 3D sky-dome shooting stars (流星) high above the skyline, strictly behind all city geometry!
+  if(meteor_t>=0. && dir.y>.08){
+   vec3 mf=normalize(meteor_fwd);
+   vec3 mr=normalize(cross(mf,vec3(0.,1.,0.)));
+   vec3 mu=normalize(cross(mr,mf));
+   float fdot=dot(dir,mf);
+   if(fdot>.35){
+    vec2 sp=vec2(dot(dir,mr),dot(dir,mu))/fdot;
+    float alt_mask=smoothstep(.12,.26,dir.y)*star_vis;
+    vec3 ms=vec3(0.);
+    ms+=sky_meteor(sp,meteor_t,1.5,1.8,vec2(.22,.23),vec2(-.48,.05),.36,.0021);
+    ms+=sky_meteor(sp,meteor_t,3.1,1.6,vec2(.56,.28),vec2(.04,.13),.28,.0019);
+    ms+=sky_meteor(sp,meteor_t,4.5,2.2,vec2(.44,-.01),vec2(-.22,-.15),.40,.0027);
+    ms+=sky_meteor(sp,meteor_t,6.9,1.7,vec2(.32,.30),vec2(-.28,.14),.28,.0018);
+    ms+=sky_meteor(sp,meteor_t,8.6,1.8,vec2(.10,.15),vec2(-.48,-.03),.31,.0020);
+    sky+=ms*alt_mask;
+   }
   }
  }
 

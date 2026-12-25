@@ -37,19 +37,20 @@ func run(h):
  print("STORY_EXIT_NIGHT ",exit_ok," clip=",h.story.cur_clip_key)
  if not exit_ok:errs+=1
 
- # 03. Bridge-end Starry Sky scenic camera + original anime "星 空" vector font & meteors + ep01_03 + starry BGM!
+ # 03. Bridge-end Starry Sky slow scenic camera (12.5s) + original anime "星 空" + real 3D sky-dome meteors + starry BGM!
  h.checkpoint=Vector3(400.,152.,1105.)
  h.last_yaw=atan2(32.9,11.1)
  h.reset()
  h.city.sync(h.checkpoint)
- for i in 120:await h.get_tree().physics_frame
+ for i in 220:await h.get_tree().physics_frame
  var cam_pitch=rad_to_deg(asin(clampf((-h.cam.global_basis.z).y,-1.,1.)))
- var fx_ok=h.story.title_fx.active and h.story.title_fx.style=="starry_anime" and h.story.title_fx.alpha>.4 and h.story.bgm.cur_key=="bgm_starry"
+ var mt=float(h.style.sky_mat.get_shader_parameter("meteor_t"))
+ var fx_ok=h.story.title_fx.active and h.story.title_fx.style=="starry_anime" and h.story.title_fx.alpha>.4 and mt>2.5 and h.story.bgm.cur_key=="bgm_starry"
  var t2=h.story.triggered.has("ep1_starry_sky") and h.story.is_scenic() and cam_pitch>20. and fx_ok and h.story.cur_clip_key=="ep01_03"
- print("STORY_STARRY ",t2," cam_pitch=",snappedf(cam_pitch,.1)," fx_alpha=",snappedf(h.story.title_fx.alpha,.02)," bgm=",h.story.bgm.cur_key)
+ print("STORY_STARRY ",t2," cam_pitch=",snappedf(cam_pitch,.1)," fx_alpha=",snappedf(h.story.title_fx.alpha,.02)," meteor_t=",snappedf(mt,.2)," bgm=",h.story.bgm.cur_key)
  if not t2:errs+=1
  h.story.skip_scenic()
- for i in 90:await h.get_tree().physics_frame
+ for i in 150:await h.get_tree().physics_frame
 
  # 04a. X1 South-East Yard: scavenge Backup Fuel Drum (fuel 0 -> 1)
  h.checkpoint=Vector3(398.,150.5,1164.)
@@ -192,7 +193,7 @@ func run(h):
  print("STORY_BAG ",bag_ok," before=",r_before," after=",h.bag.count_of("ration"))
  if not bag_ok:errs+=1
 
- # 08. West snowfield war & food dialogue (spaciously downstream) + Z-key 3D chalk route guide!
+ # 08. West snowfield war & food dialogue -> after final line ends, Dawn White Flash transitions Night -> Clear Daytime!
  h.story.clip_playing=false
  h.checkpoint=Vector3(168.,152.5,1063.)
  h.last_yaw=PI*.5
@@ -202,6 +203,17 @@ func run(h):
  var war_ok=h.story.triggered.has("ep1_food_war") and h.story.cur_clip_key=="ep01_08"
  print("STORY_FOOD_WAR ",war_ok," clip=",h.story.cur_clip_key)
  if not war_ok:errs+=1
+ # Finish final EP01 dialogue and step through Dawn White Flash (1.1s wait + 1.3s rise to peak white + 2.5s fade out).
+ h.story.clip_playing=false
+ for i in 75:await h.get_tree().physics_frame
+ var flash_started=h.story.title_fx.dawn_active
+ h.story.title_fx.tick_dawn(1.3)
+ var swapped_day=h.story.chapter.chapter_done and h.city.air.manual==0 and h.city.air.night<.05 and h.city.air.wash>.95
+ h.story.title_fx.tick_dawn(2.6)
+ var flash_ended=not h.story.title_fx.dawn_active and h.city.air.manual==0 and h.city.air.night<.05
+ var dawn_ok=flash_started and swapped_day and flash_ended
+ print("STORY_CH1_DAWN ",dawn_ok," started=",flash_started," day=",swapped_day," ended=",flash_ended," night=",snappedf(h.city.air.night,.02))
+ if not dawn_ok:errs+=1
 
  var rg_started=h.story.trigger_route_guide()
  for i in 60:await h.get_tree().physics_frame

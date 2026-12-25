@@ -226,9 +226,10 @@ func is_aiming()->bool:
 
 func skip_scenic():
  if scenic==null:return
- var total=float(scenic.get("dur",7.0))
- if scenic_t<total-1.05:
-  scenic_t=total-1.05
+ var total=float(scenic.get("dur",7.6))
+ var eo=float(scenic.get("ease_out",1.25))
+ if scenic_t<total-eo+.2:
+  scenic_t=total-eo+.2
 
 func _start_scenic(cfg:Dictionary):
  scenic=cfg
@@ -274,8 +275,13 @@ func trigger_beat(beat:Dictionary):
   play_clip(str(beat.voice),beat.get("cues",[]),float(beat.get("start_sec",0.)))
  if beat.has("scenic"):
   _start_scenic(beat.scenic)
-  if title_fx and str(beat.scenic.get("style",""))!="":
-   title_fx.begin(str(beat.scenic.style),float(beat.scenic.get("dur",7.6)))
+  var fx_st=str(beat.scenic.get("style",""))
+  if fx_st!="":
+   if title_fx:title_fx.begin(fx_st,float(beat.scenic.get("dur",12.5)))
+   if fx_st=="starry_anime" and h.style and h.style.sky_mat:
+    var mdir=(scenic_look_pt-scenic_cam_pos).normalized()
+    h.style.sky_mat.set_shader_parameter("meteor_fwd",mdir)
+    h.style.sky_mat.set_shader_parameter("meteor_t",0.)
 
 func _check_triggers():
  if disabled or h.flying or h.state!="play" or scenic!=null or not chapter:return
@@ -387,21 +393,34 @@ func _tick_subtitles(dt:float):
    sub_lbl.text=who+"   "+txt
    sub_lbl.add_theme_color_override("font_color",h.GOLD if spk==1 else h.PAPER)
 
+func begin_dawn_transition():
+ if not title_fx or not chapter:return
+ title_fx.begin_dawn_flash(func():
+  chapter.snap_to_daytime()
+  if h:h.say("第一章 · 星空  完    ·    驶向第 72 地上发电所",4.2)
+ )
+
 func _tick_scenic(dt:float):
  var want_gaze=0.
  if scenic!=null:
   scenic_t+=dt
   var dur=float(scenic.get("dur",7.6))
-  var ease_in=1.45
-  var ease_out=1.25
+  var ease_in=float(scenic.get("ease_in",1.45))
+  var ease_out=float(scenic.get("ease_out",1.25))
   if scenic.get("sky_gaze",false):
-   want_gaze=smoothstep(.2,1.1,scenic_t)*(1.-smoothstep(dur-ease_out,dur,scenic_t))
+   want_gaze=smoothstep(.25,ease_in*.9,scenic_t)*(1.-smoothstep(dur-ease_out,dur,scenic_t))
   if h.driving and h.gear:
    h.speed=move_toward(h.speed,0.,dt*9.5)
-  var t_alpha=smoothstep(.85,1.85,scenic_t)*(1.-smoothstep(dur-ease_out-.6,dur-ease_out+.2,scenic_t))
+  var t_in0=float(scenic.get("title_in0",.85))
+  var t_in1=float(scenic.get("title_in1",1.85))
+  var t_out0=float(scenic.get("title_out0",dur-ease_out-.6))
+  var t_out1=float(scenic.get("title_out1",dur-ease_out+.2))
+  var t_alpha=smoothstep(t_in0,t_in1,scenic_t)*(1.-smoothstep(t_out0,t_out1,scenic_t))
   var fx_style=str(scenic.get("style",""))
   if fx_style!="" and title_fx:
    title_fx.update(scenic_t,t_alpha)
+   if fx_style=="starry_anime" and h.style and h.style.sky_mat:
+    h.style.sky_mat.set_shader_parameter("meteor_t",scenic_t)
    if is_instance_valid(title_main):
     title_main.visible=false
     title_line.visible=false
@@ -418,10 +437,12 @@ func _tick_scenic(dt:float):
     title_sub.visible=t_alpha>.005 and title_sub.text!=""
     title_sub.modulate.a=t_alpha*.88
   if is_instance_valid(skip_lbl):
-   skip_lbl.visible=scenic_t>.8 and scenic_t<dur-ease_out
+   skip_lbl.visible=scenic_t>1.0 and scenic_t<dur-ease_out
   if scenic_t>=dur:
    scenic=null
    if title_fx:title_fx.stop()
+   if h.style and h.style.sky_mat:
+    h.style.sky_mat.set_shader_parameter("meteor_t",-1.)
    if is_instance_valid(title_main):
     title_main.visible=false
     title_line.visible=false
@@ -433,8 +454,8 @@ func apply_camera(dt:float):
  # 1. Forced Scenic Focus Camera (highest priority during story scenic beats).
  if scenic!=null:
   var dur=float(scenic.get("dur",7.6))
-  var ease_in=1.45
-  var ease_out=1.25
+  var ease_in=float(scenic.get("ease_in",1.45))
+  var ease_out=float(scenic.get("ease_out",1.25))
   var w=smoothstep(0.,ease_in,scenic_t)*(1.-smoothstep(dur-ease_out,dur,scenic_t))
   var drift_t=clampf((scenic_t-ease_in)/maxf(.1,dur-ease_in-ease_out),0.,1.)
   var drift_up=float(scenic.get("drift_up",1.2 if scenic.has("target_pos") else 4.2))
@@ -458,6 +479,7 @@ func update(dt:float):
  if chapter:chapter.update(dt)
  _check_triggers()
  _tick_scenic(dt)
+ if title_fx:title_fx.tick_dawn(dt)
  _tick_subtitles(dt)
  if bgm:bgm.update(dt,self)
  if guide:guide.update(dt)
