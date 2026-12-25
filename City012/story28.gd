@@ -61,46 +61,25 @@ var aim_parts=[]
 var aim_tip
 var hit_flash=0.
 
-# Data-driven story trigger table: add new beats anywhere in the city by appending 1 row!
+# Data-driven story trigger table: preset subtitle lines intentionally left empty
+# until the user supplies voice clips & exact lines.
 const BEATS=[
  {
-  "id":"ep1_tunnel",
-  "pos":Vector3(716.,152.,1120.),
-  "radius":14.,
-  "lines":[
-   [1,"小千，前面黑漆漆的，真的有出口吗？",3.4,"ep1_01"],
-   [0,"沿着管线一直往前开，风是从那边吹过来的。",3.6,"ep1_02"],
-  ],
- },
- {
   "id":"ep1_starry_sky",
-  "pos":Vector3(412.,152.,1106.),
-  "radius":20.,
+  "pos":Vector3(468.,152.3,1143.),
+  "radius":12.,
   "light":2, # Weather.Light.NIGHT (Starry Night Sky)
   "scenic":{
    "title":"星  空",
    "sub":"EPISODE 01  ·  STARRY SKY",
    "dur":7.6,
    "sky_gaze":true,
-   "cam_back":5.6,
-   "cam_side":2.2,
-   "cam_height":.78,
-   "look_pitch_deg":31.,
+   "cam_back":4.6,
+   "cam_side":.55,
+   "cam_height":1.48,
+   "look_pitch_deg":32.,
   },
-  "lines":[
-   [1,"哇……小千，快看上面！",3.0,"ep1_03"],
-   [0,"……好多星星。我们真的出来了。",3.8,"ep1_04"],
-   [1,"前面雪地那边好像有灯亮着，过去看看吧！",3.6,"ep1_05"],
-  ],
- },
- {
-  "id":"ep1_camp_arrive",
-  "pos":Vector3(382.,152.,1108.),
-  "radius":14.,
-  "lines":[
-   [1,"小千，箱子旁边有压缩干粮！对面还摆着一排空罐子！",4.0,"ep1_06"],
-   [0,"停好车按 E 下车吧。按 F 可以捡干粮，按 Q 或右键能举枪试试手。",4.6,"ep1_07"],
-  ],
+  "lines":[],
  },
 ]
 
@@ -477,10 +456,6 @@ func handle_interact()->bool:
   rations_count+=1
   if h.journey:
    h.journey.bag[0]=mini(h.journey.BAG,h.journey.bag[0]+1)
-  enqueue_lines([
-   [0,"是完好的压缩干粮，还能吃。",2.8,"ep1_08"],
-   [1,"太好啦小千！一会儿我们分着吃吧！",3.0,"ep1_09"],
-  ])
   return true
  if _can_reset_cans():
   reset_cans()
@@ -547,14 +522,6 @@ func fire()->bool:
   h.stroll.yuuri.trigger_cheer(1.8)
   if not was_hit:
    cans_hit+=1
-   h.say("命中罐子！  (%d / %d)"%[cans_hit,cans.size()],2.0)
-   if cans_hit==1:
-    enqueue_lines([[1,"打中了！响得真清脆！",2.6,"ep1_10"]])
-   elif cans_hit==cans.size():
-    enqueue_lines([
-     [1,"五个全中！小千好厉害！",3.0,"ep1_11"],
-     [0,"差不多该出发了，继续沿着雪原往前走吧。",3.4,"ep1_12"],
-    ])
  return true
 
 func _tick_cans(dt:float):

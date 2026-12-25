@@ -975,11 +975,11 @@ func city_start(fresh=false,short_trip=false,selection=11,trek=false):
 
 func story_demo():
  city_start(true,false,0)
- checkpoint=Vector3(440.,152.,1122.)
- last_yaw=atan2(28.,16.)
+ # Spawn just inside the tunnel portal so driving forward immediately emerges into "星空"!
+ checkpoint=Vector3(493.5,153.6,1161.9)
+ last_yaw=atan2(25.5,18.9)
  reset()
  city.sync(checkpoint)
- say("向前驶出桁桥触发「星空」镜头，前方亮灯处可捡干粮与打罐子",4.5)
 
 func package_check():
  if "--story28" in OS.get_cmdline_user_args():
@@ -1019,31 +1019,23 @@ func _verify_story28():
  var errs=0
  city_start(true,false,0)
  for i in 12:await get_tree().physics_frame
- # 1. Tunnel dialogue trigger
- checkpoint=Vector3(716.,152.,1120.)
- last_yaw=PI*.5
- reset()
- city.sync(checkpoint)
- for i in 20:await get_tree().physics_frame
- var t1=story.triggered.has("ep1_tunnel") and story.cur_speaker>=0
- print("STORY_TUNNEL ",t1," speaker=",story.cur_speaker)
- if not t1:errs+=1
- # 2. Starry Sky scenic camera + NIGHT sky + giant "星  空" title card + head gaze + Space skip
- checkpoint=Vector3(412.,152.,1106.)
- last_yaw=atan2(28.,16.)
+ # 1. Starry Sky scenic camera right outside tunnel mouth (468, 152.3, 1143) + NIGHT + giant "星  空" + ZERO preset subtitles!
+ checkpoint=Vector3(468.,152.3,1143.)
+ last_yaw=atan2(25.5,18.9)
  reset()
  city.sync(checkpoint)
  for i in 120:await get_tree().physics_frame
  var cam_pitch=rad_to_deg(asin(clampf((-cam.global_basis.z).y,-1.,1.)))
- var t2=story.triggered.has("ep1_starry_sky") and story.is_scenic() and city.air.manual==2 and cam_pitch>20. and story.title_main.visible and story.title_main.modulate.a>.4 and story.sky_gaze>.5
- print("STORY_STARRY ",t2," cam_pitch=",snappedf(cam_pitch,.1)," title=",story.title_main.text," alpha=",snappedf(story.title_main.modulate.a,.02)," gaze=",snappedf(story.sky_gaze,.02))
+ var no_sub=not story.sub_lbl.visible and story.queue.is_empty()
+ var t2=story.triggered.has("ep1_starry_sky") and story.is_scenic() and city.air.manual==2 and cam_pitch>20. and story.title_main.visible and story.title_main.modulate.a>.4 and story.sky_gaze>.5 and no_sub
+ print("STORY_STARRY ",t2," cam_pitch=",snappedf(cam_pitch,.1)," alpha=",snappedf(story.title_main.modulate.a,.02)," gaze=",snappedf(story.sky_gaze,.02)," no_sub=",no_sub)
  if not t2:errs+=1
  story.skip_scenic()
  for i in 90:await get_tree().physics_frame
  var t2_end=not story.is_scenic() and not story.title_main.visible
  print("STORY_STARRY_EXIT ",t2_end)
  if not t2_end:errs+=1
- # 3. Dismount at snowfield camp & pick up Ration with bend-down animation!
+ # 2. Dismount at snowfield camp & pick up Ration with bend-down animation (and ZERO preset subtitles!)
  checkpoint=Vector3(382.,152.,1111.)
  last_yaw=0.
  reset()
@@ -1058,11 +1050,11 @@ func _verify_story28():
  for i in 45:
   await get_tree().physics_frame
   if stroll.chito.hand_ration and stroll.chito.hand_ration.visible:hand_seen=true
- var t3=picked and story.rations_count==1 and hand_seen and not story.ration_node.visible
- print("STORY_RATION ",t3," count=",story.rations_count," hand_prop=",hand_seen)
+ var t3=picked and story.rations_count==1 and hand_seen and not story.ration_node.visible and not story.sub_lbl.visible
+ print("STORY_RATION ",t3," count=",story.rations_count," hand_prop=",hand_seen," no_sub=",not story.sub_lbl.visible)
  if not t3:errs+=1
  for i in 60:await get_tree().physics_frame
- # 4. Raise Type 38 Rifle, aim crosshair directly at tin can #2, fire & verify physical ballistic launch!
+ # 3. Raise Type 38 Rifle, aim crosshair directly at tin can #2, fire & verify physical ballistic launch!
  story.toggle_aim()
  for i in 25:await get_tree().physics_frame
  var can_p=story.cans[2].node.global_position+Vector3(0.,.11,0.)
@@ -1076,7 +1068,7 @@ func _verify_story28():
  var muzzle_ok=stroll.chito.muzzle_t>0. and stroll.chito.recoil>.5
  for i in 25:await get_tree().physics_frame
  var moved=story.cans[2].node.position.distance_to(can_home)
- var t4=fired and muzzle_ok and stroll.chito.rifle_node.visible and story.cans_hit==1 and moved>.5
+ var t4=fired and muzzle_ok and stroll.chito.rifle_node.visible and story.cans_hit==1 and moved>.5 and not story.sub_lbl.visible
  print("STORY_SHOOT ",t4," rifle=",stroll.chito.rifle_node.visible," muzzle=",muzzle_ok," hits=",story.cans_hit," can_moved=",snappedf(moved,.02))
  if not t4:errs+=1
  print("STORY28 ERRORS ",errs)
