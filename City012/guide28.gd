@@ -11,9 +11,9 @@ const PAPER_TEX=preload("res://art/paper.png")
 const Sfx=preload("res://sfx_synth.gd")
 const UiChalk=preload("res://ui_chalk28.gd")
 
-const ROUTE_DRAW_DUR=1.95
-const ROUTE_HOLD_END=4.65
-const ROUTE_TOTAL_DUR=6.45
+const ROUTE_DRAW_DUR=2.05
+const ROUTE_HOLD_END=5.45
+const ROUTE_TOTAL_DUR=7.25
 const BOIL_FPS=4.5
 
 var h
@@ -40,6 +40,8 @@ var route_goal_pos=Vector3.ZERO
 var route_goal_label=""
 var route_goal_dist=0.
 var route_total_len=24.
+var route_has_beacon=false
+var route_beacon_base=Vector3.ZERO
 
 class ChalkCanvas extends Control:
  var guide
@@ -111,6 +113,8 @@ func _resolve_goal()->Dictionary:
  var ch=dir_ref.chapter if dir_ref else null
  # Chapter 1 spacious exploration order across all 3 open yards -> shooting range -> airplane -> west road.
  if ch and p.y<270. and h.city and not h.city.chosen:
+  if not dir_ref.triggered.has("ep1_tunnel") and p.x>708.:
+   return {"pos":Vector3(722.,152.,1120.),"label":"隧道深处","direct":true}
   if not dir_ref.triggered.has("ep1_exit_tunnel") and p.x>508.:
    return {"pos":Vector3(500.,154.,1165.),"label":"隧道出口","direct":false}
   if not dir_ref.triggered.has("ep1_starry_sky"):
@@ -201,11 +205,12 @@ func trigger_route()->bool:
  route_post_top=route_post_base+Vector3(0.,.92,0.)
 
  var wps=_query_waypoints(Vector3(start_xz.x,start_gy,start_xz.z),goal_info)
- # Clip total horizontal path to a graceful readable stretch ahead.
- var max_len=66. if h.driving else 44.
+ # Extend route all the way to the exact voice/item trigger point (up to 175m) so the vertical trigger post lands dead-on!
+ var max_len=175.
  var dense=[]
  var acc_len=0.
- # 1. Vertical chalk stem rising from ground (matches Image 2's vertical stroke next to "前往").
+ var reached_goal=false
+ # 1. Vertical chalk stem rising from ground right in front of the player (next to "前往").
  for k in 6:
   var u=float(k)/5.
   dense.append(route_post_base.lerp(route_post_top,u)+Vector3(sin(u*PI)*.025,0.,0.))
@@ -219,7 +224,7 @@ func trigger_route()->bool:
   var seg=nxt-cur_p
   var seg_len=seg.length()
   if seg_len<.25:continue
-  var step_n=maxi(1,ceili(seg_len/.72))
+  var step_n=maxi(1,ceili(seg_len/.85))
   for s_idx in range(1,step_n+1):
    var frac=float(s_idx)/float(step_n)
    var pt=cur_p.lerp(nxt,frac)
@@ -229,19 +234,20 @@ func trigger_route()->bool:
    if hdir.length()>.05:last_dir=hdir.normalized()
    var right=last_dir.cross(Vector3.UP).normalized()
    var gy=_ground_y(pt,prev_gy)
-   # Smooth vertical step changes so the line glides gracefully across bumps.
    prev_gy=lerpf(prev_gy,gy,.62)
    var prog=clampf(acc_len/maxf(max_len,12.),0.,1.)
-   # Gentle organic hand-sketched S-meander across the snow (like Image 2!).
-   var wave=sin(acc_len*.22)*.36+sin(acc_len*.51+1.2)*.14
-   var hover=lerpf(.88,.54,smoothstep(0.,.18,prog))+sin(acc_len*.28)*.09+smoothstep(.75,1.,prog)*.52
-   var p3=Vector3(pt.x,prev_gy+hover,pt.z)+right*wave*smoothstep(0.,.12,prog)
+   var wave=sin(acc_len*.20)*.34+sin(acc_len*.47+1.2)*.12
+   var end_damp=1.-smoothstep(.0,5.5,maxf(0.,5.5-pt.distance_to(target)))
+   var hover=lerpf(.88,.56,smoothstep(0.,.14,prog))+sin(acc_len*.26)*.08
+   var p3=Vector3(pt.x,prev_gy+hover,pt.z)+right*wave*smoothstep(0.,.10,prog)*end_damp
    dense.append(p3)
    if acc_len>=max_len:break
   cur_p=nxt
   if acc_len>=max_len:break
+ if cur_p.distance_to(target)<3.0 and acc_len<max_len:
+  reached_goal=true
 
- # Smooth the centerline twice with Chaikin-like averaging (keeping post & endpoints crisp).
+ # Smooth the centerline twice with Chaikin-like averaging (keeping start post & exact target anchor crisp).
  for _pass in 2:
   if dense.size()>10:
    var sm=dense.duplicate()
@@ -249,24 +255,40 @@ func trigger_route()->bool:
     sm[i]=dense[i-1]*.22+dense[i]*.56+dense[i+1]*.22
    dense=sm
 
- # 3. Add the signature hand-drawn chalk loop/curl at the far end (Image 2's curled tip!).
+ # 3. Determine exact vertical trigger beacon position ("一条竖线") & curl the chalk route neatly around it!
+ var end_p:Vector3=dense[-1] if dense.size()>0 else target
+ var end_dir=(dense[-1]-dense[-3]).slide(Vector3.UP) if dense.size()>=4 else last_dir
+ if end_dir.length()<.05:end_dir=last_dir
+ else:end_dir=end_dir.normalized()
+ var end_r=end_dir.cross(Vector3.UP).normalized()
+
+ var beacon_xz=target if reached_goal else end_p
+ var beacon_gy=_ground_y(beacon_xz,target.y if reached_goal else prev_gy)
+ route_beacon_base=Vector3(beacon_xz.x,beacon_gy,beacon_xz.z)
+ route_has_beacon=true
+
+ # Graceful hand-sketched chalk loop curling around the vertical trigger post (matches user sketch!).
  if dense.size()>=8:
-  var end_p:Vector3=dense[-1]
-  var end_dir=(dense[-1]-dense[-3]).slide(Vector3.UP)
-  if end_dir.length()<.05:end_dir=last_dir
-  else:end_dir=end_dir.normalized()
-  var end_r=end_dir.cross(Vector3.UP).normalized()
-  var curl_r=1.35 if h.driving else .92
+  var loop_c=route_beacon_base+Vector3.UP*1.15
+  var curl_r=1.15 if h.driving else .85
   for k in range(1,11):
    var a=float(k)/10.*TAU*.82
-   var c_off=end_dir*(sin(a)*curl_r*.92+float(k)*.10)+end_r*((1.-cos(a))*curl_r*.68)+Vector3.UP*(sin(a*.5)*.45)
-   dense.append(end_p+c_off)
+   var c_off=end_dir*(sin(a)*curl_r*.88)+end_r*((1.-cos(a))*curl_r*.72-curl_r*.35)+Vector3.UP*(sin(a*.5)*.42)
+   dense.append(loop_c+c_off)
+
+ # Build vertical trigger beacon polyline (clean hand-drawn vertical chalk post planted at exact trigger spot!).
+ var beacon_pts=[]
+ var beacon_h=3.85 if reached_goal else 2.65
+ for k in 12:
+  var u=float(k)/11.
+  var wob=sin(u*PI*1.5)*.035
+  beacon_pts.append(route_beacon_base+Vector3(wob,u*beacon_h,cos(u*PI)*.02))
 
  route_points=dense
  route_goal_pos=target
  route_goal_label=str(goal_info.label)
  route_goal_dist=anchor.distance_to(target)
- _build_route_mesh(dense)
+ _build_route_mesh(dense,beacon_pts)
 
  route_active=true
  route_t=0.
@@ -279,40 +301,26 @@ func trigger_route()->bool:
   sfx_guide.play()
  return true
 
-func _build_route_mesh(pts:Array):
+func _append_ribbon_strands(pts:Array,s_min:float,s_max:float,strands:Array,verts:PackedVector3Array,norms:PackedVector3Array,uvs:PackedVector2Array,cols:PackedColorArray,idxs:PackedInt32Array):
  var n=pts.size()
- if n<3:return
+ if n<2:return
  var cum=[0.]
  for i in range(1,n):
   cum.append(cum[i-1]+pts[i].distance_to(pts[i-1]))
- route_total_len=maxf(1.,cum[n-1])
-
- var verts=PackedVector3Array()
- var norms=PackedVector3Array()
- var uvs=PackedVector2Array()
- var cols=PackedColorArray()
- var idxs=PackedInt32Array()
-
- # 3 layered strands: [0] frosty outer aura, [1] primary chalk core, [2] sketchy offset pencil strand.
- var strands=[
-  {"id":1.0,"w":.115,"off":Vector3.ZERO,"seed":.11},
-  {"id":0.0,"w":.046,"off":Vector3.ZERO,"seed":.37},
-  {"id":0.5,"w":.028,"off":Vector3(.04,.035,-.03),"seed":.73},
- ]
+ var seg_total=maxf(.01,cum[n-1])
  for st in strands:
   var base_v=verts.size()
   for i in n:
-   var s=cum[i]/route_total_len
+   var u=cum[i]/seg_total
+   var s=lerpf(s_min,s_max,u)
    var p0:Vector3=pts[maxi(0,i-1)]
    var p1:Vector3=pts[mini(n-1,i+1)]
    var tang=(p1-p0)
    if tang.length()<.0001:tang=Vector3.UP
    else:tang=tang.normalized()
-   # Slight organic offset for the secondary hand-drawn strand.
-   var strand_off=st.off*sin(s*19.+st.seed*6.)
-   # Taper delicately at ground anchor and far swirl tip.
-   var taper=smoothstep(0.,.025,s)*(1.-.42*smoothstep(.88,1.,s))
-   var half_w=st.w*lerpf(.55,1.0,taper)
+   var strand_off=st.off*sin(u*19.+st.seed*6.)
+   var taper=smoothstep(0.,.03,u)*(1.-.38*smoothstep(.90,1.,u))
+   var half_w=st.w*lerpf(.62,1.0,taper)
    var col=Color(half_w,st.id,st.seed,1.)
    verts.append(pts[i]+strand_off)
    verts.append(pts[i]+strand_off)
@@ -329,6 +337,38 @@ func _build_route_mesh(pts:Array):
    var d=a+3
    idxs.append(a);idxs.append(b);idxs.append(c)
    idxs.append(b);idxs.append(d);idxs.append(c)
+
+func _build_route_mesh(pts:Array,beacon_pts:Array=[]):
+ var n=pts.size()
+ if n<3:return
+ var total_d=0.
+ for i in range(1,n):
+  total_d+=pts[i].distance_to(pts[i-1])
+ route_total_len=maxf(1.,total_d)
+
+ var verts=PackedVector3Array()
+ var norms=PackedVector3Array()
+ var uvs=PackedVector2Array()
+ var cols=PackedColorArray()
+ var idxs=PackedInt32Array()
+
+ # 3 layered chalk strands for the main ground route.
+ var route_strands=[
+  {"id":1.0,"w":.115,"off":Vector3.ZERO,"seed":.11},
+  {"id":0.0,"w":.046,"off":Vector3.ZERO,"seed":.37},
+  {"id":0.5,"w":.028,"off":Vector3(.04,.035,-.03),"seed":.73},
+ ]
+ var route_s_end=.86 if beacon_pts.size()>=2 else 1.0
+ _append_ribbon_strands(pts,0.,route_s_end,route_strands,verts,norms,uvs,cols,idxs)
+
+ # Clean single vertical hand-drawn chalk post right at the exact trigger point ("一条竖线").
+ if beacon_pts.size()>=2:
+  var beacon_strands=[
+   {"id":1.0,"w":.15,"off":Vector3.ZERO,"seed":.23},
+   {"id":0.0,"w":.064,"off":Vector3.ZERO,"seed":.59},
+   {"id":0.5,"w":.034,"off":Vector3(.035,0.,.035),"seed":.89},
+  ]
+  _append_ribbon_strands(beacon_pts,.82,1.0,beacon_strands,verts,norms,uvs,cols,idxs)
 
  var arr=[]
  arr.resize(Mesh.ARRAY_MAX)

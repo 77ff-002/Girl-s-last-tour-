@@ -18,7 +18,7 @@ const SLATE_WASH=Color(.026,.052,.072,.90)
 class Pen:
  static func make_chalk_font()->SystemFont:
   var f=SystemFont.new()
-  f.font_names=PackedStringArray(["KaiTi","STKaiti","FangSong","YouYuan","Microsoft YaHei UI","Noto Sans CJK SC","SimHei"])
+  f.font_names=PackedStringArray(["Ink Free","FZShuTi","方正舒体","STXingkai","华文行楷","Segoe Print","YouYuan","KaiTi","Microsoft YaHei UI","Noto Sans CJK SC","SimHei"])
   f.subpixel_positioning=TextServer.SUBPIXEL_POSITIONING_AUTO
   f.antialiasing=TextServer.FONT_ANTIALIASING_GRAY
   return f
@@ -328,8 +328,8 @@ class ChalkButton extends Button:
    Pen.draw_chalk_text(self,chalk_font,Vector2(0.,base_y),label_text,use_sz,.96,t_col,HORIZONTAL_ALIGNMENT_CENTER,w)
 
 class ChalkSubtitle extends Control:
- # Hand-drawn chalk dialogue ribbon (zero heavy dark rectangle box!):
- # Soft feathered charcoal wash + center-outward chalk strokes + double-loop speaker oval + handwritten text.
+ # Minimalist large handwritten subtitle (zero boxes, lines, ovals, or decorative clutter):
+ # Pure readable handwritten chalk typography with soft dark readability halo & gentle fade.
  var chalk_font:Font
  var speaker_name:String=""
  var speaker_col:Color=CHALK_WHITE
@@ -340,10 +340,7 @@ class ChalkSubtitle extends Control:
  var active:bool=false
  var fade_a:float=0.
  var line_prog:float=0.
- var clock:float=0.
- var boil_idx:int=0
- var seed_v:float=13.7
- var center_y:float=718.
+ var center_y:float=734.
 
  func _ready():
   mouse_filter=Control.MOUSE_FILTER_IGNORE
@@ -356,7 +353,6 @@ class ChalkSubtitle extends Control:
   if want_on:
    if clean_txt!=shown_text or spk!=shown_speaker or not active:
     line_prog=0.
-    seed_v=fposmod(seed_v+7.31,97.)
    shown_speaker=spk
    shown_col=col
    shown_text=clean_txt
@@ -370,20 +366,16 @@ class ChalkSubtitle extends Control:
    body_text=""
 
  func tick(dt:float):
-  clock+=dt
-  var nb=int(floor(clock*BOIL_FPS))
-  var changed=nb!=boil_idx
-  boil_idx=nb
   if active:
    var prev_f=fade_a
    var prev_p=line_prog
-   fade_a=minf(1.,fade_a+dt/.24)
-   line_prog=minf(1.,line_prog+dt/.38)
+   fade_a=minf(1.,fade_a+dt/.22)
+   line_prog=minf(1.,line_prog+dt/.26)
    visible=true
-   if changed or absf(fade_a-prev_f)>.001 or absf(line_prog-prev_p)>.001:
+   if absf(fade_a-prev_f)>.001 or absf(line_prog-prev_p)>.001:
     queue_redraw()
   elif fade_a>.002:
-   fade_a=maxf(0.,fade_a-dt/.28)
+   fade_a=maxf(0.,fade_a-dt/.24)
    visible=fade_a>.002
    queue_redraw()
   else:
@@ -394,58 +386,35 @@ class ChalkSubtitle extends Control:
   var vp=size
   if vp.x<10.:vp=Vector2(1440.,810.)
   var cx=vp.x*.5
-  var cy=center_y
+  var float_y=(1.-smoothstep(0.,1.,line_prog))*4.5
+  var cy=center_y+float_y
 
-  var spk_sz=20
-  var txt_sz=25
+  var txt_sz=34
   var has_spk=shown_speaker!=""
-  var spk_w=chalk_font.get_string_size(shown_speaker,HORIZONTAL_ALIGNMENT_LEFT,-1,spk_sz).x if has_spk else 0.
-  var oval_rx=maxf(32.,spk_w*.5+16.) if has_spk else 0.
-  var oval_ry=17.5
-  var gap=20. if has_spk else 0.
-  var txt_w=chalk_font.get_string_size(shown_text,HORIZONTAL_ALIGNMENT_LEFT,-1,txt_sz).x
-  while txt_sz>17 and (oval_rx*2.+gap+txt_w)>vp.x-180.:
+  var spk_str=(shown_speaker+"：") if has_spk else ""
+  var full_str=spk_str+shown_text
+  var full_w=chalk_font.get_string_size(full_str,HORIZONTAL_ALIGNMENT_LEFT,-1,txt_sz).x
+  while txt_sz>22 and full_w>vp.x-140.:
    txt_sz-=1
-   txt_w=chalk_font.get_string_size(shown_text,HORIZONTAL_ALIGNMENT_LEFT,-1,txt_sz).x
-  var total_w=(oval_rx*2.+gap if has_spk else 0.)+txt_w
-  var max_line_w=minf(vp.x-100.,maxf(380.,total_w+86.))
+   full_w=chalk_font.get_string_size(full_str,HORIZONTAL_ALIGNMENT_LEFT,-1,txt_sz).x
 
-  Pen.draw_soft_wash(self,Vector2(cx,cy),max_line_w*.58,39.,Color(.020,.040,.058,fade_a*.62),8)
-
-  var line_rev=smoothstep(.0,.88,line_prog)
-  var half_rule=max_line_w*.48*line_rev
-  if half_rule>6.:
-   var top_pts=Pen.make_sketch_line(Vector2(cx-half_rule,cy-28.),Vector2(cx+half_rule,cy-28.5),14,1.35,boil_idx,seed_v+1.7)
-   var bot_pts=Pen.make_sketch_line(Vector2(cx-half_rule*.82,cy+27.),Vector2(cx+half_rule*.82,cy+27.5),12,1.25,boil_idx,seed_v+6.3)
-   Pen.draw_chalk_stroke(self,top_pts,1.25,fade_a*.52,.14,boil_idx,seed_v+1.7,CHALK_MUTE)
-   Pen.draw_chalk_stroke(self,bot_pts,1.15,fade_a*.38,.10,boil_idx,seed_v+6.3,CHALK_MUTE)
-   var st_a=fade_a*smoothstep(.55,1.,line_prog)*.65
-   if st_a>.02:
-    Pen.draw_chalk_star(self,Vector2(cx-half_rule-8.,cy-28.),3.8,st_a,boil_idx,seed_v+15.,shown_col)
-    Pen.draw_chalk_star(self,Vector2(cx+half_rule+8.,cy-28.5),3.8,st_a,boil_idx,seed_v+19.,shown_col)
-
-  var left_x=cx-total_w*.5
-  var float_y=(1.-smoothstep(0.,.65,line_prog))*5.5
-
-  if has_spk:
-   var ov_c=Vector2(left_x+oval_rx,cy-1.+float_y*.5)
-   var ov_rev=smoothstep(.0,.72,line_prog)
-   var loop1=Pen.make_sketch_oval(ov_c,oval_rx,oval_ry,-.055,boil_idx,seed_v+3.1,0)
-   var loop2=Pen.make_sketch_oval(ov_c+Vector2(1.5,-1.2),oval_rx*1.05,oval_ry*1.07,-.08,boil_idx,seed_v+11.9,1)
-   Pen.draw_chalk_stroke(self,Pen.slice_polyline(loop1,ov_rev),1.75,fade_a*.88,.22,boil_idx,seed_v+3.1,shown_col)
-   Pen.draw_chalk_stroke(self,Pen.slice_polyline(loop2,smoothstep(.15,1.,ov_rev)),1.1,fade_a*.50,.12,boil_idx,seed_v+11.9,shown_col)
-   var spk_asc=chalk_font.get_ascent(spk_sz)
-   var spk_dsc=chalk_font.get_descent(spk_sz)
-   var spk_pos=Vector2(ov_c.x-spk_w*.5,ov_c.y+(spk_asc-spk_dsc)*.5-1.)
-   Pen.draw_chalk_text(self,chalk_font,spk_pos,shown_speaker,spk_sz,fade_a*smoothstep(.15,.72,line_prog),shown_col)
-
-  var text_x=left_x+(oval_rx*2.+gap if has_spk else 0.)
+  var spk_w=chalk_font.get_string_size(spk_str,HORIZONTAL_ALIGNMENT_LEFT,-1,txt_sz).x if has_spk else 0.
+  var left_x=cx-full_w*.5
   var asc=chalk_font.get_ascent(txt_sz)
   var dsc=chalk_font.get_descent(txt_sz)
-  var text_y=cy+(asc-dsc)*.5-1.+float_y
-  var text_col=Color(.996,.955,.855,1.) if shown_col==CHALK_WARM else CHALK_WHITE
-  var t_a=fade_a*smoothstep(.06,.55,line_prog)
-  Pen.draw_chalk_text(self,chalk_font,Vector2(text_x,text_y),shown_text,txt_sz,t_a,text_col)
+  var base_y=cy+(asc-dsc)*.5
+  var a=fade_a*smoothstep(0.,.65,line_prog)
+
+  # Clean multi-direction soft charcoal text shadow only (crisp on bright snow, zero boxy frames).
+  for off in [Vector2(-2.,1.5),Vector2(2.,1.8),Vector2(0.,2.8),Vector2(0.,-1.4),Vector2(-1.6,-1.2),Vector2(1.6,-1.2)]:
+   draw_string(chalk_font,Vector2(left_x,base_y)+off,full_str,HORIZONTAL_ALIGNMENT_LEFT,-1,txt_sz,Color(.02,.045,.072,a*.62))
+  draw_string(chalk_font,Vector2(left_x,base_y-.6),full_str,HORIZONTAL_ALIGNMENT_LEFT,-1,txt_sz,Color(.90,.96,1.,a*.18))
+
+  if has_spk:
+   var sc=shown_col
+   draw_string(chalk_font,Vector2(left_x,base_y),spk_str,HORIZONTAL_ALIGNMENT_LEFT,-1,txt_sz,Color(sc.r,sc.g,sc.b,a*.95))
+  var tc=Color(1.,.968,.885,a) if shown_col==CHALK_WARM else Color(.985,.992,1.,a)
+  draw_string(chalk_font,Vector2(left_x+spk_w,base_y),shown_text,HORIZONTAL_ALIGNMENT_LEFT,-1,txt_sz,tc)
 
 class ChalkToast extends Control:
  var chalk_font:Font

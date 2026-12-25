@@ -96,8 +96,8 @@ void fragment(){
   float high=1.-exp(-max(r-70.,0.)*.00154);
   float lit=smoothstep(.42,.88,val);
   float stone=1.-smoothstep(.07,.245,max(raw.r,max(raw.g,raw.b))-min(raw.r,min(raw.g,raw.b)));
-  vec3 hue=mix(vec3(.022,.068,.091),vec3(.234,.446,.549),smoothstep(.03,.49,val));
-  hue=mix(hue,vec3(1.03,1.025,.942),smoothstep(.39,.86,val));
+  vec3 hue=mix(vec3(.022,.068,.091),vec3(.210,.400,.495),smoothstep(.03,.49,val));
+  hue=mix(hue,vec3(.92,.92,.86),smoothstep(.39,.86,val));
   vec3 local=mix(raw*vec3(.966,1.03,1.04),hue,stone*(.22+.56*fg));
   local+=.14*(raw-veil)*(1.-soft);
   local*=1.-cavity*.73;
@@ -113,8 +113,8 @@ void fragment(){
   float contour=ink*(1.-.86*soft)*(1.-.8*lit);
   light=mix(light,vec3(.05,.115,.136),contour*.44);
   vec3 spread=textureLod(scene,uv,4.6).rgb;
-  light+=(max(spread-.603,vec3(0.))*.18+max(veil-.732,vec3(0.))*.21)*(1.-.82*haze);
-  light=mix(light,vec3(.68,.856,.933),.19*haze);
+  light+=(max(spread-.64,vec3(0.))*.09+max(veil-.76,vec3(0.))*.11)*(1.-.82*haze);
+  light=mix(light,vec3(.60,.77,.85),.19*haze);
   // Seamless atmospheric horizon mist dissolve so far ocean/terrain blends smoothly into the layered skyline!
   vec3 viewray=vec3((uv*2.-1.)/vec2(PROJECTION_MATRIX[0][0],PROJECTION_MATRIX[1][1]),-1.);
   vec3 worldray=normalize(mat3(INV_VIEW_MATRIX)*viewray);
@@ -197,6 +197,7 @@ void fragment(){
   c=mix(c,base,shelter);
  }
  vec2 r=uv-.5;
+ c*=mix(.88,.85,mono?0.:wash);
  ALBEDO=clamp(c*(1.-mix(.36,.085,mono?0.:wash)*dot(r,r)),vec3(.01),vec3(1.));
 }
 

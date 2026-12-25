@@ -148,10 +148,10 @@ func update(dt,p,id,lifting,progress):
  sky.set_shader_parameter("low",tint("bec9c6","e67c58","273e4e").lerp(Color("adbcc4"),haze*.78))
  h.env.fog_sky_affect=0.
  h.sun.look_at(h.sun.global_position-(dir if sun_angle>0 else Vector3(dir.x,-dir.y,dir.z)),Vector3.UP)
- h.sun.light_energy=lerpf(.71,1.03,amber)*(1.-.68*night)*(1.-haze*.69)
- h.sun.light_color=tint("fff6e3","ffab72","9cbad8")
- h.env.ambient_light_color=tint("778791","965f68","64768a")
- h.env.fog_light_color=tint("89969d","cc7967","223951").lerp(Color("a9bdc0"),haze*.39)
+ h.sun.light_energy=lerpf(.56,.86,amber)*(1.-.72*night)*(1.-haze*.69)
+ h.sun.light_color=tint("f2ead8","ffab72","8aa8c6")
+ h.env.ambient_light_color=tint("5c6c76","7e5058","465768")
+ h.env.fog_light_color=tint("75848c","bc6e5e","1d3247").lerp(Color("94a9ad"),haze*.39)
  h.env.fog_density=.00128*(1.+.62*night+rainfall*1.67+frost*1.56+mist*8.8+.18*amber)
  h.style.screen.set_shader_parameter("night",night>.48)
  var weights=Vector2(wet,0. if roofed else frost)
@@ -201,10 +201,10 @@ func update(dt,p,id,lifting,progress):
   for m in mats:
    if m.shader.resource_path.ends_with("surface.gdshader"):m.set_shader_parameter("wash",wash)
  if wash>0.:
-  h.sun.light_energy=lerpf(h.sun.light_energy,1.09,wash)
-  h.sun.light_color=h.sun.light_color.lerp(Color("fff4d6"),wash)
-  h.env.ambient_light_color=h.env.ambient_light_color.lerp(Color("7899ae"),wash)
-  h.env.fog_light_color=h.env.fog_light_color.lerp(Color("a2dcf0"),wash)
+  h.sun.light_energy=lerpf(h.sun.light_energy,.78,wash)
+  h.sun.light_color=h.sun.light_color.lerp(Color("efe5ca"),wash)
+  h.env.ambient_light_color=h.env.ambient_light_color.lerp(Color("5c788a"),wash)
+  h.env.fog_light_color=h.env.fog_light_color.lerp(Color("84b6ca"),wash)
   h.env.fog_density=lerpf(h.env.fog_density,.00072,wash)
  report=names[climate]+(" · 循环" if manual==Light.CYCLE else (" · 夜" if night>.48 else (" · 暮" if amber>.45 else "")))
 

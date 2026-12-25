@@ -24,6 +24,9 @@ var sent_depth=-1.
 var bank=[]
 var next_sample=0.
 var grade=Vector3.ZERO
+# Dev-phase volumetric snow switch: disabled in live gameplay until user supplies boxed permanent snow zones.
+var volumetric_enabled=false
+var permanent_zones=[]
 func contact_patch(h):
  contact=MeshInstance3D.new()
  contact.mesh=PlaneMesh.new()
@@ -45,6 +48,8 @@ func contact_patch(h):
  h.world.add_child(contact)
  contact.visible=false
 func setup(h):
+ var args=OS.get_cmdline_user_args()
+ volumetric_enabled=("--feel20" in args) or ("--ride24" in args) or ("--climate27" in args)
  contact_patch(h)
  field=ImageTexture.create_from_image(grid)
  marks.setup(h)
@@ -214,6 +219,16 @@ func update(h,air,p,dt,storm,indoors,deck):
   if axis.length()>.7:contact.basis=Basis(axis,n,axis.cross(n))
   contact.position=h.bike.position+Vector3.UP*.017-forward*.176
   if h.driving:contact.position.y=h.player.position.y-.79-.74*(1./maxf(.7,n.y)-1.)+.021-forward.y*.176
+ # Volumetric snow cleanly off during dev phase (reserved for future boxed permanent snow zones).
+ if not volumetric_enabled and permanent_zones.is_empty():
+  surface=0.
+  if sent_depth!=0.:
+   for m in bank:m.set_shader_parameter("snow_depth",0.)
+   sent_depth=0.
+  sheet.visible=false
+  for node in cloud:node.visible=false
+  prev=Vector3.INF
+  return
  phase+=dt
  var wind=1.12+.59*sin(phase*.56)+.31*sin(phase*.97)
  gust+=Vector2(wind,.41*cos(phase*.23))*dt

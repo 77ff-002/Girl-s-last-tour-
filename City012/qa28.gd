@@ -211,19 +211,25 @@ func run(h):
  h.story.title_fx.tick_dawn(1.3)
  var swapped_day=h.story.chapter.chapter_done and h.city.air.manual==0 and h.city.air.night<.05 and h.city.air.wash>.95
  h.story.title_fx.tick_dawn(2.6)
+ for i in 45:await h.get_tree().physics_frame
  var flash_ended=not h.story.title_fx.dawn_active and h.city.air.manual==0 and h.city.air.night<.05
- var dawn_ok=flash_started and swapped_day and flash_ended
- print("STORY_CH1_DAWN ",dawn_ok," started=",flash_started," day=",swapped_day," ended=",flash_ended," night=",snappedf(h.city.air.night,.02))
+ var bgm_fading=h.story.bgm.cur_key=="" and h.story.bgm.master_gain<.92
+ var dawn_ok=flash_started and swapped_day and flash_ended and bgm_fading
+ print("STORY_CH1_DAWN ",dawn_ok," started=",flash_started," day=",swapped_day," ended=",flash_ended," bgm_fade=",snappedf(h.story.bgm.master_gain,.02)," night=",snappedf(h.city.air.night,.02))
  if not dawn_ok:errs+=1
 
  var rg_started=h.story.trigger_route_guide()
  for i in 60:await h.get_tree().physics_frame
- var rg_mid=h.story.guide.route_active and h.story.guide.route_mesh_node.visible and h.story.guide.route_points.size()>=15 and h.story.guide.route_t>.9
- h.story.guide.update(6.0)
+ var rg_mid=h.story.guide.route_active and h.story.guide.route_mesh_node.visible and h.story.guide.route_points.size()>=15 and h.story.guide.route_t>.9 and h.story.guide.route_has_beacon
+ h.story.guide.update(7.0)
  var rg_done=not h.story.guide.route_active and not h.story.guide.route_mesh_node.visible
  var rg_ok=rg_started and rg_mid and rg_done
- print("STORY_CHALK_ROUTE ",rg_ok," pts=",h.story.guide.route_points.size()," goal=",h.story.guide.route_goal_label)
+ print("STORY_CHALK_ROUTE ",rg_ok," pts=",h.story.guide.route_points.size()," beacon=",h.story.guide.route_has_beacon," goal=",h.story.guide.route_goal_label)
  if not rg_ok:errs+=1
+
+ var snow_off_ok=not h.city.air.snow.volumetric_enabled and not h.city.air.snow.sheet.visible and h.city.air.snow.surface<=.001
+ print("STORY_VOL_SNOW_OFF ",snow_off_ok," enabled=",h.city.air.snow.volumetric_enabled," sheet=",h.city.air.snow.sheet.visible)
+ if not snow_off_ok:errs+=1
 
  print("STORY28 ERRORS ",errs)
  h.leave()

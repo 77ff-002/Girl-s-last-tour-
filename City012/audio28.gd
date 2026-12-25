@@ -14,6 +14,7 @@ var cur_key=""
 var cache={}
 var mix_a=0.
 var mix_b=0.
+var master_gain=1.
 var duck_db=0.
 var target_db=-10.5
 var enabled=true
@@ -92,6 +93,9 @@ func resolve_bgm(key:String)->AudioStream:
  return null
 
 func request_track(key:String,base_db:float=-10.5):
+ if key=="":
+  cur_key=""
+  return
  target_db=base_db
  if key==cur_key:return
  cur_key=key
@@ -110,8 +114,13 @@ func update(dt:float,story_dir):
  # Pick context-appropriate original anime BGM track smoothly:
  var want_key="bgm_main"
  var want_db=-10.5
+ var ch_done=story_dir!=null and story_dir.chapter!=null and bool(story_dir.chapter.chapter_done)
  if h.state=="concert":
+  want_key=""
   want_db=-80.
+ elif ch_done:
+  # After Chapter 1 Dawn White Flash turns to daytime, gently fade out Chapter 1 BGM into peaceful morning air!
+  want_key=""
  elif story_dir and story_dir.is_scenic() and story_dir.scenic and str(story_dir.scenic.get("style",""))=="starry_anime":
   want_key="bgm_starry"
   want_db=-7.5
@@ -135,6 +144,14 @@ func update(dt:float,story_dir):
 
  request_track(want_key,want_db)
 
+ # Smoothly fade master_gain down over ~5.5s after Chapter 1 dawn transition (and back up over 2.0s for next chapter).
+ if h.state=="concert":
+  master_gain=0.
+ elif want_key=="":
+  master_gain=maxf(0.,master_gain-dt/5.5)
+ else:
+  master_gain=minf(1.,master_gain+dt/2.0)
+
  # Smoothly duck BGM whenever Chito or Yuuri are speaking so Japanese voices stay crystal clear.
  var speaking_now=story_dir!=null and story_dir.clip_playing
  var goal_duck=-5.5 if speaking_now else 0.
@@ -142,19 +159,26 @@ func update(dt:float,story_dir):
 
  if h.silent_test or not deck_a or not deck_b:return
  var fade_rate=dt/2.2
- if active_deck==0:
-  mix_a=minf(1.,mix_a+fade_rate)
-  mix_b=maxf(0.,mix_b-fade_rate)
- else:
-  mix_b=minf(1.,mix_b+fade_rate)
-  mix_a=maxf(0.,mix_a-fade_rate)
+ if want_key!="":
+  if active_deck==0:
+   mix_a=minf(1.,mix_a+fade_rate)
+   mix_b=maxf(0.,mix_b-fade_rate)
+  else:
+   mix_b=minf(1.,mix_b+fade_rate)
+   mix_a=maxf(0.,mix_a-fade_rate)
 
  var eff_db=target_db+duck_db
- if h.state=="concert" or target_db<=-75.:
+ var eff_lin=db_to_linear(eff_db)*master_gain
+ if h.state=="concert" or eff_lin<=.00025:
   deck_a.volume_db=-80.
   deck_b.volume_db=-80.
+  if master_gain<=.001:
+   if deck_a.playing:deck_a.stop()
+   if deck_b.playing:deck_b.stop()
+   mix_a=0.
+   mix_b=0.
  else:
-  deck_a.volume_db=linear_to_db(maxf(.0001,mix_a*db_to_linear(eff_db))) if mix_a>.002 else -80.
-  deck_b.volume_db=linear_to_db(maxf(.0001,mix_b*db_to_linear(eff_db))) if mix_b>.002 else -80.
+  deck_a.volume_db=linear_to_db(maxf(.0001,mix_a*eff_lin)) if mix_a>.002 else -80.
+  deck_b.volume_db=linear_to_db(maxf(.0001,mix_b*eff_lin)) if mix_b>.002 else -80.
   if mix_a<=.002 and deck_a.playing:deck_a.stop()
   if mix_b<=.002 and deck_b.playing:deck_b.stop()
