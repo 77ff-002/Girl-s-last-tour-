@@ -53,7 +53,9 @@ func run(h):
  h.use_car()
  for i in 75:await h.get_tree().physics_frame
  h.player.position=h.story.ration_pos+Vector3(0.,.92,.85)
- for i in 5:await h.get_tree().physics_frame
+ for i in 12:await h.get_tree().physics_frame
+ var r_items=h.story.guide.active_callout_items("ration")
+ var r_ui_ok=r_items.size()==1 and str(r_items[0].label)=="捡起干粮"
  var picked=h.story.handle_interact()
  var hand_seen=false
  for i in 45:
@@ -72,9 +74,15 @@ func run(h):
  print("STORY_BAG ",bag_ok," before=",r_before," after=",h.bag.count_of("ration")," hunger=",snappedf(h.bag.hunger,.1))
  if not bag_ok:errs+=1
  for i in 60:await h.get_tree().physics_frame
- # 3. Walk near Kettenkrad -> press F -> Yuuri takes Sculta rifle, aims, shoots can (queues real "命中!" bark), reloads, returns rifle.
+ # 3. Walk near Kettenkrad -> verify stacked chalk callout ("F 拿枪" + "E 驾驶") -> press F -> Yuuri takes Sculta rifle.
  h.player.position=h.bike.position+Vector3(1.8,.92,0.)
- for i in 6:await h.get_tree().physics_frame
+ for i in 18:await h.get_tree().physics_frame
+ var b_items=h.story.guide.active_callout_items("bike")
+ var b_labels=[]
+ for it in b_items:b_labels.append(str(it.key)+" "+str(it.label))
+ var chalk_ui_ok=r_ui_ok and b_items.size()==2 and b_labels.has("E 驾驶") and b_labels.has("F 拿枪")
+ print("STORY_CHALK_UI ",chalk_ui_ok," bike_items=",b_labels)
+ if not chalk_ui_ok:errs+=1
  var took=h.story.handle_interact()
  for i in 30:await h.get_tree().physics_frame
  var bike_r=h.bike.find_child("BikeRifle",true,false)
@@ -114,5 +122,14 @@ func run(h):
  var back_ok=put_back and not h.story.yuuri_armed and not h.stroll.control_yuuri and not h.stroll.yuuri.has_rifle and bike_r.visible
  print("STORY_RETURN_RIFLE ",back_ok," bike_vis=",bike_r.visible," ctrl_yu=",h.stroll.control_yuuri)
  if not back_ok:errs+=1
+ # 4. Verify on-demand 3D chalk route guide (Z key): draws forward slowly and dissolves away cleanly.
+ var rg_started=h.story.trigger_route_guide()
+ for i in 60:await h.get_tree().physics_frame
+ var rg_mid=h.story.guide.route_active and h.story.guide.route_mesh_node.visible and h.story.guide.route_points.size()>=15 and h.story.guide.route_t>.9
+ h.story.guide.update(6.0)
+ var rg_done=not h.story.guide.route_active and not h.story.guide.route_mesh_node.visible
+ var rg_ok=rg_started and rg_mid and rg_done
+ print("STORY_CHALK_ROUTE ",rg_ok," pts=",h.story.guide.route_points.size()," goal=",h.story.guide.route_goal_label)
+ if not rg_ok:errs+=1
  print("STORY28 ERRORS ",errs)
  h.leave()

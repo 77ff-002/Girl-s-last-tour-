@@ -113,3 +113,27 @@ static func make_pick_wav()->AudioStreamWAV:
   buf.encode_s16(i*2,int(clampf(v,-1.,1.)*18000.))
  s.data=buf
  return s
+
+static func make_guide_wav()->AudioStreamWAV:
+ # Delicate chalk-on-paper sweep + soft airy winter chime when sketching the 3D route guide.
+ var s=AudioStreamWAV.new()
+ s.format=AudioStreamWAV.FORMAT_16_BITS
+ s.mix_rate=22050
+ var n=14332
+ var buf=PackedByteArray()
+ buf.resize(n*2)
+ var rng=RandomNumberGenerator.new()
+ rng.seed=2828
+ var lp=0.
+ for i in n:
+  var t=float(i)/22050.
+  var brush_env=smoothstep(.0,.06,t)*exp(-t*4.8)
+  var raw=rng.randf_range(-1.,1.)
+  lp=lerpf(lp,raw,.18)
+  var chalk=(raw-lp)*brush_env*.34
+  var chime_env=smoothstep(.01,.05,t)*exp(-t*5.4)
+  var chime=(sin(TAU*880.*t)*.36+sin(TAU*1318.5*t)*.24+sin(TAU*1760.*t)*.12)*chime_env
+  var v=clampf(chalk+chime,-1.,1.)
+  buf.encode_s16(i*2,int(v*17500.))
+ s.data=buf
+ return s

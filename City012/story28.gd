@@ -6,6 +6,7 @@ extends RefCounted
 const Sfx=preload("res://sfx_synth.gd")
 const Rifle=preload("res://rifle28.gd")
 const Ch01=preload("res://story/ch01_starry.gd")
+const Guide=preload("res://guide28.gd")
 
 var h
 var root
@@ -15,6 +16,7 @@ var manual_sky_override=false
 
 var rifle
 var chapter
+var guide
 
 # Timecode-synced real voice playback + subtitle cues (driven by WAV playback position).
 var voice_cache={}
@@ -47,8 +49,6 @@ var title_main
 var title_sub
 var title_line
 var skip_lbl
-var prompt_bg
-var prompt_lbl
 
 # Compatibility read-only properties forwarding cleanly to rifle28.gd & active chapter.
 var yuuri_armed:bool:
@@ -91,6 +91,8 @@ func setup(host):
  rifle.setup(h,self,root)
  chapter=Ch01.new()
  chapter.setup(h,self,root)
+ guide=Guide.new()
+ guide.setup(h,self,root)
 
 func play_pick():
  if sfx_pick and not h.silent_test:
@@ -128,13 +130,7 @@ func field():
  skip_lbl.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT
  skip_lbl.visible=false
 
- # Clean contextual interaction prompt (e.g. "F  捡起干粮").
- prompt_bg=h.panel(575,584,290,44,Color(.025,.055,.08,.78))
- prompt_lbl=h.txt("",585,594,20,h.GOLD,270)
- prompt_lbl.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
- prompt_bg.visible=false
- prompt_lbl.visible=false
-
+ if guide:guide.field()
  if rifle:rifle.field()
 
 func _load_wav(path:String)->AudioStreamWAV:
@@ -290,16 +286,25 @@ func start_reload()->bool:
 func fire()->bool:
  return rifle!=null and rifle.fire()
 
+func trigger_route_guide()->bool:
+ if disabled or not guide:return false
+ return guide.trigger_route()
+
 func handle_interact()->bool:
  if disabled or scenic!=null:return false
- if chapter and chapter.pickup_ration():return true
+ if chapter and chapter.pickup_ration():
+  if guide:guide.pulse("ration")
+  return true
  if rifle and rifle.can_return():
+  if guide:guide.pulse("bike")
   rifle.return_to_bike()
   return true
  if rifle and rifle.can_take():
+  if guide:guide.pulse("bike")
   rifle.take_as_yuuri()
   return true
  if chapter and chapter.can_reset_cans():
+  if guide:guide.pulse("cans")
   chapter.reset_cans()
   return true
  return false
@@ -314,13 +319,19 @@ func _tick_subtitles(dt:float):
     pending_bark_key=""
  if clip_playing:
   if voice_player and not h.silent_test and voice_player.playing:
-   clip_clock=voice_player.get_playback_position()
+   var vpos=voice_player.get_playback_position()
+   if vpos>.001:clip_clock=vpos
+   else:clip_clock+=dt
   else:
    clip_clock+=dt
    if clip_clock>=cur_clip_dur or (voice_player and not h.silent_test and not voice_player.playing and clip_clock>.4):
     clip_playing=false
     cur_speaker=-1
     cur_text=""
+  if clip_clock>=cur_clip_dur:
+   clip_playing=false
+   cur_speaker=-1
+   cur_text=""
  var spk=-1
  var txt=""
  if clip_playing:
@@ -402,15 +413,5 @@ func update(dt:float):
  _check_triggers()
  _tick_scenic(dt)
  _tick_subtitles(dt)
-
- if is_instance_valid(prompt_bg) and is_instance_valid(prompt_lbl):
-  var ptxt=""
-  if scenic==null and (not rifle or not rifle.aiming) and h.state=="play":
-   if chapter and chapter.can_pickup_ration():ptxt="F   捡起干粮"
-   elif rifle and rifle.can_return():ptxt="F   把枪放回车上"
-   elif rifle and rifle.can_take():ptxt="F   尤莉从车上取枪"
-   elif chapter and chapter.can_reset_cans():ptxt="F   重新摆好罐子"
-  prompt_bg.visible=ptxt!=""
-  prompt_lbl.visible=ptxt!=""
-  if ptxt!="":prompt_lbl.text=ptxt
+ if guide:guide.update(dt)
  if rifle:rifle.update_ui()

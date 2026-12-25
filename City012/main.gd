@@ -291,7 +291,7 @@ func home():
  if has_save:button("从起点重新进入",62,456,360,city_start.bind(true))
  button("恢复声音" if muted else "静音",62,534,170,func():toggle_audio();home())
  button("离开",252,534,170,leave)
- txt("F3 显示世界坐标   ·   F4 复制坐标   ·   G 飞行   ·   Tab 路线图   ·   Esc 暂停",64,736,16,MUTE)
+ txt("Z 粉笔引路   ·   F3 显示世界坐标   ·   F4 复制坐标   ·   G 飞行   ·   Tab 路线图   ·   Esc 暂停",64,736,16,MUTE)
 
 func day_trips():
  state="daytrips"
@@ -388,7 +388,7 @@ func menu():
  button("恢复声音" if muted else "静音",510,476,420,func():toggle_audio();menu())
  button("返回标题",510,544,420,func():if city:city.persist();unload_world();home())
  button("保存并退出",510,612,420,leave)
- txt("N 背包   ·   F 交互/取枪   ·   Q/右键 瞄准   ·   R 换弹   ·   E 上下车   ·   F3/F4 坐标   ·   G 飞行",200,722,17,GOLD,1100)
+ txt("Z 引路   ·   N 背包   ·   F 交互/取枪   ·   Q/右键 瞄准   ·   R 换弹   ·   E 上下车   ·   F3/F4 坐标   ·   G 飞行",140,722,17,GOLD,1160)
 
 func toggle_audio():
  muted=not muted
@@ -429,6 +429,7 @@ func use_car():
   if not stroll.start():say("这里太窄，换个地方停车")
   else:handling.clear()
  elif player.position.distance_to(bike.position)<4:
+  if story and story.guide:story.guide.pulse("bike")
   if gear and gear.overturned:
    gear.start_righting(self)
    return
@@ -660,6 +661,9 @@ func _unhandled_input(e):
   if air_time>.1 and k==KEY_F and not flying:return
   if k==KEY_N and bag and not journey:
    bag.open()
+   return
+  if k in [KEY_Z,KEY_I] and story:
+   story.trigger_route_guide()
    return
   if k==KEY_F and story and story.handle_interact():return
   if k==KEY_R and not flying and not driving and story and story.yuuri_armed:
