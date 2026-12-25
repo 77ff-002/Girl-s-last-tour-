@@ -706,14 +706,6 @@ func _unhandled_input(e):
      if stroll and stroll.active:stroll.recenter()
    KEY_E:use_car()
 
-# Local +Z points from the rear tracks towards the front wheel.
-func ground_y(offset,fallback):
- var p=player.position+offset
- var ray=PhysicsRayQueryParameters3D.create(p+Vector3.UP*.36,p-Vector3.UP*2.05,1,[player.get_rid()])
- var sample=get_world_3d().direct_space_state.intersect_ray(ray)
- if sample and sample.normal.y>.65 and abs(sample.position.y-fallback)<.42:return sample.position.y
- return fallback
-
 func _physics_process(dt):
  if state!="play" or not city:return
  elapsed+=dt
@@ -1008,7 +1000,7 @@ func story_demo():
 
 func package_check():
  if "--story28" in OS.get_cmdline_user_args():
-  await _verify_story28()
+  await preload("res://qa28.gd").new().run(self)
   return
  if "--path" in OS.get_cmdline_user_args():
   await preload("res://qa12.gd").new().run(self)
@@ -1038,106 +1030,4 @@ func package_check():
  reset()
  for j in 40:await get_tree().physics_frame
  print("WATER ",player.position," ",player.is_on_floor())
- leave()
-
-func _verify_story28():
- var errs=0
- city_start(true,false,0)
- for i in 12:await get_tree().physics_frame
- # 0. Verify Chapter 1 starts in starry night immediately right outside the tunnel (BEFORE reaching bridge end)!
- checkpoint=Vector3(474.,152.8,1148.)
- last_yaw=atan2(25.5,18.9)
- reset()
- city.sync(checkpoint)
- for i in 12:await get_tree().physics_frame
- var pre_night=city.air.manual==2 and city.air.night>.95 and not story.is_scenic()
- print("STORY_CH1_NIGHT ",pre_night," manual=",city.air.manual," night=",snappedf(city.air.night,.02))
- if not pre_night:errs+=1
- # 1. Starry Sky scenic camera right at the end of the exit bridge (400, 152, 1105) + NIGHT + giant "星  空" + ZERO preset subtitles!
- checkpoint=Vector3(400.,152.,1105.)
- last_yaw=atan2(32.9,11.1)
- reset()
- city.sync(checkpoint)
- for i in 120:await get_tree().physics_frame
- var cam_pitch=rad_to_deg(asin(clampf((-cam.global_basis.z).y,-1.,1.)))
- var no_sub=not story.sub_lbl.visible and story.queue.is_empty()
- var t2=story.triggered.has("ep1_starry_sky") and story.is_scenic() and city.air.manual==2 and cam_pitch>20. and story.title_main.visible and story.title_main.modulate.a>.4 and story.sky_gaze>.5 and no_sub
- print("STORY_STARRY ",t2," cam_pitch=",snappedf(cam_pitch,.1)," alpha=",snappedf(story.title_main.modulate.a,.02)," gaze=",snappedf(story.sky_gaze,.02)," no_sub=",no_sub)
- if not t2:errs+=1
- story.skip_scenic()
- for i in 90:await get_tree().physics_frame
- var t2_end=not story.is_scenic() and not story.title_main.visible
- print("STORY_STARRY_EXIT ",t2_end)
- if not t2_end:errs+=1
- # 2. Dismount at snowfield camp & pick up Ration with bend-down animation (and ZERO preset subtitles!)
- checkpoint=Vector3(382.,152.,1111.)
- last_yaw=0.
- reset()
- city.sync(checkpoint)
- for i in 15:await get_tree().physics_frame
- use_car()
- for i in 75:await get_tree().physics_frame
- player.position=story.ration_pos+Vector3(0.,.92,.85)
- for i in 5:await get_tree().physics_frame
- var picked=story.handle_interact()
- var hand_seen=false
- for i in 45:
-  await get_tree().physics_frame
-  if stroll.chito.hand_ration and stroll.chito.hand_ration.visible:hand_seen=true
- var t3=picked and story.rations_count==1 and hand_seen and not story.ration_node.visible and not story.sub_lbl.visible
- print("STORY_RATION ",t3," count=",story.rations_count," hand_prop=",hand_seen," no_sub=",not story.sub_lbl.visible)
- if not t3:errs+=1
- # 2b. Verify Backpack system (ration added -> open UI -> use ration -> close UI cleanly!)
- var r_before=bag.count_of("ration")
- bag.open()
- var bag_opened=state=="bag"
- var used=bag.use_item("ration")
- bag.close()
- var bag_ok=r_before==2 and bag_opened and used and bag.count_of("ration")==1 and state=="play"
- print("STORY_BAG ",bag_ok," before=",r_before," after=",bag.count_of("ration")," hunger=",snappedf(bag.hunger,.1))
- if not bag_ok:errs+=1
- for i in 60:await get_tree().physics_frame
- # 3. Walk near the Kettenkrad -> press F -> Yuuri takes the real Sculta rifle off the vehicle,
- # camera & control hand off to Yuuri, Chito has NO gun; Yuuri aims, shoots tin can (consumes mag + tracer + bolt cycle), reloads from bag ammo, then returns rifle!
- player.position=bike.position+Vector3(1.8,.92,0.)
- for i in 6:await get_tree().physics_frame
- var took=story.handle_interact()
- for i in 30:await get_tree().physics_frame
- var bike_r=bike.find_child("BikeRifle",true,false)
- var swap_ok=took and story.yuuri_armed and stroll.control_yuuri and stroll.yuuri.has_rifle and stroll.yuuri.rifle_node.visible and bike_r!=null and not bike_r.visible and stroll.chito.rifle_node==null
- print("STORY_YUURI_RIFLE ",swap_ok," armed=",story.yuuri_armed," ctrl_yu=",stroll.control_yuuri," bike_hidden=",bike_r!=null and not bike_r.visible," chito_no_gun=",stroll.chito.rifle_node==null)
- if not swap_ok:errs+=1
- story.toggle_aim()
- for i in 25:await get_tree().physics_frame
- var can_p=story.cans[2].node.global_position+Vector3(0.,.11,0.)
- for step in 4:
-  var to_can=(can_p-cam.global_position).normalized()
-  player.rotation.y=atan2(-to_can.x,-to_can.z)
-  pitch=asin(clampf(to_can.y,-.9,.9))
-  for i in 4:await get_tree().physics_frame
- var can_home=story.cans[2].node.position
- var fired=story.fire()
- var muzzle_ok=stroll.yuuri.muzzle_t>0. and stroll.yuuri.recoil>.5 and story.tracer_t>0. and story.mag==4
- for i in 25:await get_tree().physics_frame
- var moved=story.cans[2].node.position.distance_to(can_home)
- var t4=fired and muzzle_ok and stroll.yuuri.rifle_node.visible and story.cans_hit==1 and moved>.5 and not story.sub_lbl.visible
- print("STORY_SHOOT ",t4," mag=",story.mag," muzzle=",muzzle_ok," hits=",story.cans_hit," can_moved=",snappedf(moved,.02))
- if not t4:errs+=1
- # 3b. Verify R bolt-action reload pulls 1 round from backpack ammo and refills mag to 5/5!
- var ammo_pre=bag.count_of("ammo")
- var started_rl=story.start_reload()
- for i in 95:await get_tree().physics_frame
- var rl_ok=started_rl and story.mag==5 and bag.count_of("ammo")==ammo_pre-1
- print("STORY_RELOAD ",rl_ok," mag=",story.mag," ammo=",bag.count_of("ammo"),"/",ammo_pre)
- if not rl_ok:errs+=1
- # Return rifle to Kettenkrad & verify control returns to Chito and BikeRifle reappears!
- story.toggle_aim()
- player.position=bike.position+Vector3(1.8,.92,0.)
- for i in 10:await get_tree().physics_frame
- var put_back=story.handle_interact()
- for i in 20:await get_tree().physics_frame
- var back_ok=put_back and not story.yuuri_armed and not stroll.control_yuuri and not stroll.yuuri.has_rifle and bike_r.visible
- print("STORY_RETURN_RIFLE ",back_ok," bike_vis=",bike_r.visible," ctrl_yu=",stroll.control_yuuri)
- if not back_ok:errs+=1
- print("STORY28 ERRORS ",errs)
  leave()

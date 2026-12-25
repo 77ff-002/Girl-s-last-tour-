@@ -1,6 +1,7 @@
 extends RefCounted
 # The rig uses +Z forward and a ground origin. Leg targets are in root space.
 const K=preload("res://kit17.gd")
+const RifleIK=preload("res://rifle_ik.gd")
 var root
 var body
 var head
@@ -126,36 +127,7 @@ func build(parent,second):
   _build_ration_prop()
 
 func _build_rifle_prop():
- # Mount the REAL Sculta Type 38 Rifle mesh split off the Kettenkrad rack (matching toon shading & ink outline!).
- rifle_node=Node3D.new()
- rifle_node.name="Arisaka38"
- body.add_child(rifle_node)
- var rmesh=K.mount(rifle_node,"rifle_hand")
- rmesh.name="RifleMesh"
- flash_node=MeshInstance3D.new()
- var fm=SphereMesh.new()
- fm.radius=.068
- fm.height=.22
- flash_node.mesh=fm
- flash_node.position=Vector3(0.,.035,.91)
- flash_node.rotation.x=PI*.5
- var fmat=StandardMaterial3D.new()
- fmat.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
- fmat.albedo_color=Color(1.,.90,.55)
- fmat.emission_enabled=true
- fmat.emission=Color(1.,.78,.32)
- fmat.emission_energy_multiplier=4.5
- flash_node.material_override=fmat
- flash_node.visible=false
- rifle_node.add_child(flash_node)
- muzzle_light=OmniLight3D.new()
- muzzle_light.position=Vector3(0.,.06,.94)
- muzzle_light.light_color=Color(1.,.80,.42)
- muzzle_light.light_energy=0.
- muzzle_light.omni_range=7.5
- muzzle_light.visible=false
- rifle_node.add_child(muzzle_light)
- rifle_node.visible=false
+ RifleIK.build_prop(self)
 
 func muzzle_world_pos()->Vector3:
  if rifle_node and rifle_node.visible:
@@ -441,56 +413,9 @@ func arm(j,t,adjust):
    hand=hand.lerp(target_h,clampf(pk_w,0.,1.))
    action_ik=maxf(action_ik,pk_w)
  if yu and (carry_w>.01 or aim_w>.01 or grab_t>=0.):
-  # Yuuri's Type 38 rifle IK: casual carry -> smooth cheek-weld aim with mouse inertia,
-  # subtle breathing sway, post-shot bolt-cycle pull, and 5-round stripper-clip reload!
-  var walk_bob_h=.018*sin(phase*TAU*2.)*blend
-  var carry_r=Vector3(-.17,.22+walk_bob_h,.20)
-  var carry_l=Vector3(.13,.29+walk_bob_h,.37)
-  var pivot_sh=Vector3(-.08,.44,.05)
-  var kick=recoil*.072
-  var br_x=sin(t*1.55)*.0045*(1.+.8*blend)
-  var br_y=cos(t*2.45)*.0052*(1.+.8*blend)
-  var aim_rot=Basis(Vector3.RIGHT,-aim_pitch-recoil*.17+sway_y+br_y)*Basis(Vector3.UP,-sway_x+br_x)
-  var aim_r=pivot_sh+aim_rot*(Vector3(-.065,.025,.165-kick))
-  var aim_l=pivot_sh+aim_rot*(Vector3(-.005,.010,.475-kick))
-  var rifle_r=carry_r.lerp(aim_r,aim_w)
-  var rifle_l=carry_l.lerp(aim_l,aim_w)
-  var rw=maxf(carry_w,aim_w)
-  # Separate hand override for bolt-cycle & stripper-clip reload while left hand cradles the rifle steadily!
-  var hand_r=rifle_r
-  var hand_l=rifle_l
-  var rifle_roll=0.
-  if reload_t>=0.:
-   var tilt_w=smoothstep(0.,.22,reload_t)*(1.-smoothstep(1.18,1.44,reload_t))
-   rifle_roll=.48*tilt_w
-   rifle_r=rifle_r.lerp(Vector3(-.12,.34,.22),tilt_w*.75)
-   rifle_l=rifle_l.lerp(Vector3(.08,.38,.44),tilt_w*.75)
-   hand_l=rifle_l
-   # Right hand: open bolt -> dip to ammo pouch -> feed clip into breech -> slam bolt forward!
-   var open_w=smoothstep(.10,.26,reload_t)*(1.-smoothstep(.32,.46,reload_t))
-   var pouch_w=smoothstep(.38,.58,reload_t)*(1.-smoothstep(.64,.82,reload_t))
-   var feed_w=smoothstep(.76,.92,reload_t)*(1.-smoothstep(1.06,1.20,reload_t))
-   var close_w=smoothstep(1.14,1.28,reload_t)*(1.-smoothstep(1.32,1.44,reload_t))
-   hand_r=rifle_r.lerp(rifle_r+Vector3(-.08,.07,-.06),open_w).lerp(Vector3(-.22,.14,.06),pouch_w).lerp(rifle_r+Vector3(-.01,.09,.10),feed_w).lerp(rifle_r+Vector3(-.07,.06,.03),close_w)
-  elif bolt_t>=0.:
-   # Authentic Type 38 bolt cycle: right hand lifts bolt, pulls back (ejects brass!), pushes forward!
-   var lift_w=smoothstep(0.,.10,bolt_t)*(1.-smoothstep(.42,.54,bolt_t))
-   var pull_w=smoothstep(.12,.26,bolt_t)*(1.-smoothstep(.30,.44,bolt_t))
-   rifle_roll=.16*lift_w
-   hand_r=rifle_r+Vector3(-.07*lift_w,.055*lift_w,-.095*pull_w)
-  if grab_t>=0.:
-   var gw=smoothstep(0.,.25,grab_t)*(1.-smoothstep(.45,.72,grab_t))
-   rifle_r=rifle_r.lerp(Vector3(-.10,.48,.42),gw)
-   rifle_l=rifle_l.lerp(Vector3(.08,.42,.38),gw*.7)
-   hand_r=rifle_r
-   hand_l=rifle_l
-   rw=maxf(rw,gw)
-  _grip_r=rifle_r
-  _grip_l=rifle_l
-  hand=hand.lerp(hand_r if j==0 else hand_l,rw)
-  action_ik=maxf(action_ik,rw)
-  if j==1 and rifle_node:
-   rifle_node.set_meta("roll",rifle_roll)
+  var r_ik=RifleIK.solve_hand(self,j,t)
+  hand=hand.lerp(r_ik[0],r_ik[1])
+  action_ik=maxf(action_ik,r_ik[1])
  if (yu and (j==1 or action_ik>.01)) or not yu:
   var v=hand-shoulder
   var pole_dir=Vector3(s*(.64 if yu else .55),-1.,-.26)
@@ -516,23 +441,7 @@ func arm(j,t,adjust):
   a[2].rotation.x=lerp_angle(a[2].rotation.x,-1.81 if motion.cuff>0. else -2.69,custom)
   a[2].rotation.z=lerpf(a[2].rotation.z,-.38*s,custom)
  if yu and j==1 and rifle_node:
-  rifle_node.visible=has_rifle and maxf(carry_w,aim_w)>.10
-  if rifle_node.visible:
-   var rdir=(_grip_l-_grip_r).normalized()
-   var r_up=Vector3.UP.slide(rdir).normalized()
-   var r_right=r_up.cross(rdir).normalized()
-   var rb=Basis(r_right,r_up,rdir)
-   var r_roll=float(rifle_node.get_meta("roll",0.))
-   if absf(r_roll)>.001:rb=rb*Basis(Vector3.BACK,r_roll)
-   rifle_node.transform=Transform3D(rb,_grip_r+rdir*.05)
-   if flash_node:
-    flash_node.visible=muzzle_t>0.
-    if flash_node.visible:
-     var sc=.78+muzzle_t*10.
-     flash_node.scale=Vector3(sc,sc,sc*1.45)
-   if muzzle_light:
-    muzzle_light.visible=muzzle_t>0.
-    muzzle_light.light_energy=clampf(muzzle_t*72.,0.,4.5)
+  RifleIK.sync_mesh(self)
  if not yu and j==0 and hand_ration:
   hand_ration.visible=pickup_t>=.40 and pickup_t<=1.24
  if not yu:
