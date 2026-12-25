@@ -69,6 +69,8 @@ var pickup_t=-1.
 var pickup_yaw=0.
 var sky_gaze=0.
 var cheer_t=0.
+var crouch_w=0.
+var sit_w=0.
 var rifle_node
 var flash_node
 var muzzle_light
@@ -243,6 +245,8 @@ func reset(p,yaw):
  pickup_yaw=yaw
  sky_gaze=0.
  cheer_t=0.
+ crouch_w=0.
+ sit_w=0.
  if rifle_node:rifle_node.visible=false
  if flash_node:flash_node.visible=false
  if muzzle_light:muzzle_light.visible=false
@@ -296,15 +300,17 @@ func leg(scene,j,dt,hip,grounded):
  roll+=(.42+(.52 if yu else .46)*sprint)*sin(PI*smoothstep(0.,.62,swing))
  roll-=(.26 if yu else .22)*(smoothstep(.61,.91,swing)+1.-smoothstep(0.,.092,cycle))
  var stance_w=(.136-.024*blend) if yu else (.116-.036*blend)
- stance_w+=.038*land_crouch*land_power
+ stance_w+=.038*land_crouch*land_power+.045*crouch_w+.048*sit_w
  var stand_z=s*(.052 if yu else .038)+s*.045*land_crouch*land_power
  var foot=Vector3(s*stance_w,0.,lerpf(stand_z,forward,blend*(1.-.45*land_crouch)))
+ if sit_w>.001:
+  foot=foot.lerp(Vector3(s*.185,0.,.44+.03*s),sit_w)
  var rise_air=clampf(vy/6.5,0.,1.)
  var fall_air=clampf(-vy/10.,0.,1.)
  var air_z=lerpf(.165*s-.06,-.06*s-.05,fall_air)+(.14*s if j==1 else -.18*s)*rise_air
  foot.z=lerpf(foot.z,air_z,air)
- roll*=blend*(1.-.7*land_crouch)
- lift*=blend*(1.-.85*land_crouch)
+ roll*=blend*(1.-.7*land_crouch)*(1.-sit_w)
+ lift*=blend*(1.-.85*land_crouch)*(1.-sit_w)
  if motion.stop>.0:
   var pose=motion.shoe(j,foot,roll)
   foot=pose[0]
@@ -340,14 +346,14 @@ func leg(scene,j,dt,hip,grounded):
  var bend=sqrt(.00088+.5*(reserve+sqrt(reserve*reserve+.000022)))
  # Separate relaxed stance from the bent support leg in a stride.
  var relaxed=.042+.009*s*weight+clampf(floor_heights[j],-.02,.05)*.7
- bend=lerpf(bend,relaxed,stand*(1.-motion.stop))
- var knee_out=s*((.072 if yu else .042)+.11*land_crouch*land_power)
+ bend=lerpf(bend,relaxed,stand*(1.-motion.stop)*(1.-crouch_w)*(1.-sit_w))
+ var knee_out=s*((.072 if yu else .042)+.11*land_crouch*land_power+.095*crouch_w+.065*sit_w)
  var knee=start+v*.5+Vector3(knee_out,0,1).slide(v.normalized()).normalized()*bend
  var parts=legs[j]
  link(parts[0],start,knee,.35)
  link(parts[1],knee,foot,.334)
  parts[2].position=foot
- parts[2].rotation=Vector3(roll,boot_yaw,0)
+ parts[2].rotation=Vector3(lerpf(roll,-.48,sit_w),boot_yaw,0)
 
 func arm(j,t,adjust):
  var s=j*2-1
@@ -406,6 +412,16 @@ func arm(j,t,adjust):
  hand=motion.pose_hand(j,hand)
  var custom=maxf(motion.cuff,maxf(motion.hat,motion.laugh) if j==1 else motion.reply)
  var action_ik=0.
+ if yu and crouch_w>.005:
+  # Curious squat-inspect pose: right hand reaches down & pokes gently, left hand rests on knee!
+  var cr_h=Vector3(.13+.025*sin(t*3.1),-.04+.035*cos(t*2.6),.34) if j==1 else Vector3(-.18,.03,.23)
+  hand=hand.lerp(cr_h,crouch_w)
+  action_ik=maxf(action_ik,crouch_w)
+ if yu and sit_w>.005:
+  # Relaxed seated pose: both hands braced comfortably beside/behind hips on the ground!
+  var sit_h=Vector3(s*.25,-.17,-.11+.015*sin(t*1.2+j))
+  hand=hand.lerp(sit_h,sit_w)
+  action_ik=maxf(action_ik,sit_w)
  if not yu and pickup_t>=0.:
   var bend_w=smoothstep(0.,.36,pickup_t)*(1.-smoothstep(.54,.96,pickup_t))
   var hold_w=smoothstep(.46,.80,pickup_t)*(1.-smoothstep(1.12,1.42,pickup_t))
@@ -558,6 +574,9 @@ func tick(scene,p,buddy,dt,t,grounded):
  sky_gaze=lerpf(sky_gaze,st.sky_gaze if st else 0.,1.-exp(-dt*5.))
  var is_player_ctrl=(yu and scene.control_yuuri) or (not yu and not scene.control_yuuri)
  var inspecting=yu and not scene.control_yuuri and scene.h.journey and scene.h.journey.wait>0.
+ var free_pose_ok=yu and not scene.control_yuuri and grounded and speed<.16 and scene.brain.waiting>.15 and not scene.brain.recall and scene.brain.stand_wait<=0.
+ crouch_w=move_toward(crouch_w,1. if free_pose_ok and scene.brain.act=="crouch" else 0.,dt*3.8)
+ sit_w=move_toward(sit_w,1. if free_pose_ok and scene.brain.act=="sit" else 0.,dt*(2.6 if free_pose_ok and scene.brain.act=="sit" else 4.2))
  var joint_look=scene.brain.watching and not yu and not scene.control_yuuri and speed<.18
  var looking=(yu or joint_look) and not scene.control_yuuri and scene.brain.gaze!=null
  watch=move_toward(watch,1. if looking else 0.,dt*4.5)
@@ -661,14 +680,14 @@ func tick(scene,p,buddy,dt,t,grounded):
  var run_bob=(-.058 if yu else -.046)*cos(support)+(.012 if yu else .009)*sin(support*2.)
  var bob=lerpf(walk_bob,run_bob,sprint)*blend
  var pk_crouch=smoothstep(0.,.36,pickup_t)*(1.-smoothstep(.54,.96,pickup_t)) if not yu and pickup_t>=0. else 0.
- var height=(.857 if yu else .807)+.002*breathe+bob-(.032 if yu else .028)*blend-(.038 if yu else .044)*sprint+.035*jump_kick-land_crouch*(.09+.13*land_power)-.035*landing*(1.-land_crouch)-pk_crouch*.24
+ var height=(.857 if yu else .807)+.002*breathe+bob-(.032 if yu else .028)*blend-(.038 if yu else .044)*sprint+.035*jump_kick-land_crouch*(.09+.13*land_power)-.035*landing*(1.-land_crouch)-pk_crouch*.24-crouch_w*.29-sit_w*.55
  var transfer=sin(beat+.11+.56*sprint)*blend
  var lat_shift=(.046-.014*sprint) if yu else (.027-.014*sprint)
- var hip=Vector3(.02*sway-lat_shift*transfer,height,.006*stand+.025*land_crouch*land_power+.06*pk_crouch)
+ var hip=Vector3(.02*sway-lat_shift*transfer,height,.006*stand+.025*land_crouch*land_power+.06*pk_crouch+.05*crouch_w-.07*sit_w)
  # Subtle neck counter-poise while running keeps head naturally upright without rigid stiffness.
  head.position=Vector3(0,(.643 if yu else .618)-.23*bob,-.006-.014*sprint)
  body.position=hip
- var trunk=-.012+.006*breathe+lean+freeze*.006+warm*(.02 if yu else .078)-.07*jump_kick+.08*air*clampf(-vy/11.,0.,1.)+land_crouch*(.11+.20*land_power)+landing*.06*(1.-land_crouch)+pk_crouch*.56+aim_w*.07
+ var trunk=-.012+.006*breathe+lean+freeze*.006+warm*(.02 if yu else .078)-.07*jump_kick+.08*air*clampf(-vy/11.,0.,1.)+land_crouch*(.11+.20*land_power)+landing*.06*(1.-land_crouch)+pk_crouch*.56+aim_w*.07+crouch_w*.34-sit_w*.11
  trunk+=blend*((.018 if yu else .028)+(.052 if yu else .062)*sprint+(.018 if yu else .014)*sin(support-.31))
  var twist=(.135+.095*sprint) if yu else (.095+.082*sprint)
  var roll_body=(.056+.028*sprint) if yu else (.028+.022*sprint)
@@ -710,7 +729,7 @@ func tick(scene,p,buddy,dt,t,grounded):
  var adjust=adjust_pose*(1.-warm)*(1.-motion.reply)
  glance=lerp_angle(glance,target,clampf(dt*(speech*4.+wave_back*8.),0.,1.))
  head.rotation=Vector3(-.84*body.rotation.x+.012*breathe-.026+(.022 if yu else .016)*blend*sin(support-.35)+adjust*(-.24 if yu else .11),
-   glance-body.rotation.y*(.54 if yu else .68),.046*sway+(.052 if yu else .032)*sin(t*1.35)+.071*check-(.042 if yu else .020)*transfer)
+   glance-body.rotation.y*(.54 if yu else .68),.046*sway+(.052 if yu else .032)*sin(t*1.35)+.071*check-(.042 if yu else .020)*transfer+.15*crouch_w*sin(t*1.1)+.07*sit_w*sin(t*.8))
  head.rotation.x+=interest_pitch+warm*(-.36 if yu else .31)+.056*speech+.22*air*clampf(-vy/11.,0.,1.)+.18*land_crouch*land_power
  if sky_gaze>.01:
   head.rotation.x=lerpf(head.rotation.x,-.50,sky_gaze)
@@ -724,7 +743,7 @@ func tick(scene,p,buddy,dt,t,grounded):
  face.set_shader_parameter("day",K.light_state)
  face.set_shader_parameter("light_dir",K.sun_dir)
  face.set_shader_parameter("lid",(1.-motion.blink)*smoothstep(.029,.091,absf(fposmod(t+(1.77 if yu else 0.),4.33)-3.71+.24*sin(t*.91))))
- face.set_shader_parameter("smile",maxf(motion.smile,.35*check+(.44*adjust if yu else 0.)+(.55 if yu and cheer_t>0. else 0.)+.28*sky_gaze))
+ face.set_shader_parameter("smile",maxf(motion.smile,.35*check+(.44*adjust if yu else 0.)+(.55 if yu and cheer_t>0. else 0.)+.28*sky_gaze+.32*sit_w+.22*crouch_w))
  face.set_shader_parameter("say",maxf(motion.mouth,maxf(speech,.47*adjust if yu else .0)))
  var hit=scene.floor_at(p,.41,.35) if grounded else {}
  shade.visible=not hit.is_empty()

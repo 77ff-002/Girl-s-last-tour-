@@ -241,7 +241,8 @@ func follow(p,dt):
   return true
  if h.journey and h.journey.detour(self,p,dt):return true
  if brain.tick(self,p,dt):return true
- var target=1.04+smoothstep(2.3,4.5,velocity.length())*.36
+ var loose=(not brain.close and brain.recent_recall<=0. and age>3.5 and velocity.length()<2.6 and brain.straight<.35 and brain.still<2.5)
+ var target=(1.58 if loose else 1.04)+smoothstep(2.3,4.5,velocity.length())*.36
  var wanted=clampf((remain-target)*3.6+minf(distance/dt,5.),0.,5.65)
  if remain<.84:wanted=0.
  pace=move_toward(pace,wanted,dt*(16. if wanted<pace else 10.))
