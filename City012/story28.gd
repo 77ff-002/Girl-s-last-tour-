@@ -16,12 +16,19 @@ var manual_sky_override=false
 var rifle
 var chapter
 
-# Subtitle & optional voice queue (voice file optional; subtitle + lip-sync work out of the box).
-var queue=[]
+# Timecode-synced real voice playback + subtitle cues (driven by WAV playback position).
+var voice_cache={}
+var cur_clip_key=""
+var cur_cues=[]
+var cur_clip_dur=0.
+var clip_clock=0.
+var clip_playing=false
 var cur_speaker=-1
-var line_t=0.
-var line_dur=0.
+var cur_text=""
+var pending_bark_key=""
+var pending_bark_t=-1.
 var voice_player
+var bark_player
 var sfx_pick
 
 # Scenic camera takeover & giant title card ("星空" etc.).
@@ -71,8 +78,11 @@ func setup(host):
  h.world.add_child(root)
  if not h.silent_test:
   voice_player=AudioStreamPlayer.new()
-  voice_player.volume_db=-3.
+  voice_player.volume_db=-1.5
   root.add_child(voice_player)
+  bark_player=AudioStreamPlayer.new()
+  bark_player.volume_db=-1.0
+  root.add_child(bark_player)
   sfx_pick=AudioStreamPlayer.new()
   sfx_pick.stream=Sfx.make_pick_wav()
   sfx_pick.volume_db=-10.
@@ -127,34 +137,81 @@ func field():
 
  if rifle:rifle.field()
 
-func enqueue_lines(rows):
- for r in rows:
-  queue.append(r)
+func _load_wav(path:String)->AudioStreamWAV:
+ if voice_cache.has(path):return voice_cache[path]
+ var f=FileAccess.open(path,FileAccess.READ)
+ if not f:return null
+ var buf=f.get_buffer(f.get_length())
+ if buf.size()<44:return null
+ if buf.slice(0,4).get_string_from_ascii()!="RIFF" or buf.slice(8,12).get_string_from_ascii()!="WAVE":
+  return null
+ var pos=12
+ var channels=1
+ var rate=44100
+ var bits=16
+ var pcm=PackedByteArray()
+ while pos+8<=buf.size():
+  var cid=buf.slice(pos,pos+4).get_string_from_ascii()
+  var csz=buf.decode_u32(pos+4)
+  var dstart=pos+8
+  var dend=mini(dstart+csz,buf.size())
+  if cid=="fmt " and dend-dstart>=16:
+   channels=buf.decode_u16(dstart+2)
+   rate=buf.decode_u32(dstart+4)
+   bits=buf.decode_u16(dstart+14)
+  elif cid=="data":
+   pcm=buf.slice(dstart,dend)
+   break
+  pos=dstart+csz+(csz&1)
+ if pcm.is_empty():return null
+ var wav=AudioStreamWAV.new()
+ wav.format=AudioStreamWAV.FORMAT_16_BITS if bits==16 else AudioStreamWAV.FORMAT_8_BITS
+ wav.mix_rate=rate
+ wav.stereo=channels>=2
+ wav.data=pcm
+ voice_cache[path]=wav
+ return wav
 
-func _try_play_voice(key:String):
- if key=="" or not voice_player or h.silent_test:return
- for base_dir in ["user://voices/","res://voices/"]:
-  for ext in [".ogg",".wav"]:
-   var p=base_dir+key+ext
-   if FileAccess.file_exists(p):
-    var stream=null
-    if ext==".ogg":
-     stream=AudioStreamOggVorbis.load_from_file(p)
-    else:
-     var f=FileAccess.open(p,FileAccess.READ)
-     if f:
-      var w=AudioStreamWAV.new()
-      w.data=f.get_buffer(f.get_length())
-      stream=w
-    if stream:
-     voice_player.stream=stream
-     voice_player.play()
-     return
+func resolve_voice(key:String)->AudioStreamWAV:
+ if key=="":return null
+ for base_dir in ["res://voices/ep01/","user://voices/ep01/","user://voices/"]:
+  var p=base_dir+key+".wav"
+  if FileAccess.file_exists(p):
+   return _load_wav(p)
+ return null
+
+func play_clip(key:String,cues:Array=[])->bool:
+ var stream=resolve_voice(key)
+ if not stream:return false
+ cur_clip_key=key
+ cur_cues=cues
+ cur_clip_dur=stream.get_length()
+ clip_clock=0.
+ clip_playing=true
+ cur_speaker=-1
+ cur_text=""
+ if voice_player and not h.silent_test:
+  voice_player.stop()
+  voice_player.stream=stream
+  voice_player.play()
+ return true
+
+func queue_bark(key:String,delay_sec:float=.22):
+ pending_bark_key=key
+ pending_bark_t=delay_sec
+
+func _play_bark(key:String):
+ var stream=resolve_voice(key)
+ if not stream:return
+ if bark_player and not h.silent_test:
+  bark_player.stop()
+  bark_player.stream=stream
+  bark_player.play()
 
 func speaking(idx:int)->float:
- if cur_speaker!=idx or line_t<=0.:return 0.
- var elapsed=line_dur-line_t
- return smoothstep(0.,.14,elapsed)*(1.-smoothstep(maxf(.2,line_dur-.35),line_dur,elapsed))*(.25+.55*absf(sin(12.2*elapsed)+.3*sin(24.1*elapsed)))
+ if not clip_playing or cur_speaker!=idx:return 0.
+ var t=clip_clock
+ return .28+.54*absf(sin(12.2*t)+.3*sin(24.1*t))
 
 func is_scenic()->bool:
  return scenic!=null
@@ -195,8 +252,8 @@ func trigger_beat(beat:Dictionary):
  triggered[id]=true
  if beat.has("light") and h.city:
   h.city.air.set_light(int(beat.light))
- if beat.has("lines"):
-  enqueue_lines(beat.lines)
+ if beat.has("voice"):
+  play_clip(str(beat.voice),beat.get("cues",[]))
  if beat.has("scenic"):
   _start_scenic(beat.scenic)
 
@@ -248,26 +305,40 @@ func handle_interact()->bool:
  return false
 
 func _tick_subtitles(dt:float):
- if line_t>0.:
-  line_t-=dt
-  if line_t<=0.:
-   cur_speaker=-1
- if line_t<=0. and not queue.is_empty():
-  var row=queue.pop_front()
-  cur_speaker=int(row[0])
-  var text=str(row[1])
-  line_dur=float(row[2])
-  line_t=line_dur
-  var vkey=str(row[3]) if row.size()>3 else ""
-  _try_play_voice(vkey)
-  if is_instance_valid(sub_lbl):
-   var who="尤莉" if cur_speaker==1 else "千户"
-   sub_lbl.text=who+"   "+text
-   sub_lbl.add_theme_color_override("font_color",h.GOLD if cur_speaker==1 else h.PAPER)
+ if pending_bark_t>=0.:
+  pending_bark_t-=dt
+  if pending_bark_t<=0.:
+   pending_bark_t=-1.
+   if pending_bark_key!="":
+    _play_bark(pending_bark_key)
+    pending_bark_key=""
+ if clip_playing:
+  if voice_player and not h.silent_test and voice_player.playing:
+   clip_clock=voice_player.get_playback_position()
+  else:
+   clip_clock+=dt
+   if clip_clock>=cur_clip_dur or (voice_player and not h.silent_test and not voice_player.playing and clip_clock>.4):
+    clip_playing=false
+    cur_speaker=-1
+    cur_text=""
+ var spk=-1
+ var txt=""
+ if clip_playing:
+  for cue in cur_cues:
+   if clip_clock>=float(cue[0]) and clip_clock<=float(cue[1]):
+    spk=int(cue[2])
+    txt=str(cue[3])
+    break
+ cur_speaker=spk
+ cur_text=txt
  if is_instance_valid(sub_bg) and is_instance_valid(sub_lbl):
-  var show_sub=line_t>0. and h.state=="play"
+  var show_sub=txt!="" and h.state=="play"
   sub_bg.visible=show_sub
   sub_lbl.visible=show_sub
+  if show_sub:
+   var who="尤莉" if spk==1 else "千户"
+   sub_lbl.text=who+"   "+txt
+   sub_lbl.add_theme_color_override("font_color",h.GOLD if spk==1 else h.PAPER)
 
 func _tick_scenic(dt:float):
  var want_gaze=0.

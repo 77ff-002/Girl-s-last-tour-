@@ -8,6 +8,8 @@ Preview/
 *.pck
 *.exe
 *.glb
+*.wav
+*.ogg
 *.log
 *.pyc
 *.tmp

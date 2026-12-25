@@ -5,7 +5,21 @@ func run(h):
  var errs=0
  h.city_start(true,false,0)
  for i in 12:await h.get_tree().physics_frame
- # 0. Verify Chapter 1 starts in starry night immediately outside the tunnel (before bridge end).
+ # 0. Verify real EP01 pure-vocal WAV loader parses 16-bit 44100Hz PCM cleanly & tunnel voice triggers!
+ var w_test=h.story.resolve_voice("ep01_01")
+ var w_hit=h.story.resolve_voice("ep01_hit_1")
+ var wav_ok=w_test!=null and w_test.format==AudioStreamWAV.FORMAT_16_BITS and w_test.mix_rate==44100 and w_test.get_length()>15. and w_hit!=null and w_hit.get_length()>.8
+ print("STORY_WAV ",wav_ok," ep01_01=",snappedf(w_test.get_length(),.01) if w_test else 0.,"s hit1=",snappedf(w_hit.get_length(),.01) if w_hit else 0.,"s")
+ if not wav_ok:errs+=1
+ h.checkpoint=Vector3(722.,152.,1120.)
+ h.last_yaw=PI*.5
+ h.reset()
+ h.city.sync(h.checkpoint)
+ for i in 90:await h.get_tree().physics_frame
+ var tun_ok=h.story.triggered.has("ep1_tunnel") and h.story.cur_clip_key=="ep01_01" and h.story.sub_lbl.visible
+ print("STORY_TUNNEL ",tun_ok," clip=",h.story.cur_clip_key," sub=",h.story.cur_text)
+ if not tun_ok:errs+=1
+ # 0b. Verify Chapter 1 starts in starry night immediately outside the tunnel (before bridge end).
  h.checkpoint=Vector3(474.,152.8,1148.)
  h.last_yaw=atan2(25.5,18.9)
  h.reset()
@@ -14,23 +28,23 @@ func run(h):
  var pre_night=h.city.air.manual==2 and h.city.air.night>.95 and not h.story.is_scenic()
  print("STORY_CH1_NIGHT ",pre_night," manual=",h.city.air.manual," night=",snappedf(h.city.air.night,.02))
  if not pre_night:errs+=1
- # 1. Starry Sky scenic camera at end of exit bridge + NIGHT + giant "星  空" + zero preset subtitles.
+ # 1. Starry Sky scenic camera at end of exit bridge + NIGHT + giant "星  空" + real ep01_03 voice!
  h.checkpoint=Vector3(400.,152.,1105.)
  h.last_yaw=atan2(32.9,11.1)
  h.reset()
  h.city.sync(h.checkpoint)
  for i in 120:await h.get_tree().physics_frame
  var cam_pitch=rad_to_deg(asin(clampf((-h.cam.global_basis.z).y,-1.,1.)))
- var no_sub=not h.story.sub_lbl.visible and h.story.queue.is_empty()
- var t2=h.story.triggered.has("ep1_starry_sky") and h.story.is_scenic() and h.city.air.manual==2 and cam_pitch>20. and h.story.title_main.visible and h.story.title_main.modulate.a>.4 and h.story.sky_gaze>.5 and no_sub
- print("STORY_STARRY ",t2," cam_pitch=",snappedf(cam_pitch,.1)," alpha=",snappedf(h.story.title_main.modulate.a,.02)," gaze=",snappedf(h.story.sky_gaze,.02)," no_sub=",no_sub)
+ var v3_ok=h.story.cur_clip_key=="ep01_03" and h.story.clip_playing
+ var t2=h.story.triggered.has("ep1_starry_sky") and h.story.is_scenic() and h.city.air.manual==2 and cam_pitch>20. and h.story.title_main.visible and h.story.title_main.modulate.a>.4 and h.story.sky_gaze>.5 and v3_ok
+ print("STORY_STARRY ",t2," cam_pitch=",snappedf(cam_pitch,.1)," alpha=",snappedf(h.story.title_main.modulate.a,.02)," gaze=",snappedf(h.story.sky_gaze,.02)," clip=",h.story.cur_clip_key)
  if not t2:errs+=1
  h.story.skip_scenic()
  for i in 90:await h.get_tree().physics_frame
  var t2_end=not h.story.is_scenic() and not h.story.title_main.visible
  print("STORY_STARRY_EXIT ",t2_end)
  if not t2_end:errs+=1
- # 2. Dismount at snowfield camp & pick up Ration with bend-down animation.
+ # 2. Dismount at snowfield camp & pick up Ration with bend-down animation + real ep01_09 voice!
  h.checkpoint=Vector3(382.,152.,1111.)
  h.last_yaw=0.
  h.reset()
@@ -45,8 +59,8 @@ func run(h):
  for i in 45:
   await h.get_tree().physics_frame
   if h.stroll.chito.hand_ration and h.stroll.chito.hand_ration.visible:hand_seen=true
- var t3=picked and h.story.rations_count==1 and hand_seen and not h.story.ration_node.visible and not h.story.sub_lbl.visible
- print("STORY_RATION ",t3," count=",h.story.rations_count," hand_prop=",hand_seen," no_sub=",not h.story.sub_lbl.visible)
+ var t3=picked and h.story.rations_count==1 and hand_seen and not h.story.ration_node.visible and h.story.cur_clip_key=="ep01_09"
+ print("STORY_RATION ",t3," count=",h.story.rations_count," hand_prop=",hand_seen," clip=",h.story.cur_clip_key)
  if not t3:errs+=1
  # 2b. Verify Backpack system (ration added -> open UI -> use ration -> close UI cleanly).
  var r_before=h.bag.count_of("ration")
@@ -58,7 +72,7 @@ func run(h):
  print("STORY_BAG ",bag_ok," before=",r_before," after=",h.bag.count_of("ration")," hunger=",snappedf(h.bag.hunger,.1))
  if not bag_ok:errs+=1
  for i in 60:await h.get_tree().physics_frame
- # 3. Walk near Kettenkrad -> press F -> Yuuri takes Sculta rifle, aims, shoots can, reloads, returns rifle.
+ # 3. Walk near Kettenkrad -> press F -> Yuuri takes Sculta rifle, aims, shoots can (queues real "命中!" bark), reloads, returns rifle.
  h.player.position=h.bike.position+Vector3(1.8,.92,0.)
  for i in 6:await h.get_tree().physics_frame
  var took=h.story.handle_interact()
@@ -77,11 +91,12 @@ func run(h):
   for i in 4:await h.get_tree().physics_frame
  var can_home=h.story.cans[2].node.position
  var fired=h.story.fire()
+ var bark_ok=h.story.pending_bark_key=="ep01_hit_1"
  var muzzle_ok=h.stroll.yuuri.muzzle_t>0. and h.stroll.yuuri.recoil>.5 and h.story.tracer_t>0. and h.story.mag==4
  for i in 25:await h.get_tree().physics_frame
  var moved=h.story.cans[2].node.position.distance_to(can_home)
- var t4=fired and muzzle_ok and h.stroll.yuuri.rifle_node.visible and h.story.cans_hit==1 and moved>.5 and not h.story.sub_lbl.visible
- print("STORY_SHOOT ",t4," mag=",h.story.mag," muzzle=",muzzle_ok," hits=",h.story.cans_hit," can_moved=",snappedf(moved,.02))
+ var t4=fired and muzzle_ok and bark_ok and h.stroll.yuuri.rifle_node.visible and h.story.cans_hit==1 and moved>.5
+ print("STORY_SHOOT ",t4," mag=",h.story.mag," bark=",bark_ok," hits=",h.story.cans_hit," can_moved=",snappedf(moved,.02))
  if not t4:errs+=1
  # 3b. Verify R bolt-action reload pulls 1 round from backpack ammo and refills mag to 5/5.
  var ammo_pre=h.bag.count_of("ammo")

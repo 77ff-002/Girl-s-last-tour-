@@ -221,6 +221,7 @@ func return_to_bike():
   h.stroll.yuuri.trigger_grab_rifle(yaw)
   h.stroll.set_control_yuuri(false)
  dir_ref.play_pick()
+ if dir_ref.chapter:dir_ref.chapter.on_rifle_returned()
 
 func return_immediate():
  if not armed:return
@@ -343,6 +344,7 @@ func fire()->bool:
   if sfx_ding and not h.silent_test:
    sfx_ding.pitch_scale=randf_range(.93,1.14)
    sfx_ding.play()
+ if dir_ref.chapter:dir_ref.chapter.on_shot(not target_can.is_empty())
  if spark_node and (not target_can.is_empty() or hit_w):
   spark_node.global_position=impact_p
   spark_node.visible=true
