@@ -1,27 +1,30 @@
 extends RefCounted
-# Chapter 01 ("星空 / 战争" — Episode 1 canon sequence):
-# 01 Tunnel dark -> 02 Tunnel exit -> 03 Bridge-end Starry Sky scenic ->
-# 04/05 Snowfield tin-can shooting range -> 06 Weapons graveyard ->
-# 07 Real giant bomber airplane wreck scenic -> 08 War & food talk ->
-# 09 Military ration cache discovery right outside the airplane wreck!
+# Chapter 01 ("星空 / 战争" — Spacious Episode 1 exploration across Layer 1):
+# 01 Tunnel -> 02 Exit -> 03 Bridge-end Starry Sky scenic ->
+# X1 South-East Yard (scavenge Fuel drums) -> X2 North-East Yard (scavenge 6.5mm Rifle Ammo) ->
+# X3 North-Mid Open Plaza (04/05 Tin-Can Shooting Range) -> 06 Weapons Graveyard ->
+# 07 Giant Bomber Airplane (free camera, no forced closeup!) ->
+# 09a/09b Exterior Airplane Supply Crate (discover -> open -> reveal rations -> lift!) ->
+# 08 West Snowfield War & Food Talk.
 
-const RANGE_CAMP_POS=Vector3(376.,152.,1105.)
-const RANGE_POS=Vector3(376.,152.,1096.2)
-# Exact world coordinates of the real 63.6m x 42.7m bomber airplane model on Layer 1 snowfield:
-const AIRPLANE_LOOK_POS=Vector3(248.,156.2,1154.)
-const AIRPLANE_SUPPLY_POS=Vector3(252.,152.,1131.5)
+const FUEL_CACHE_POS=Vector3(398.,152.,1168.)
+const AMMO_CACHE_POS=Vector3(394.,152.,1044.)
+const RANGE_CAMP_POS=Vector3(274.,152.,1068.)
+const RANGE_POS=Vector3(274.,152.,1059.2)
+const AIRPLANE_SUPPLY_POS=Vector3(246.,152.,1134.)
 
-const RATION_VOICE="ep01_09"
-const RATION_CUES=[
+const RATION_DISCOVER_VOICE="ep01_09a"
+const RATION_DISCOVER_CUES=[
  [0.7,2.7,1,"咦，小千，这边这个呢？"],
- [2.9,4.6,0,"嗯？是什么呀？"],
- [9.6,10.7,0,"嗯……"],
- [11.3,12.5,1,"嗯？！"],
- [13.8,15.5,0,"是军用口粮吗？"],
- [15.7,17.1,1,"哇啊——！"],
- [17.2,18.5,1,"好多啊！"],
- [18.6,19.7,0,"嗯！"],
- [20.6,22.3,0,"一、二、起！"],
+ [2.9,4.7,0,"嗯？是什么呀？"],
+]
+const RATION_OPEN_VOICE="ep01_09b"
+const RATION_OPEN_CUES=[
+ [0.5,2.3,0,"是军用口粮吗？"],
+ [2.4,3.9,1,"哇啊——！"],
+ [4.0,5.3,1,"好多啊！"],
+ [5.4,6.5,0,"嗯！"],
+ [7.3,9.2,0,"一、二、起！"],
 ]
 const EXPLORE_VOICE="ep01_05"
 const EXPLORE_CUES=[
@@ -103,21 +106,11 @@ const BEATS=[
    "look_pitch_deg":32.,
   },
  },
- # 05 fallback: if player skips the tin-can range and drives straight west, pick up the weapon-exploration talk cleanly
- {
-  "id":"ep1_explore_talk",
-  "pos":Vector3(350.,152.3,1106.),
-  "radius":16.,
-  "wait_quiet":true,
-  "voice":EXPLORE_VOICE,
-  "start_sec":11.5,
-  "cues":EXPLORE_CUES,
- },
- # 06. Snowfield military ruins & tank/artillery graveyard
+ # 06. Snowfield military ruins & tank/artillery graveyard (between X3 shooting range and giant airplane)
  {
   "id":"ep1_weapons_field",
-  "pos":Vector3(320.,153.1,1119.),
-  "radius":18.,
+  "pos":Vector3(286.,152.5,1116.),
+  "radius":20.,
   "wait_quiet":true,
   "voice":"ep01_06",
   "cues":[
@@ -132,11 +125,12 @@ const BEATS=[
    [28.8,31.2,1,"啊——唔！"],
   ],
  },
- # 07. Approaching the real giant bomber airplane wreck on the snowfield
+ # 07. Approaching the real giant bomber airplane wreck (free camera, NO forced closeup!)
  {
   "id":"ep1_airplane",
-  "pos":Vector3(272.,152.3,1122.),
-  "radius":19.,
+  "pos":Vector3(258.,152.2,1122.),
+  "radius":20.,
+  "wait_quiet":true,
   "voice":"ep01_07",
   "cues":[
    [0.6,1.5,1,"啊……"],
@@ -150,34 +144,22 @@ const BEATS=[
    [17.9,19.4,1,"小千肯定也想飞吧？"],
    [19.5,21.1,0,"不，一点也不。"],
   ],
-  "scenic":{
-   "title":"飞  机",
-   "sub":"EPISODE 01  ·  THE BOMBER",
-   "dur":6.8,
-   "target_pos":AIRPLANE_LOOK_POS,
-   "cam_back":5.4,
-   "cam_side":2.1,
-   "cam_height":1.55,
-   "drift_up":1.1,
-  },
  },
- # 08. War & food conversation right outside the bomber airplane (waits for 07 to finish cleanly)
+ # 09a. Discovering the closed military crate right outside the bomber airplane ("咦，小千，这边这个呢？")
  {
-  "id":"ep1_food_war",
+  "id":"ep1_crate_spot",
   "pos":AIRPLANE_SUPPLY_POS,
-  "radius":26.,
+  "radius":11.5,
   "requires":"ep1_airplane",
   "wait_quiet":true,
-  "voice":"ep01_08",
-  "cues":WAR_CUES,
+  "voice":RATION_DISCOVER_VOICE,
+  "cues":RATION_DISCOVER_CUES,
  },
- # 08 road fallback: if player loots the rations right away and drives west, play 08 cleanly down the snow road
+ # 08. War & food conversation far west along the quiet snowfield (tons of breathing room after airplane!)
  {
-  "id":"ep1_food_war_road",
-  "skip_if":"ep1_food_war",
-  "also_mark":"ep1_food_war",
-  "pos":Vector3(210.,152.,1084.),
-  "radius":22.,
+  "id":"ep1_food_war",
+  "pos":Vector3(168.,152.5,1063.),
+  "radius":24.,
   "requires":"ep1_airplane",
   "wait_quiet":true,
   "voice":"ep01_08",
@@ -188,19 +170,34 @@ const BEATS=[
 var h
 var dir_ref
 var root
+
+var fuel_built=false
+var fuel_taken=false
+var fuel_pos=Vector3.ZERO
+var fuel_node=null
+var fuel_hide_t=-1.
+
+var ammo_built=false
+var ammo_taken=false
+var ammo_pos=Vector3.ZERO
+var ammo_node=null
+var ammo_hide_t=-1.
+
 var range_built=false
-var supply_built=false
-var ration_node=null
-var ration_pos=Vector3.ZERO
-var ration_taken=false
-var ration_hide_t=-1.
-var rations_count=0
 var cans=[]
 var cans_hit=0
 var can_prompt_pos=Vector3.ZERO
 var hit_bark_idx=0
 var miss_bark_idx=0
 var explore_triggered=false
+
+var supply_built=false
+var ration_node=null
+var ration_pos=Vector3.ZERO
+var ration_taken=false
+var ration_lift_t=-1.
+var ration_hide_t=-1.
+var rations_count=0
 
 func setup(host,story_dir,root_node):
  h=host
@@ -229,8 +226,135 @@ func apply_sky(instant:bool=false):
 
 func _ground_y(p:Vector3)->float:
  var space=h.get_world_3d().direct_space_state
- var hit=space.intersect_ray(PhysicsRayQueryParameters3D.create(Vector3(p.x,p.y+4.5,p.z),Vector3(p.x,p.y-6.,p.z),1,[h.player.get_rid()]))
+ var hit=space.intersect_ray(PhysicsRayQueryParameters3D.create(Vector3(p.x,p.y+5.5,p.z),Vector3(p.x,p.y-7.5,p.z),1,[h.player.get_rid()]))
  return hit.position.y if hit else p.y
+
+func _add_beacon(pos:Vector3,col:Color,energy:float,range_m:float):
+ var l=OmniLight3D.new()
+ l.position=pos
+ l.light_color=col
+ l.light_energy=energy
+ l.omni_range=range_m
+ root.add_child(l)
+
+# ---------- X1 South-East Yard: Scavenge Backup Fuel Drum ----------
+
+func _build_fuel_cache():
+ if fuel_built:return
+ fuel_built=true
+ var gy=_ground_y(FUEL_CACHE_POS)
+ var base_p=Vector3(FUEL_CACHE_POS.x,gy,FUEL_CACHE_POS.z)
+
+ var crate=load("res://props/Case.glb").instantiate()
+ crate.position=base_p+Vector3(-1.1,0.,-.35)
+ crate.rotation.y=.42
+ root.add_child(crate)
+
+ var lantern=load("res://props/Lantern.glb").instantiate()
+ lantern.position=base_p+Vector3(-1.1,.52,-.35)
+ root.add_child(lantern)
+ _add_beacon(base_p+Vector3(-1.1,1.35,-.35),Color("ffbc6d"),3.6,24.)
+
+ # Decorative background drums + 1 pickable backup fuel drum.
+ var d1=load("res://props/Drum.glb").instantiate()
+ d1.position=base_p+Vector3(-.45,0.,-1.15)
+ d1.rotation.y=.8
+ root.add_child(d1)
+ var d2=load("res://props/Drum.glb").instantiate()
+ d2.position=base_p+Vector3(.55,.34,-1.05)
+ d2.rotation=Vector3(PI*.5,.45,0.)
+ root.add_child(d2)
+
+ var fp=base_p+Vector3(.25,0.,.35)
+ fp.y=_ground_y(fp)
+ fuel_pos=fp
+ fuel_node=load("res://props/Drum.glb").instantiate()
+ fuel_node.position=fp
+ fuel_node.scale=Vector3.ONE*.72
+ root.add_child(fuel_node)
+
+func can_pickup_fuel()->bool:
+ if not fuel_built or fuel_taken or not is_instance_valid(fuel_node):return false
+ if h.driving or dir_ref.yuuri_armed or not h.stroll or not h.stroll.active or h.stroll.chito.pickup_t>=0.:return false
+ return h.player.position.distance_to(fuel_pos)<2.7
+
+func pickup_fuel()->bool:
+ if not can_pickup_fuel():return false
+ fuel_taken=true
+ fuel_hide_t=.38
+ var to_item=(fuel_pos-h.stroll.chito.root.position).slide(Vector3.UP)
+ var yaw=atan2(to_item.x,to_item.z) if to_item.length()>.05 else h.stroll.chito.root.rotation.y
+ h.stroll.chito.trigger_pickup(yaw)
+ h.stroll.yuuri.trigger_cheer(2.0)
+ dir_ref.rifle.clear_aim()
+ dir_ref.play_pick()
+ if h.bag:
+  h.bag.add_item("fuel",1)
+  h.bag.fuel_pct=minf(100.,h.bag.fuel_pct+25.)
+ if h.journey:
+  h.journey.fuel=minf(1.,h.journey.fuel+.35)
+ h.say("获得了 备用汽油罐 ×1（按 N 打开背包查看）",2.6)
+ return true
+
+# ---------- X2 North-East Yard: Scavenge 6.5mm Rifle Ammo ----------
+
+func _build_ammo_cache():
+ if ammo_built:return
+ ammo_built=true
+ var gy=_ground_y(AMMO_CACHE_POS)
+ var base_p=Vector3(AMMO_CACHE_POS.x,gy,AMMO_CACHE_POS.z)
+
+ var crate_bg=load("res://props/Case.glb").instantiate()
+ crate_bg.position=base_p+Vector3(-1.25,0.,-.4)
+ crate_bg.rotation.y=-.32
+ crate_bg.scale=Vector3(1.15,1.15,1.15)
+ root.add_child(crate_bg)
+
+ var lantern=load("res://props/Lantern.glb").instantiate()
+ lantern.position=base_p+Vector3(-1.25,.60,-.4)
+ root.add_child(lantern)
+ _add_beacon(base_p+Vector3(-1.25,1.40,-.4),Color("ffd180"),3.6,24.)
+
+ var pack=load("res://props/Pack.glb").instantiate()
+ pack.position=base_p+Vector3(-.35,0.,-.95)
+ pack.rotation.y=.65
+ root.add_child(pack)
+
+ var ap=base_p+Vector3(.35,0.,.35)
+ ap.y=_ground_y(ap)
+ ammo_pos=ap
+ ammo_node=load("res://props/Case.glb").instantiate()
+ ammo_node.position=ap
+ ammo_node.scale=Vector3(.62,.52,.62)
+ ammo_node.rotation.y=.25
+ root.add_child(ammo_node)
+
+func can_pickup_ammo()->bool:
+ if not ammo_built or ammo_taken or not is_instance_valid(ammo_node):return false
+ if h.driving or dir_ref.yuuri_armed or not h.stroll or not h.stroll.active or h.stroll.chito.pickup_t>=0.:return false
+ return h.player.position.distance_to(ammo_pos)<2.7
+
+func pickup_ammo()->bool:
+ if not can_pickup_ammo():return false
+ ammo_taken=true
+ ammo_hide_t=.38
+ var to_item=(ammo_pos-h.stroll.chito.root.position).slide(Vector3.UP)
+ var yaw=atan2(to_item.x,to_item.z) if to_item.length()>.05 else h.stroll.chito.root.rotation.y
+ h.stroll.chito.trigger_pickup(yaw)
+ h.stroll.yuuri.trigger_cheer(2.2)
+ dir_ref.rifle.clear_aim()
+ dir_ref.play_pick()
+ # Load 5 rounds directly into the Type 38 mag if empty + 10 reserve rounds in Backpack (15 total!).
+ var to_bag=15
+ if dir_ref.rifle and dir_ref.rifle.mag==0:
+  dir_ref.rifle.mag=5
+  to_bag=10
+ if h.bag:
+  h.bag.add_item("ammo",to_bag)
+ h.say("获得了 6.5mm 步枪弹 ×15（可前往中北空地打靶）",2.8)
+ return true
+
+# ---------- X3 North-Mid Open Plaza: Tin-Can Shooting Range ----------
 
 func _build_range():
  if range_built:return
@@ -238,7 +362,6 @@ func _build_range():
  var cy=_ground_y(RANGE_CAMP_POS)
  var base_p=Vector3(RANGE_CAMP_POS.x,cy,RANGE_CAMP_POS.z)
 
- # Warm camp lantern & crate marking the Episode 1 tin-can shooting spot (NO rations here!).
  var crate=load("res://props/Case.glb").instantiate()
  crate.position=base_p+Vector3(-1.35,0.,.4)
  crate.rotation.y=.35
@@ -247,14 +370,8 @@ func _build_range():
  var lantern=load("res://props/Lantern.glb").instantiate()
  lantern.position=base_p+Vector3(-1.35,.52,.4)
  root.add_child(lantern)
- var glow=OmniLight3D.new()
- glow.position=base_p+Vector3(-1.35,1.15,.4)
- glow.light_color=Color("ffbe73")
- glow.light_energy=3.0
- glow.omni_range=14.
- root.add_child(glow)
+ _add_beacon(base_p+Vector3(-1.35,1.25,.4),Color("ffbe73"),3.4,22.)
 
- # Shooting range table (~8.8m away): two crates + soft spotlight + 5 shootable physical tin cans.
  var ry=_ground_y(RANGE_POS)
  var rbase=Vector3(RANGE_POS.x,ry,RANGE_POS.z)
  can_prompt_pos=base_p+Vector3(-1.35,0.,.4)
@@ -263,12 +380,7 @@ func _build_range():
   stand.position=rbase+Vector3(sx,0.,0.)
   stand.scale=Vector3(1.15,1.35,1.0)
   root.add_child(stand)
- var t_light=OmniLight3D.new()
- t_light.position=rbase+Vector3(0.,1.75,1.1)
- t_light.light_color=Color("ffd799")
- t_light.light_energy=2.4
- t_light.omni_range=9.
- root.add_child(t_light)
+ _add_beacon(rbase+Vector3(0.,1.75,1.1),Color("ffd799"),2.5,11.)
 
  cans.clear()
  cans_hit=0
@@ -306,48 +418,45 @@ func _build_range():
    "rest_y":ry+.08,
   })
 
+# ---------- Giant Airplane Exterior: Two-Phase Military Ration Crate ----------
+
 func _build_airplane_supply():
  if supply_built:return
  supply_built=true
  var sy=_ground_y(AIRPLANE_SUPPLY_POS)
  var base_p=Vector3(AIRPLANE_SUPPLY_POS.x,sy,AIRPLANE_SUPPLY_POS.z)
 
- # Military supply cache right outside the real giant bomber airplane wreck!
- var crate_a=load("res://props/Case.glb").instantiate()
- crate_a.position=base_p+Vector3(-.95,0.,.35)
- crate_a.rotation.y=.48
- crate_a.scale=Vector3(1.15,1.1,1.15)
- root.add_child(crate_a)
-
- var crate_b=load("res://props/Case.glb").instantiate()
- crate_b.position=base_p+Vector3(-1.85,0.,-.25)
- crate_b.rotation.y=-.25
- root.add_child(crate_b)
+ var crate_bg=load("res://props/Case.glb").instantiate()
+ crate_bg.position=base_p+Vector3(-1.35,0.,-.35)
+ crate_bg.rotation.y=-.25
+ root.add_child(crate_bg)
 
  var lantern=load("res://props/Lantern.glb").instantiate()
- lantern.position=base_p+Vector3(-.95,.58,.35)
+ lantern.position=base_p+Vector3(-1.35,.52,-.35)
  root.add_child(lantern)
- var beacon=OmniLight3D.new()
- beacon.position=base_p+Vector3(-.95,1.25,.35)
- beacon.light_color=Color("ffc87a")
- beacon.light_energy=3.6
- beacon.omni_range=18.
- root.add_child(beacon)
+ _add_beacon(base_p+Vector3(-1.35,1.28,-.35),Color("ffc87a"),3.6,22.)
 
- # Pickable Military Rations ("军用口粮") resting beside the supply crates outside the airplane.
- var rp=base_p+Vector3(.15,0.,.25)
- rp.y=_ground_y(rp)
- ration_pos=rp
+ # Closed military supply crate right outside the bomber wing; rations stay hidden inside until opened with F!
+ var cp=base_p+Vector3(.15,0.,.25)
+ cp.y=_ground_y(cp)
+ ration_pos=cp
+ var main_crate=load("res://props/Case.glb").instantiate()
+ main_crate.position=cp
+ main_crate.rotation.y=.35
+ main_crate.scale=Vector3(1.12,1.02,1.12)
+ root.add_child(main_crate)
+
  ration_node=load("res://props/Rations.glb").instantiate()
- ration_node.position=rp+Vector3(0.,.02,0.)
+ ration_node.position=cp+Vector3(0.,.54,0.)
  ration_node.rotation.y=-.35
- ration_node.scale=Vector3.ONE*1.25
+ ration_node.scale=Vector3.ONE*1.3
+ ration_node.visible=false
  root.add_child(ration_node)
 
 func can_pickup_ration()->bool:
  if not supply_built or ration_taken or not is_instance_valid(ration_node):return false
  if h.driving or dir_ref.yuuri_armed or not h.stroll or not h.stroll.active or h.stroll.chito.pickup_t>=0.:return false
- return h.player.position.distance_to(ration_pos)<2.7
+ return h.player.position.distance_to(ration_pos)<2.8
 
 func can_reset_cans()->bool:
  if not range_built or cans_hit<=0 or h.driving or not h.stroll or not h.stroll.active:return false
@@ -362,26 +471,31 @@ func reset_cans():
   c.avel=Vector3.ZERO
   c.node.position=c.home
   c.node.rotation=Vector3.ZERO
- if h.bag:h.bag.ensure_min_item("ammo",15)
+ if h.bag and ammo_taken:h.bag.ensure_min_item("ammo",10)
  dir_ref.play_pick()
 
 func pickup_ration()->bool:
  if not can_pickup_ration():return false
  ration_taken=true
- ration_hide_t=.40
- # Ensure airplane discovery is considered seen if player approached directly from off-road.
+ # Mark airplane & crate discovery done so 07/09a never replay after opening!
  dir_ref.triggered["ep1_airplane"]=true
+ dir_ref.triggered["ep1_crate_spot"]=true
+ # Phase 2: Immediately reveal the packed military rations on the opened crate as "是军用口粮吗？哇啊——！好多啊！" plays!
+ if is_instance_valid(ration_node):
+  ration_node.visible=true
+ ration_lift_t=7.30
+ ration_hide_t=7.75
  var to_item=(ration_pos-h.stroll.chito.root.position).slide(Vector3.UP)
  var yaw=atan2(to_item.x,to_item.z) if to_item.length()>.05 else h.stroll.chito.root.rotation.y
- h.stroll.chito.trigger_pickup(yaw)
- h.stroll.yuuri.trigger_cheer(3.6)
+ h.stroll.chito.root.rotation.y=yaw
+ h.stroll.yuuri.trigger_cheer(4.5)
  dir_ref.rifle.clear_aim()
  dir_ref.play_pick()
  rations_count+=2
  if h.bag:h.bag.add_item("ration",2)
  if h.journey:
   h.journey.bag[0]=mini(h.journey.BAG,h.journey.bag[0]+2)
- dir_ref.play_clip(RATION_VOICE,RATION_CUES)
+ dir_ref.play_clip(RATION_OPEN_VOICE,RATION_OPEN_CUES,0.)
  return true
 
 func find_aim_can(ray_origin:Vector3,ray_dir:Vector3)->Dictionary:
@@ -417,13 +531,12 @@ func on_shot(did_hit:bool):
  if did_hit:
   if cans_hit==3 and not explore_triggered:
    explore_triggered=true
-   dir_ref.triggered["ep1_explore_talk"]=true
    dir_ref.play_clip(EXPLORE_VOICE,EXPLORE_CUES,0.)
   else:
    var key="ep01_hit_1" if hit_bark_idx%2==0 else "ep01_hit_2"
    hit_bark_idx+=1
    dir_ref.queue_bark(key,.22)
- elif h.player.position.distance_to(RANGE_POS)<28.:
+ elif h.player.position.distance_to(RANGE_POS)<30.:
   var key="ep01_miss_1" if miss_bark_idx%2==0 else "ep01_miss_2"
   miss_bark_idx+=1
   dir_ref.queue_bark(key,.26)
@@ -431,22 +544,45 @@ func on_shot(did_hit:bool):
 func on_rifle_returned():
  if cans_hit>=1 and not explore_triggered:
   explore_triggered=true
-  dir_ref.triggered["ep1_explore_talk"]=true
-  # Start cleanly at 2.9s ("小千也来打打看吗？"), skipping the opening "命中！" bark!
   dir_ref.play_clip(EXPLORE_VOICE,EXPLORE_CUES,2.9)
 
 func update(dt:float):
  if not h.flying and h.state=="play":
   # Build within 42m so city.sync() (+-46m collision window) has guaranteed ground colliders loaded!
+  if not fuel_built and h.player.position.distance_to(FUEL_CACHE_POS)<42.:
+   _build_fuel_cache()
+  if not ammo_built and h.player.position.distance_to(AMMO_CACHE_POS)<42.:
+   _build_ammo_cache()
   if not range_built and h.player.position.distance_to(RANGE_CAMP_POS)<42.:
    _build_range()
   if not supply_built and h.player.position.distance_to(AIRPLANE_SUPPLY_POS)<42.:
    _build_airplane_supply()
+
+ if fuel_hide_t>=0.:
+  fuel_hide_t-=dt
+  if fuel_hide_t<=0. and is_instance_valid(fuel_node):
+   fuel_node.visible=false
+   fuel_hide_t=-1.
+ if ammo_hide_t>=0.:
+  ammo_hide_t-=dt
+  if ammo_hide_t<=0. and is_instance_valid(ammo_node):
+   ammo_node.visible=false
+   ammo_hide_t=-1.
+ # Sync Chito's lift-up motion right when "一、二、起！" plays at t=7.3s of ep01_09b!
+ if ration_lift_t>=0.:
+  ration_lift_t-=dt
+  if ration_lift_t<=0.:
+   ration_lift_t=-1.
+   if h.stroll and h.stroll.active and not h.driving:
+    var to_item=(ration_pos-h.stroll.chito.root.position).slide(Vector3.UP)
+    var yaw=atan2(to_item.x,to_item.z) if to_item.length()>.05 else h.stroll.chito.root.rotation.y
+    h.stroll.chito.trigger_pickup(yaw)
  if ration_hide_t>=0.:
   ration_hide_t-=dt
   if ration_hide_t<=0. and is_instance_valid(ration_node):
    ration_node.visible=false
    ration_hide_t=-1.
+
  for c in cans:
   if not c.active:continue
   c.vel.y-=18.5*dt

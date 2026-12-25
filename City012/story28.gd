@@ -308,6 +308,12 @@ func trigger_route_guide()->bool:
 
 func handle_interact()->bool:
  if disabled or scenic!=null:return false
+ if chapter and chapter.pickup_fuel():
+  if guide:guide.pulse("fuel")
+  return true
+ if chapter and chapter.pickup_ammo():
+  if guide:guide.pulse("ammo")
+  return true
  if chapter and chapter.pickup_ration():
   if guide:guide.pulse("ration")
   return true

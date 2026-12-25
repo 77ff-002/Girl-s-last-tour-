@@ -15,7 +15,7 @@ var armed=false
 var aiming=false
 var aim_toggle=false
 var aim_blend=0.
-var mag=5
+var mag=0
 var fire_cd=0.
 var bolt_sfx_t=-1.
 var shell_eject_t=-1.
@@ -315,7 +315,9 @@ func fire()->bool:
  if dir_ref.disabled or dir_ref.is_scenic() or not armed or not aiming or aim_blend<.45 or fire_cd>0. or reload_t>=0.:return false
  if h.driving or not h.stroll or not h.stroll.active:return false
  if mag<=0:
-  if not start_reload() and sfx_dry and not h.silent_test:sfx_dry.play()
+  if not start_reload():
+   if sfx_dry and not h.silent_test:sfx_dry.play()
+   h.say("没有子弹 · 按 Z 去东北空地捡 6.5mm 子弹",2.4)
   return false
  mag-=1
  fire_cd=.86 # Authentic Type 38 bolt-action cadence

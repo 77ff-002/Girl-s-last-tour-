@@ -106,14 +106,12 @@ func reset_defaults():
  items=[
   {"id":"ration","qty":1},
   {"id":"water","qty":2},
-  {"id":"ammo","qty":15},
-  {"id":"fuel","qty":1},
   {"id":"rifle","qty":1},
   {"id":"journal","qty":1},
  ]
  hunger=82.
  thirst=78.
- fuel_pct=88.
+ fuel_pct=62.
  cat_filter=0
  selected_id="ration"
 
