@@ -34,12 +34,13 @@ var cur_clip_dur=0.
 var clip_clock=0.
 var clip_playing=false
 var cur_speaker=-1
+var last_voice_speaker=0
 var cur_text=""
 var pending_bark_key=""
 var pending_bark_t=-1.
-var voice_player
-var bark_player
-var sfx_pick
+var voice_player:AudioStreamPlayer3D
+var bark_player:AudioStreamPlayer3D
+var sfx_pick:AudioStreamPlayer3D
 
 # Scenic camera takeover & giant title card ("星空" etc.).
 var scenic=null
@@ -86,16 +87,9 @@ func setup(host):
  root.name="Story28"
  h.world.add_child(root)
  if not h.silent_test:
-  voice_player=AudioStreamPlayer.new()
-  voice_player.volume_db=-1.5
-  root.add_child(voice_player)
-  bark_player=AudioStreamPlayer.new()
-  bark_player.volume_db=-1.0
-  root.add_child(bark_player)
-  sfx_pick=AudioStreamPlayer.new()
-  sfx_pick.stream=Sfx.make_pick_wav()
-  sfx_pick.volume_db=-10.
-  root.add_child(sfx_pick)
+  voice_player=_make_3d_player(-1.0,7.5,55.,1.65,6500.)
+  bark_player=_make_3d_player(-.5,7.5,55.,1.65,6500.)
+  sfx_pick=_make_3d_player(-10.,5.5,30.,1.45,7500.,Sfx.make_pick_wav())
  rifle=Rifle.new()
  rifle.setup(h,self,root)
  chapter=Ch01.new()
@@ -110,8 +104,58 @@ func setup(host):
  bgm=BgmMgr.new()
  bgm.setup(h,root)
 
-func play_pick():
+func _make_3d_player(vol_db:float,unit_sz:float,max_d:float,pan_s:float,cutoff:float,stream:AudioStream=null)->AudioStreamPlayer3D:
+ var a=AudioStreamPlayer3D.new()
+ if stream:a.stream=stream
+ a.volume_db=vol_db
+ a.unit_size=unit_sz
+ a.max_distance=max_d
+ a.max_db=0.
+ a.panning_strength=pan_s
+ a.attenuation_filter_cutoff_hz=cutoff
+ root.add_child(a)
+ return a
+
+func speaker_world_pos(spk:int)->Vector3:
+ if h and h.stroll and h.stroll.active:
+  var w=h.stroll.yuuri if spk==1 else h.stroll.chito
+  if w:
+   if is_instance_valid(w.head):return w.head.global_position
+   if is_instance_valid(w.root):return w.root.global_position+Vector3.UP*1.15
+ if h and h.driving and h.riders and h.riders.crew.size()>=2:
+  var row=h.riders.crew[1 if spk==1 else 0]
+  if row.size()>=2 and is_instance_valid(row[1]):
+   return row[1].global_position
+ if h and h.bike and h.driving:
+  return h.bike.global_position+Vector3.UP*1.22+h.bike.global_basis.z*(.48 if spk==0 else -.68)
+ if h and h.player:
+  return h.player.global_position+Vector3.UP*1.22
+ return Vector3.ZERO
+
+func _upcoming_speaker()->int:
+ if cur_speaker>=0:return cur_speaker
+ for cue in cur_cues:
+  var t0=float(cue[0])
+  var t1=float(cue[1])
+  if clip_clock<=t1 and t0<=clip_clock+.95:
+   return int(cue[2])
+ if not cur_cues.is_empty():
+  return int(cur_cues[0][2])
+ return last_voice_speaker
+
+func _update_voice_spatial(dt:float,snap:bool=false):
+ if voice_player and not h.silent_test:
+  var spk=_upcoming_speaker()
+  if spk>=0:last_voice_speaker=spk
+  var target_p=speaker_world_pos(last_voice_speaker)
+  if snap or dt<=0.:voice_player.global_position=target_p
+  else:voice_player.global_position=voice_player.global_position.lerp(target_p,1.-exp(-dt*18.))
+ if bark_player and not h.silent_test:
+  bark_player.global_position=speaker_world_pos(1)
+
+func play_pick(at_pos:Vector3=Vector3.INF):
  if sfx_pick and not h.silent_test:
+  sfx_pick.global_position=at_pos if at_pos!=Vector3.INF else (h.player.global_position+Vector3.UP*.85 if h and h.player else Vector3.ZERO)
   sfx_pick.play()
 
 func apply_chapter_sky(instant:bool=false):
@@ -179,10 +223,22 @@ func _load_wav(path:String)->AudioStreamWAV:
    break
   pos=dstart+csz+(csz&1)
  if pcm.is_empty():return null
+ # Ensure 3D voice streams are mono 16-bit PCM so Godot AudioStreamPlayer3D gives crisp left/right spatial panning!
+ var is_stereo=channels>=2
+ if is_stereo and bits==16:
+  var frames=int(pcm.size()/4)
+  var mono=PackedByteArray()
+  mono.resize(frames*2)
+  for fi in frames:
+   var l=pcm.decode_s16(fi*4)
+   var r=pcm.decode_s16(fi*4+2)
+   mono.encode_s16(fi*2,int((l+r)/2))
+  pcm=mono
+  is_stereo=false
  var wav=AudioStreamWAV.new()
  wav.format=AudioStreamWAV.FORMAT_16_BITS if bits==16 else AudioStreamWAV.FORMAT_8_BITS
  wav.mix_rate=rate
- wav.stereo=channels>=2
+ wav.stereo=is_stereo
  wav.data=pcm
  voice_cache[path]=wav
  return wav
@@ -206,6 +262,7 @@ func play_clip(key:String,cues:Array=[],start_sec:float=0.)->bool:
  cur_speaker=-1
  cur_text=""
  if voice_player and not h.silent_test:
+  _update_voice_spatial(0.,true)
   voice_player.stop()
   voice_player.stream=stream
   voice_player.play(clip_clock)
@@ -225,6 +282,7 @@ func _play_bark(key:String):
  var stream=resolve_voice(key)
  if not stream:return
  if bark_player and not h.silent_test:
+  bark_player.global_position=speaker_world_pos(1)
   bark_player.stop()
   bark_player.stream=stream
   bark_player.play()
@@ -423,6 +481,7 @@ func _tick_subtitles(dt:float):
     break
  cur_speaker=spk
  cur_text=txt
+ _update_voice_spatial(dt,false)
  if is_instance_valid(sub_view):
   var show_sub=txt!="" and h.state=="play"
   var who="尤莉" if spk==1 else "千户"
@@ -434,7 +493,6 @@ func begin_dawn_transition():
  if not title_fx or not chapter:return
  title_fx.begin_dawn_flash(func():
   chapter.snap_to_daytime()
-  if h:h.say("第一章 · 星空  完    ·    驶向第 72 地上发电所",4.2)
  )
 
 func _tick_scenic(dt:float):

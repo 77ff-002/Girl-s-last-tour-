@@ -205,6 +205,8 @@ func run(h):
  print("STORY_FOOD_WAR ",war_ok," clip=",h.story.cur_clip_key)
  if not war_ok:errs+=1
  # Finish final EP01 dialogue and step through Dawn White Flash (1.1s wait + 1.3s rise to peak white + 2.5s fade out).
+ h.message=""
+ h.timer=0.
  h.story.clip_playing=false
  for i in 75:await h.get_tree().physics_frame
  var flash_started=h.story.title_fx.dawn_active
@@ -214,9 +216,21 @@ func run(h):
  for i in 45:await h.get_tree().physics_frame
  var flash_ended=not h.story.title_fx.dawn_active and h.city.air.manual==0 and h.city.air.night<.05
  var bgm_fading=h.story.bgm.cur_key=="" and h.story.bgm.master_gain<.92
- var dawn_ok=flash_started and swapped_day and flash_ended and bgm_fading
- print("STORY_CH1_DAWN ",dawn_ok," started=",flash_started," day=",swapped_day," ended=",flash_ended," bgm_fade=",snappedf(h.story.bgm.master_gain,.02)," night=",snappedf(h.city.air.night,.02))
+ var no_end_banner=h.message==""
+ var dawn_ok=flash_started and swapped_day and flash_ended and bgm_fading and no_end_banner
+ print("STORY_CH1_DAWN ",dawn_ok," started=",flash_started," day=",swapped_day," ended=",flash_ended," no_banner=",no_end_banner," bgm_fade=",snappedf(h.story.bgm.master_gain,.02)," night=",snappedf(h.city.air.night,.02))
  if not dawn_ok:errs+=1
+
+ # Verify 3D spatial voice positioning (Chito vs Yuuri distinct), soft footsteps & non-repeating BGM!
+ var p_chito=h.story.speaker_world_pos(0)
+ var p_yuuri=h.story.speaker_world_pos(1)
+ var SfxChk=preload("res://sfx_synth.gd")
+ var step_s=SfxChk.make_footstep_wav(0,true)
+ var step_c=SfxChk.make_footstep_wav(1,false)
+ var bgm_non_loop=(bgm_s is AudioStreamWAV and bgm_s.loop_mode==AudioStreamWAV.LOOP_DISABLED) and (bgm_m is AudioStreamWAV and bgm_m.loop_mode==AudioStreamWAV.LOOP_DISABLED)
+ var audio3d_ok=p_chito.distance_to(p_yuuri)>.45 and step_s.get_length()>.12 and step_c.get_length()>.10 and bgm_non_loop and (h.audio.motor is AudioStreamPlayer3D)
+ print("STORY_AUDIO_3D ",audio3d_ok," sep=",snappedf(p_chito.distance_to(p_yuuri),.02)," non_loop=",bgm_non_loop)
+ if not audio3d_ok:errs+=1
 
  var rg_started=h.story.trigger_route_guide()
  for i in 60:await h.get_tree().physics_frame

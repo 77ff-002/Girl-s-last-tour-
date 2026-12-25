@@ -32,9 +32,18 @@ var landing=[]
 var hide_until_landed=false
 var basin_view=false
 var land_slow=0.
-var foot_sound
-var wade_sound
-var splash_sound
+var step_chito_3d:AudioStreamPlayer3D
+var step_yuuri_3d:AudioStreamPlayer3D
+var wade_chito_3d:AudioStreamPlayer3D
+var wade_yuuri_3d:AudioStreamPlayer3D
+var splash_3d:AudioStreamPlayer3D
+var wade_sound:AudioStreamPlayer3D:
+ get:return wade_chito_3d
+var step_snow_wavs=[]
+var step_solid_wavs=[]
+var land_snow_wav
+var land_solid_wav
+var last_step_idx=-1
 var control_yuuri=false
 var swap_t=1.
 var swap_from=Vector3.ZERO
@@ -83,20 +92,72 @@ func setup(host):
   col.position=row[1]
   parked.add_child(col)
  if not h.silent_test:
-  foot_sound=AudioStreamPlayer.new()
-  foot_sound.stream=h.audio.step.stream
-  foot_sound.volume_db=h.audio.step.volume_db-7.
-  foot_sound.pitch_scale=1.1
-  parent.add_child(foot_sound)
-  wade_sound=AudioStreamPlayer.new()
-  wade_sound.stream=Sfx.make_wade_step_wav()
-  wade_sound.volume_db=-9.5
-  parent.add_child(wade_sound)
-  splash_sound=AudioStreamPlayer.new()
-  splash_sound.stream=Sfx.make_water_splash_wav()
-  splash_sound.volume_db=-7.
-  parent.add_child(splash_sound)
+  for vi in 4:
+   step_snow_wavs.append(Sfx.make_footstep_wav(vi,true))
+   step_solid_wavs.append(Sfx.make_footstep_wav(vi,false))
+  land_snow_wav=Sfx.make_land_wav(true)
+  land_solid_wav=Sfx.make_land_wav(false)
+  step_chito_3d=_make_3d_sfx(-18.5,4.2,26.)
+  step_yuuri_3d=_make_3d_sfx(-20.5,4.2,26.)
+  wade_chito_3d=_make_3d_sfx(-12.5,5.0,32.,Sfx.make_wade_step_wav())
+  wade_yuuri_3d=_make_3d_sfx(-14.5,5.0,32.,Sfx.make_wade_step_wav())
+  splash_3d=_make_3d_sfx(-9.5,6.0,38.,Sfx.make_water_splash_wav())
  parent.visible=false
+
+func _make_3d_sfx(vol_db:float,unit_sz:float,max_d:float,stream:AudioStream=null)->AudioStreamPlayer3D:
+ var p=AudioStreamPlayer3D.new()
+ if stream:p.stream=stream
+ p.volume_db=vol_db
+ p.unit_size=unit_sz
+ p.max_distance=max_d
+ p.max_db=-2.
+ p.panning_strength=1.55
+ p.attenuation_filter_cutoff_hz=7200.
+ parent.add_child(p)
+ return p
+
+func _is_snow_ground(pos:Vector3)->bool:
+ if not h or not h.city:return false
+ var k=h.city.kind
+ if k in ["snow","grave","flurry","last","boards"]:return true
+ if h.city.at in [11,12,13]:return true
+ if h.city.at==1 and pos.y>148. and pos.z<1382.:return true
+ return false
+
+func _pick_step_wav(snow_surf:bool)->AudioStreamWAV:
+ var bank=step_snow_wavs if snow_surf else step_solid_wavs
+ if bank.is_empty():return null
+ var idx=randi()%bank.size()
+ if bank.size()>1 and idx==last_step_idx:
+  idx=(idx+1)%bank.size()
+ last_step_idx=idx
+ return bank[idx]
+
+func play_step(actor,is_yuuri:bool):
+ if h.silent_test:return
+ var pl=step_yuuri_3d if is_yuuri else step_chito_3d
+ if not pl:return
+ var boot_p=actor.legs[actor.step_foot][2].global_position if actor.legs.size()>actor.step_foot else actor.root.global_position
+ var snow_surf=_is_snow_ground(boot_p)
+ var wav=_pick_step_wav(snow_surf)
+ if not wav:return
+ pl.global_position=boot_p
+ pl.stream=wav
+ var base_db=(-20.5 if is_yuuri else -18.5)+(3.8*actor.sprint)
+ pl.volume_db=base_db+randf_range(-1.4,1.0)
+ pl.pitch_scale=randf_range(.92,1.08)+(actor.sprint*.05)+(0.04 if is_yuuri else 0.0)
+ pl.play()
+
+func play_jump_push(pos:Vector3):
+ if h.silent_test or not step_chito_3d:return
+ var snow_surf=_is_snow_ground(pos)
+ var wav=_pick_step_wav(snow_surf)
+ if not wav:return
+ step_chito_3d.global_position=pos
+ step_chito_3d.stream=wav
+ step_chito_3d.volume_db=-22.5
+ step_chito_3d.pitch_scale=randf_range(1.06,1.16)
+ step_chito_3d.play()
 
 func _dam_water():
  if h and h.city and h.city.places.size()>1:
@@ -221,15 +282,18 @@ func on_land(impact_speed):
  if in_w:
   dw.on_footstep(aw.root.position,1.,true,impact_speed)
  if not h.silent_test:
-  if in_w and splash_sound:
-   splash_sound.pitch_scale=clampf(1.08-.025*impact_speed,.76,1.12)
-   splash_sound.volume_db=lerpf(-10.5,-4.5,clampf(impact_speed/12.,0.,1.))
-   splash_sound.play()
-  else:
-   var old_pitch=h.audio.step.pitch_scale
-   h.audio.step.pitch_scale=clampf(1.0-.03*impact_speed,.65,.96)
-   h.audio.step.play()
-   h.audio.step.pitch_scale=old_pitch
+  if in_w and splash_3d:
+   splash_3d.global_position=aw.root.global_position
+   splash_3d.pitch_scale=clampf(1.08-.025*impact_speed,.76,1.12)
+   splash_3d.volume_db=lerpf(-12.5,-6.5,clampf(impact_speed/12.,0.,1.))
+   splash_3d.play()
+  elif step_chito_3d:
+   var lp=aw.root.global_position
+   step_chito_3d.global_position=lp
+   step_chito_3d.stream=land_snow_wav if _is_snow_ground(lp) else land_solid_wav
+   step_chito_3d.pitch_scale=clampf(1.04-.022*impact_speed,.78,1.06)
+   step_chito_3d.volume_db=lerpf(-17.5,-11.5,clampf(impact_speed/11.,0.,1.))
+   step_chito_3d.play()
 
 func motion(dir,fast,dt):
  if age<.84 or mounting.requested:
@@ -437,21 +501,23 @@ func update(dt):
   if c_in_w:
    var c_boot=chito.legs[chito.step_foot][2].global_position
    dw.on_footstep(c_boot,chito.sprint,false)
-   if not h.silent_test and wade_sound:
-    wade_sound.pitch_scale=randf_range(.90,1.10)+chito.sprint*.10
-    wade_sound.volume_db=lerpf(-10.5,-6.2,chito.sprint)
-    wade_sound.play()
+   if not h.silent_test and wade_chito_3d:
+    wade_chito_3d.global_position=c_boot
+    wade_chito_3d.pitch_scale=randf_range(.90,1.10)+chito.sprint*.10
+    wade_chito_3d.volume_db=lerpf(-13.5,-8.8,chito.sprint)
+    wade_chito_3d.play()
   elif not h.silent_test:
-   h.audio.step.play()
+   play_step(chito,false)
  if yuuri.step:
   if y_in_w:
    var y_boot=yuuri.legs[yuuri.step_foot][2].global_position
    dw.on_footstep(y_boot,yuuri.sprint,false)
-   if not h.silent_test and wade_sound:
-    wade_sound.pitch_scale=randf_range(.96,1.16)+yuuri.sprint*.08
-    wade_sound.volume_db=lerpf(-13.,-8.8,yuuri.sprint)
-    wade_sound.play()
+   if not h.silent_test and wade_yuuri_3d:
+    wade_yuuri_3d.global_position=y_boot
+    wade_yuuri_3d.pitch_scale=randf_range(.96,1.16)+yuuri.sprint*.08
+    wade_yuuri_3d.volume_db=lerpf(-15.5,-11.0,yuuri.sprint)
+    wade_yuuri_3d.play()
   elif not h.silent_test:
-   foot_sound.play()
+   play_step(yuuri,true)
 
 

@@ -33,7 +33,7 @@ var mat_splash:ShaderMaterial
 var mat_rainbow:ShaderMaterial
 
 var fish_list=[]
-var sfx_falls:AudioStreamPlayer
+var sfx_falls:AudioStreamPlayer3D
 var clock=0.
 
 # 16-slot physical expanding ripple ring buffer (xy = world xz, z = birth clock, w = strength).
@@ -556,8 +556,12 @@ func sync_host(host,dt:float):
  clock+=dt
  if not h or not is_instance_valid(root):return
  if not sfx_falls and not h.silent_test:
-  sfx_falls=AudioStreamPlayer.new()
+  sfx_falls=AudioStreamPlayer3D.new()
   sfx_falls.stream=Sfx.make_waterfall_wav()
+  sfx_falls.unit_size=22.
+  sfx_falls.max_distance=150.
+  sfx_falls.panning_strength=1.35
+  sfx_falls.attenuation_filter_cutoff_hz=6000.
   sfx_falls.volume_db=-80.
   root.add_child(sfx_falls)
 
@@ -657,7 +661,7 @@ func sync_host(host,dt:float):
    f.node.rotation.y=atan2(vx,vz)
    f.tail.rotation.y=sin(clock*11.+f.ph)*.34
 
- # Distance-attenuated rushing waterfall & pipe-bath water audio.
+ # 3D spatialized rushing waterfall & pipe-bath water audio anchored to the nearest active water source.
  if sfx_falls and not h.silent_test:
   var falls_pt=w.to_global(Vector3(clampf(w.to_local(p_pos).x,-130.,130.),8.,16.8))
   var d_falls=p_pos.distance_to(falls_pt)
@@ -666,9 +670,10 @@ func sync_host(host,dt:float):
   var k_bath=(1.-smoothstep(2.5,24.,d_bath))*.55
   var k=maxf(k_falls,k_bath)
   if k>.01 and h.state=="play":
+   sfx_falls.global_position=bath_w if k_bath>k_falls else falls_pt
    if not sfx_falls.playing:sfx_falls.play()
    var duck=-4.5 if (h.story and h.story.clip_playing) else 0.
-   sfx_falls.volume_db=lerpf(-52.,-12.5+duck,k)
+   sfx_falls.volume_db=lerpf(-36.,-9.5+duck,k)
    sfx_falls.pitch_scale=lerpf(.92,1.18,k_bath/(k+.001))
   else:
    sfx_falls.volume_db=-80.

@@ -158,8 +158,16 @@ func _ready():
  flash.mouse_filter=Control.MOUSE_FILTER_IGNORE
  flash.color=Color(1,1,1,0)
  for k in ["bells","rain","motor","wind","snap","step"]:
-  var a=AudioStreamPlayer.new()
+  var a=AudioStreamPlayer3D.new() if k=="motor" else AudioStreamPlayer.new()
   a.stream=load("res://res/"+k+".wav")
+  if k=="motor":
+   a.unit_size=6.5
+   a.max_distance=48.
+   a.panning_strength=1.35
+   a.attenuation_filter_cutoff_hz=5500.
+  elif k=="step":
+   a.stream=preload("res://sfx_synth.gd").make_footstep_wav(0,false)
+   a.volume_db=-20.
   if k not in ["snap","step"]:
    a.stream.loop_mode=AudioStreamWAV.LOOP_FORWARD
    a.stream.loop_end=int(a.stream.get_length()*a.stream.mix_rate)
@@ -817,8 +825,11 @@ func _physics_process(dt):
    air_time=.0001
    jump_buffer=0.
    coyote=0.
-   if stroll and stroll.active:stroll.active_walker().trigger_jump()
-   if not silent_test:audio.step.play()
+   if stroll and stroll.active:
+    stroll.active_walker().trigger_jump()
+    stroll.play_jump_push(stroll.active_walker().root.global_position)
+   elif not silent_test:
+    audio.step.play()
   vy=maxf(-FALL_LIMIT,vy-19.*dt)
   player.floor_snap_length=0. if airborne else .38
   player.velocity=Vector3(dir.x,vy,dir.z)
@@ -910,9 +921,11 @@ func _process(dt):
      head.rotation.x+=gl*.075
      riders.pose(j,elapsed,rudder)
  flash.color.a=move_toward(flash.color.a,0.,dt*3.)
- # Keep engine completely silent when stopped/walking and ultra-soft when cruising so anime BGM shines.
+ # Keep engine spatialized at the Kettenkrad chassis, silent when stopped/walking and soft when cruising.
  var spd_m=absf(speed)
- audio.motor.volume_db=(-35.+minf(spd_m*.55,6.5)) if driving and state=="play" and not flying and spd_m>.75 else -80.
+ if bike and audio.motor is AudioStreamPlayer3D:
+  audio.motor.global_position=bike.global_position-bike.global_basis.z*.45+Vector3.UP*.45
+ audio.motor.volume_db=(-34.+minf(spd_m*.55,6.5)) if driving and state=="play" and not flying and spd_m>.75 else -80.
  audio.motor.pitch_scale=.74+spd_m*.042
  style.screen.set_shader_parameter("sun_radius",0.)
  if state!="play" or not city:return

@@ -324,3 +324,68 @@ static func make_campfire_wav()->AudioStreamWAV:
  s.loop_begin=0
  s.loop_end=n
  return s
+
+static func make_footstep_wav(seed_id:int=0,snow_mode:bool=false)->AudioStreamWAV:
+ # Natural, quiet, two-stage boot footstep (soft heel press + gentle snow/gravel sole crunch, zero harsh click).
+ var s=AudioStreamWAV.new()
+ s.format=AudioStreamWAV.FORMAT_16_BITS
+ s.mix_rate=22050
+ var dur=.185 if snow_mode else .145
+ var n=int(dur*22050.)
+ var buf=PackedByteArray()
+ buf.resize(n*2)
+ var rng=RandomNumberGenerator.new()
+ rng.seed=4109+seed_id*917+(5000 if snow_mode else 0)
+ var lp1=0.
+ var lp2=0.
+ var lp3=0.
+ var f_heel=rng.randf_range(76.,98.) if snow_mode else rng.randf_range(95.,128.)
+ var grain_f=rng.randf_range(28.,46.)
+ for i in n:
+  var t=float(i)/22050.
+  var wn=rng.randf_range(-1.,1.)
+  lp1=lerpf(lp1,wn,.065)
+  lp2=lerpf(lp2,wn,.22)
+  lp3=lerpf(lp3,wn,.46)
+  var v=0.
+  if snow_mode:
+   var heel=(lp1*1.15+sin(TAU*f_heel*t)*.24)*smoothstep(0.,.018,t)*exp(-t*22.)
+   var crunch_env=smoothstep(.008,.048,t)*exp(-maxf(0.,t-.038)*21.)
+   var grains=.62+.38*sin(TAU*grain_f*t+wn*1.8)
+   var crunch=(lp3-lp1)*crunch_env*grains*.68
+   v=(heel*.58+crunch*.72)*.78
+  else:
+   var heel=(lp1*1.35+sin(TAU*f_heel*t)*.30)*smoothstep(0.,.010,t)*exp(-t*34.)
+   var grit_env=smoothstep(.014,.038,t)*exp(-maxf(0.,t-.028)*28.)
+   var grit=(lp2-lp1)*grit_env*.58
+   var toe=(lp3-lp2)*smoothstep(.045,.072,t)*exp(-maxf(0.,t-.068)*34.)*.24
+   v=(heel*.62+grit*.55+toe)*.72
+  var tail=1.-smoothstep(dur-.022,dur,t)
+  buf.encode_s16(i*2,int(clampf(v*tail,-1.,1.)*16000.))
+ s.data=buf
+ return s
+
+static func make_land_wav(snow_mode:bool=false)->AudioStreamWAV:
+ # Soft damped two-foot landing thud with subtle snow/dust settle.
+ var s=AudioStreamWAV.new()
+ s.format=AudioStreamWAV.FORMAT_16_BITS
+ s.mix_rate=22050
+ var dur=.24
+ var n=int(dur*22050.)
+ var buf=PackedByteArray()
+ buf.resize(n*2)
+ var rng=RandomNumberGenerator.new()
+ rng.seed=4821+(99 if snow_mode else 0)
+ var lp1=0.
+ var lp2=0.
+ for i in n:
+  var t=float(i)/22050.
+  var wn=rng.randf_range(-1.,1.)
+  lp1=lerpf(lp1,wn,.055)
+  lp2=lerpf(lp2,wn,.28)
+  var thump=(lp1*1.5+sin(TAU*(74.-22.*minf(t*8.,1.))*t)*.36)*smoothstep(0.,.012,t)*exp(-t*18.)
+  var grit=(lp2-lp1)*smoothstep(.008,.045,t)*exp(-t*15.)*(.65 if snow_mode else .42)
+  var tail=1.-smoothstep(dur-.03,dur,t)
+  buf.encode_s16(i*2,int(clampf((thump*.68+grit*.62)*tail,-1.,1.)*18500.))
+ s.data=buf
+ return s

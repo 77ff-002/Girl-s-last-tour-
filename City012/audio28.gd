@@ -12,6 +12,10 @@ var deck_b:AudioStreamPlayer
 var active_deck=0
 var cur_key=""
 var cache={}
+var played_cues={}
+var track_elapsed=0.
+var track_dur=0.
+var quiet_cd=0.
 var mix_a=0.
 var mix_b=0.
 var master_gain=1.
@@ -62,10 +66,8 @@ func _load_wav_loop(path:String)->AudioStreamWAV:
  wav.mix_rate=rate
  wav.stereo=channels>=2
  wav.data=pcm
- wav.loop_mode=AudioStreamWAV.LOOP_FORWARD
- wav.loop_begin=0
- var bps=(2 if bits==16 else 1)*(2 if channels>=2 else 1)
- wav.loop_end=int(pcm.size()/maxi(1,bps))
+ # Non-repeating one-shot cues so Chapter 1 OST breathes naturally with quiet atmospheric pauses!
+ wav.loop_mode=AudioStreamWAV.LOOP_DISABLED
  cache[path]=wav
  return wav
 
@@ -80,7 +82,7 @@ func resolve_bgm(key:String)->AudioStream:
   if FileAccess.file_exists(p_ogg):
    var ogg=AudioStreamOggVorbis.load_from_file(p_ogg)
    if ogg:
-    ogg.loop=true
+    ogg.loop=false
     return ogg
   var p_mp3=base_dir+key+".mp3"
   if FileAccess.file_exists(p_mp3):
@@ -88,20 +90,23 @@ func resolve_bgm(key:String)->AudioStream:
    if mf:
     var mp3=AudioStreamMP3.new()
     mp3.data=mf.get_buffer(mf.get_length())
-    mp3.loop=true
+    mp3.loop=false
     return mp3
  return null
 
-func request_track(key:String,base_db:float=-10.5):
+func request_track(key:String,base_db:float=-10.5,cue_id:String=""):
  if key=="":
   cur_key=""
   return
  target_db=base_db
  if key==cur_key:return
+ var cid=cue_id if cue_id!="" else key
+ played_cues[cid]=true
  cur_key=key
- if h.silent_test or not deck_a or not deck_b:return
+ track_elapsed=0.
  var stream=resolve_bgm(key)
- if not stream:return
+ track_dur=stream.get_length() if stream else 0.
+ if h.silent_test or not deck_a or not deck_b or not stream:return
  active_deck=1-active_deck
  var incoming=deck_a if active_deck==0 else deck_b
  incoming.stop()
@@ -111,9 +116,23 @@ func request_track(key:String,base_db:float=-10.5):
 
 func update(dt:float,story_dir):
  if not enabled or not h:return
- # Pick context-appropriate original anime BGM track smoothly:
- var want_key="bgm_main"
- var want_db=-10.5
+ if quiet_cd>0.:quiet_cd=maxf(0.,quiet_cd-dt)
+
+ # Natural one-shot progression: let finished cues rest into peaceful silence instead of endlessly repeating!
+ if cur_key!="":
+  track_elapsed+=dt
+  var active_pl=deck_a if active_deck==0 else deck_b
+  var ended=(track_dur>.5 and track_elapsed>=track_dur) or (active_pl and not h.silent_test and not active_pl.playing and track_elapsed>1.0)
+  if ended:
+   cur_key=""
+   track_elapsed=0.
+   track_dur=0.
+   quiet_cd=12. if played_cues.has("ch1_starry") and not played_cues.has("ch1_main") else 95.
+
+ # Pick context-appropriate original anime BGM cue (each Chapter 1 cue plays ONCE with generous stillness!).
+ var want_key=cur_key
+ var want_db=target_db
+ var want_cid=""
  var ch_done=story_dir!=null and story_dir.chapter!=null and bool(story_dir.chapter.chapter_done)
  if h.state=="concert":
   want_key=""
@@ -123,34 +142,43 @@ func update(dt:float,story_dir):
   want_key=""
  elif story_dir and story_dir.is_scenic() and story_dir.scenic and str(story_dir.scenic.get("style",""))=="starry_anime":
   want_key="bgm_starry"
-  want_db=-7.5
+  want_db=-8.0
+  want_cid="ch1_starry"
  elif h.player and h.player.position.y<270.:
   var px=h.player.position.x
   if px>515.:
-   # Quiet atmospheric low volume inside the pitch-black underground tunnel
-   want_key="bgm_starry"
-   want_db=-19.5
+   # Keep the underground dark tunnel completely quiet so emerging into Starry Sky hits with full impact!
+   want_key=""
   elif px>385. and story_dir and not story_dir.triggered.has("ep1_weapons_field"):
-   # Swell into the iconic Episode 1 Starry Sky piano/strings theme emerging from the tunnel & over the bridge!
-   want_key="bgm_starry"
-   want_db=-9.0
+   if not played_cues.has("ch1_starry"):
+    want_key="bgm_starry"
+    want_db=-9.5
+    want_cid="ch1_starry"
   else:
-   # Girls' Last Tour iconic Main Theme across the snowfield exploration & Layer 1+ journey!
-   want_key="bgm_main"
-   want_db=-10.5
- else:
+   # Play the iconic Girls' Last Tour Main Theme ONCE during snowfield exploration, then let silence & voices breathe!
+   if cur_key=="" and quiet_cd<=0. and not played_cues.has("ch1_main"):
+    want_key="bgm_main"
+    want_db=-11.0
+    want_cid="ch1_main"
+ elif cur_key=="" and quiet_cd<=0. and not played_cues.has("upper_main"):
   want_key="bgm_main"
-  want_db=-10.5
+  want_db=-11.5
+  want_cid="upper_main"
 
- request_track(want_key,want_db)
+ request_track(want_key,want_db,want_cid)
 
- # Smoothly fade master_gain down over ~5.5s after Chapter 1 dawn transition (and back up over 2.0s for next chapter).
+ # Smoothly fade master_gain down over ~5.5s after Chapter 1 dawn transition (and back up over 2.0s for next cue).
  if h.state=="concert":
   master_gain=0.
  elif want_key=="":
   master_gain=maxf(0.,master_gain-dt/5.5)
  else:
   master_gain=minf(1.,master_gain+dt/2.0)
+
+ # Soft natural tail fade-out on the last 4 seconds of any one-shot cue so endings never cut abruptly.
+ var tail_gain=1.
+ if cur_key!="" and track_dur>6.:
+  tail_gain=1.-smoothstep(track_dur-4.0,track_dur,track_elapsed)
 
  # Smoothly duck BGM whenever Chito or Yuuri are speaking so Japanese voices stay crystal clear.
  var speaking_now=story_dir!=null and story_dir.clip_playing
@@ -168,7 +196,7 @@ func update(dt:float,story_dir):
    mix_a=maxf(0.,mix_a-fade_rate)
 
  var eff_db=target_db+duck_db
- var eff_lin=db_to_linear(eff_db)*master_gain
+ var eff_lin=db_to_linear(eff_db)*master_gain*tail_gain
  if h.state=="concert" or eff_lin<=.00025:
   deck_a.volume_db=-80.
   deck_b.volume_db=-80.

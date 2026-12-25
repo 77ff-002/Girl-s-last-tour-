@@ -57,19 +57,33 @@ func setup(host,story_dir,root_node):
  root=root_node
  bike_rifle=h.bike.find_child("BikeRifle",true,false) if h.bike else null
  if not h.silent_test:
-  sfx_gun=_add_sfx(Sfx.make_gun_wav(),-4.)
-  sfx_bolt=_add_sfx(Sfx.make_bolt_wav(),-9.)
-  sfx_reload=_add_sfx(Sfx.make_reload_wav(),-8.)
-  sfx_dry=_add_sfx(Sfx.make_dry_wav(),-9.)
-  sfx_ding=_add_sfx(Sfx.make_ding_wav(),-6.)
+  sfx_gun=_add_sfx(Sfx.make_gun_wav(),-2.5,14.,95.)
+  sfx_bolt=_add_sfx(Sfx.make_bolt_wav(),-8.5,6.5,35.)
+  sfx_reload=_add_sfx(Sfx.make_reload_wav(),-7.5,6.5,35.)
+  sfx_dry=_add_sfx(Sfx.make_dry_wav(),-8.5,6.0,30.)
+  sfx_ding=_add_sfx(Sfx.make_ding_wav(),-3.5,16.,100.)
  _build_vfx()
 
-func _add_sfx(stream:AudioStream,vol_db:float)->AudioStreamPlayer:
- var a=AudioStreamPlayer.new()
+func _add_sfx(stream:AudioStream,vol_db:float,unit_sz:float=9.,max_d:float=60.)->AudioStreamPlayer3D:
+ var a=AudioStreamPlayer3D.new()
  a.stream=stream
  a.volume_db=vol_db
+ a.unit_size=unit_sz
+ a.max_distance=max_d
+ a.max_db=1.
+ a.panning_strength=1.55
+ a.attenuation_filter_cutoff_hz=7500.
  root.add_child(a)
  return a
+
+func _play_at_muzzle(a:AudioStreamPlayer3D,pitch:float=1.):
+ if not a or h.silent_test:return
+ if h.stroll and h.stroll.active:
+  a.global_position=h.stroll.yuuri.muzzle_world_pos()
+ elif h.player:
+  a.global_position=h.player.global_position+Vector3.UP*1.15
+ a.pitch_scale=pitch
+ a.play()
 
 func _build_vfx():
  spark_node=MeshInstance3D.new()
@@ -221,14 +235,14 @@ func start_reload()->bool:
  if not h.stroll or not h.stroll.active:return false
  var reserve=h.bag.count_of("ammo") if h.bag else 99
  if reserve<=0:
-  if sfx_dry and not h.silent_test:sfx_dry.play()
+  _play_at_muzzle(sfx_dry)
   return false
  reload_t=1.42
  fire_cd=1.45
  bolt_sfx_t=-1.
  shell_eject_t=-1.
  h.stroll.yuuri.trigger_reload()
- if sfx_reload and not h.silent_test:sfx_reload.play()
+ _play_at_muzzle(sfx_reload)
  return true
 
 func _finish_reload():
@@ -274,7 +288,7 @@ func fire()->bool:
  if h.driving or not h.stroll or not h.stroll.active:return false
  if mag<=0:
   if not start_reload():
-   if sfx_dry and not h.silent_test:sfx_dry.play()
+   _play_at_muzzle(sfx_dry)
    h.say("没有子弹 · 按 Z 去东北空地捡 6.5mm 子弹",2.4)
   return false
  mag-=1
@@ -287,9 +301,7 @@ func fire()->bool:
  cam_rec_y+=randf_range(-.011,.011)
  cam_shake=.14
  h.stroll.yuuri.trigger_fire()
- if sfx_gun and not h.silent_test:
-  sfx_gun.pitch_scale=randf_range(.96,1.04)
-  sfx_gun.play()
+ _play_at_muzzle(sfx_gun,randf_range(.96,1.04))
  var origin=h.cam.global_position
  var dir=-h.cam.global_basis.z.normalized()
  var muzzle_p=h.stroll.yuuri.muzzle_world_pos()
@@ -302,6 +314,7 @@ func fire()->bool:
   hit_flash=.22
   hit_marker_t=.20
   if sfx_ding and not h.silent_test:
+   sfx_ding.global_position=impact_p
    sfx_ding.pitch_scale=randf_range(.93,1.14)
    sfx_ding.play()
  if dir_ref.chapter:dir_ref.chapter.on_shot(not target_can.is_empty())
@@ -359,7 +372,7 @@ func update(dt:float):
   bolt_sfx_t-=dt
   if bolt_sfx_t<=0.:
    bolt_sfx_t=-1.
-   if sfx_bolt and not h.silent_test:sfx_bolt.play()
+   _play_at_muzzle(sfx_bolt)
  if shell_eject_t>=0.:
   shell_eject_t-=dt
   if shell_eject_t<=0.:

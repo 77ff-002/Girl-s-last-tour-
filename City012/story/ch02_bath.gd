@@ -240,7 +240,7 @@ var camp_books=[]
 var camp_embers:CPUParticles3D
 var camp_flare_light:OmniLight3D
 var story_fish_node:Node3D
-var sfx_fire:AudioStreamPlayer
+var sfx_fire:AudioStreamPlayer3D
 var hint_ui:VignetteHint
 
 # Progression & interactive vignette state ("", "bath", "camp").
@@ -388,8 +388,12 @@ func _ensure_props():
  props_root.add_child(camp_flare_light)
 
  if not h.silent_test:
-  sfx_fire=AudioStreamPlayer.new()
+  sfx_fire=AudioStreamPlayer3D.new()
   sfx_fire.stream=Sfx.make_campfire_wav()
+  sfx_fire.position=CAMP_POS+Vector3(0.,.35,0.)
+  sfx_fire.unit_size=5.5
+  sfx_fire.max_distance=34.
+  sfx_fire.panning_strength=1.45
   sfx_fire.volume_db=-80.
   props_root.add_child(sfx_fire)
 
@@ -666,8 +670,9 @@ func vignette_action():
   if h.stroll:
    h.stroll.yuuri.trigger_cheer(1.4)
    if not h.silent_test and h.stroll.wade_sound:
+    h.stroll.wade_sound.global_position=BATH_POS
     h.stroll.wade_sound.pitch_scale=randf_range(1.05,1.24)
-    h.stroll.wade_sound.volume_db=-7.5
+    h.stroll.wade_sound.volume_db=-9.5
     h.stroll.wade_sound.play()
  elif scene_mode=="camp":
   camp_stoke_count+=1
@@ -701,6 +706,7 @@ func _pickup_story_fish():
  var dw=_dam_water()
  if dw:dw.on_footstep(STORY_FISH_POS,1.,false)
  if not h.silent_test and h.stroll and h.stroll.wade_sound:
+  h.stroll.wade_sound.global_position=STORY_FISH_POS
   h.stroll.wade_sound.pitch_scale=1.08
   h.stroll.wade_sound.play()
  if h.bag:h.bag.add_item("fish",1)
@@ -841,14 +847,13 @@ func update(dt:float):
    hint_ui.set_hint("",false)
   hint_ui.tick(dt)
 
- # Distance-attenuated crackling campfire audio inside the warehouse.
+ # 3D spatialized crackling campfire audio anchored at the warehouse fire ring.
  if sfx_fire and not h.silent_test:
   var d_fire=h.player.position.distance_to(CAMP_POS)
-  var kf=1.-smoothstep(3.5,24.,d_fire)
-  if kf>.01:
+  if d_fire<34. and h.state=="play":
    if not sfx_fire.playing:sfx_fire.play()
    var duck=-4.5 if (dir_ref and dir_ref.clip_playing) else 0.
-   sfx_fire.volume_db=lerpf(-46.,-11.5+camp_flare*3.+duck,kf)
+   sfx_fire.volume_db=-8.5+camp_flare*3.+duck
   else:
    sfx_fire.volume_db=-80.
    if sfx_fire.playing:sfx_fire.stop()

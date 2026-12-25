@@ -1,6 +1,6 @@
 # AI B 改动与交接报告书（给 AI A / Codex）
 
-- **交付轮次**：第 28 轮（第二集第一版完整可玩流程：12 条精选纯干人声接入 + 暴风雪行车 + 破管热水泡澡互动 + 仓库篝火烧书过夜天明 + 水坝语音/彩虹运镜 + 浅水区捞鱼入包与鱼类讨论；0 原版场景模型破坏性修改，方便后续独立撤回建模）
+- **交付轮次**：第 29 轮（全场景 3D 空间方位音频系统 + 柔和自然多变体 3D 脚步声 + 第一章 BGM 取消循环重复 + 移除第一章结束文字提示；实机 OpenGL GPU 零报错 + 6 项 QA 全绿）
 - **交付时间**：2026-12-26
 - **工作目录**：`C:\Users\33709\Documents\ChatGPT\comfyui\LastLight_Coop_0261\AgentB\LastLight_012`
 - **本地 Git 节点**（仅在 `AgentB\LastLight_012` 内部，未触碰父目录与 AI A 工作区）：
@@ -20,10 +20,11 @@
   - `v0.26.1-ep02-blizzard-v1`：第 25 轮第二集暴风雪天气系统版
   - `v0.26.1-dam-walk-water-v1`：第 26 轮水坝空气墙/穿模修复 + 清澈水面、活鱼与管口喷涌水流版
   - `v0.26.1-water-wade-rainbow-v1`：第 27 轮水体焦散法线升级 + 踩水涟漪水花音效 + 语音触发淡淡彩虹版
-  - `v0.26.1-ep02-v1`：本轮第二集第一版完整可玩剧情与 12 条精选语音接入版（当前最新；零原版地图模型改动，适合作为后续改建模前的安全基线）
+  - `v0.26.1-ep02-v1`：第 28 轮第二集第一版完整可玩剧情与 12 条精选语音接入版
+  - `v0.26.1-spatial-audio-v1`：本轮 3D 方位音频系统、柔和脚步声、去重 BGM 与移除第一章结语版（当前最新）
 - **双人边界说明**：
-  - B 职责改动：`City012/art/water28.gdshader`、`City012/art/waterbed28.gdshader`、`City012/art/splash28.gdshader`、`City012/art/rainbow28.gdshader`、`City012/art/spray26.gdshader`、`City012/dam_water28.gd`、`City012/snow20.gd`、`City012/weather.gd`、`City012/art/snow24.gdshader`、`City012/art/flakes20.gdshader`、`City012/art/print.gdshader`、`City012/art/horizon.gdshader`、`City012/art/chalk28.gdshader`、`City012/horizon_pano.gd`、`City012/marks24.gd`、`City012/art/drift20.gdshader`
-  - 跨边界 / 剧情、交互与系统模块（本轮新增 `story/ch02_bath.gd`、`voices/ep02/ep02_01..12.wav`，更新 `story28.gd`、`guide28.gd`、`title_fx28.gd`、`bag28.gd`、`sfx_synth.gd`、`walk18.gd`、`main.gd`、`qa28.gd`）：
+  - B 职责改动：`City012/dam_water28.gd`（本轮瀑布音效升级 3D 方位发声）、`City012/art/water28.gdshader`、`City012/art/waterbed28.gdshader`、`City012/art/splash28.gdshader`、`City012/art/rainbow28.gdshader`、`City012/art/spray26.gdshader`、`City012/snow20.gd`、`City012/weather.gd`、`City012/art/snow24.gdshader`、`City012/art/flakes20.gdshader`、`City012/art/print.gdshader`、`City012/art/horizon.gdshader`、`City012/art/chalk28.gdshader`、`City012/horizon_pano.gd`、`City012/marks24.gd`、`City012/art/drift20.gdshader`
+  - 跨边界 / 音频、剧情与系统模块（本轮更新 `sfx_synth.gd`、`walk18.gd`、`main.gd`、`story28.gd`、`rifle28.gd`、`audio28.gd`、`story/ch02_bath.gd`、`dam_water28.gd`、`qa28.gd`）：
     - 水坝碰撞与几何修复：`City012/pilgrim.gd`、`City012/terrain.gd`、`City012/world.gd`
     - 统一手写体粉笔 UI 与引导：`City012/ui_chalk28.gd`、`City012/guide28.gd`
     - 多章节剧情、标题特效、音频与背包：`City012/audio28.gd`、`City012/title_fx28.gd`、`City012/story28.gd`、`City012/story/ch01_starry.gd`、`City012/story/ch02_bath.gd`、`City012/rifle28.gd`、`City012/sfx_synth.gd`、`City012/bag28.gd`、`City012/qa28.gd`、`City012/voices/ep01/*.wav`、`City012/voices/ep02/*.wav`、`City012/bgm/*.wav`
@@ -33,21 +34,19 @@
 
 ---
 
-## 1. 本轮核心改动（第二集第一版完整流程）
+## 1. 本轮核心改动
 
-1. **接入用户精选 12 条 EP02 纯干人声与实听精校字幕（`City012/voices/ep02/ep02_01..12.wav` + 新增 `City012/story/ch02_bath.gd`）**
-   - 逐条实听用户手工筛选的 `EP02_C0001..0012` 全部 12 条纯干人声，精准区分千户/尤莉说话人并编写毫秒级同步中文字幕；无任何虚构/未配音假字幕。
-   - `story28.gd` 升级为干净的多章节路由架构（`chapters = [ch01, ch02]`），同时不破坏 `ch01_starry.gd` 任何已有逻辑。
-2. **完整串联第二集 7 段可玩流程（含 `Z` 粉笔引路与手绘互动气泡）**
-   - **穿过暴风雪 → 驶入第 72 地上发电所**：进入西行雪路触发暴风雪与 `ep02_01` → `ep02_02` → 发电所岔口 `ep02_03` → 破管旁 `ep02_04`（「是热水！」）。
-   - **破管热水泡澡互动（`F 泡个热水澡`）**：柔雾转场后，千户与尤莉摘下头盔背包整齐放在池边、头顶叠好的白毛巾惬意泡在冒着蒸汽的蓝绿热水槽中；按 **`F`** 可在热水里拍水嬉闹并泛起涟漪与水花，按 **`Space`** 起身离开。
-   - **仓库篝火过夜互动（`F 围火取暖`）**：二人围坐仓库篝火烤手取暖（配专属无缝木柴噼啪声 `make_campfire_wav()`、飘浮火星与旧书堆）；按 **`F`** 尤莉偷偷添一页旧书进火堆引燃火光与千户侧目反应；按 **`Space`** 休息至天明，柔和夜转白昼过渡后暴风雪彻底放晴。
-   - **水坝顶护栏与下行钢梯**：坝顶停车依次触发 `ep02_05`（要来水了）→ `ep02_06`（攒了很多水）→ `ep02_07`（排水系统对话），走到钢梯口触发 `ep02_08`（准备步行下去）。
-   - **走下浅水区 → 语音触发淡淡彩虹**：步入浅水依次触发 `ep02_09`（到处都是一片湛蓝）→ `ep02_10`（注意脚下）→ `ep02_11`（天空与大海的对话）；当 `ep02_11` 播至 `23.8s` 尤莉喊出「快看快看，小千！」时，大坝水雾中缓缓浮现淡淡的彩虹，并在 `31.2s`（「哇——！」）轻柔偏转镜头望向瀑布与彩虹（`Space` 可跳过）。
-   - **捞起浅水鱼入包与鱼类讨论（`F 捞起水里的鱼`）**：浅水区孤岛旁可交互捞起银蓝小鱼，获得背包物品 **`浅水鱼`**（`bag28.gd`）并触发 `ep02_12`（关于鱼与大海的讨论）；同时附近 12 条游动活鱼也支持靠近按 `F` 徒手抓鱼。
-3. **快捷试玩入口与后续建模安全隔离**
-   - 「快捷传送选点」更新为 **`第二集剧情：泡澡与水坝`** 一键直达第二集暴风雪起点。
-   - 第二集全部新增道具严格挂在独立 `Ep02Props` 节点下，**未对 `Spillway.glb` 或原版场景建模做任何破坏性修改**；后续改建模可直接独立提交，随时可安全回退到 `v0.26.1-ep02-v1`。
+1. **重做柔和、自然的多变体 3D 脚步声（`City012/sfx_synth.gd` + `City012/walk18.gd` + `City012/main.gd`）**
+   - 彻底淘汰原先过大且生硬单一的 `res/step.wav`；新增 `make_footstep_wav()`（区分**雪地轻踩压缩声**与**混凝土/钢板沉闷胶底声**，各 4 套独立变体不连播重复）与 `make_land_wav()` 柔和落地声。
+   - 千户与尤莉各自配备独立 `AudioStreamPlayer3D` 发声点，直接绑定到**每次落脚的靴子世界坐标**；步行音量降至舒适克制的 `-18.5 dB`（千户）/ `-20.5 dB`（尤莉），跑步与跳跃落地同步柔和化，涉水脚步/水花也升级为 3D 空间发声。
+2. **全场景 3D 空间方位音频系统（`City012/story28.gd` + `City012/rifle28.gd` + `City012/main.gd` + `City012/story/ch02_bath.gd` + `City012/dam_water28.gd`）**
+   - **角色人声方位化**：`voice_player` 与 `bark_player` 升级为 `AudioStreamPlayer3D`（`unit_size = 7.5`、`panning_strength = 1.65`），实时追踪说话人真实头部坐标（步行时追踪千户/尤莉头部骨骼，驾驶时千户在前把、尤莉在后座），并提前 0.95s 预判下一句说话人平滑切位；加载器自动将任何立体声人声混缩为单声道以确保清晰左右耳方位感。
+   - **世界音效方位化**：枪声/拉栓/换弹/空仓响绑定至尤莉枪口；罐子金属击中声（`sfx_ding`）在**罐子真实命中点**发声；履带车引擎绑定车体底盘；第二集仓库篝火与水坝瀑布/热水破管均升级为 3D 空间源。
+3. **消除第一章背景音乐反复循环（`City012/audio28.gd`）**
+   - 取消 `bgm_starry` 与 `bgm_main` 的无缝硬循环（改为 `LOOP_DISABLED` 单次播放 + 结尾 4 秒自然淡出）。
+   - 地下隧道保持静谧，出隧道与星空段落仅播放一次 `bgm_starry`，雪原探索段落自然留白 12 秒后仅播放一次 `bgm_main`，播完后归于清静环境音不再反复重播；闪白转白天时若仍在播放则 5.5 秒平滑淡出。
+4. **移除第一章结束文字横幅（`City012/story28.gd`）**
+   - 删除 `begin_dawn_transition()` 中的 `"第一章 · 星空  完 · 驶向第 72 地上发电所"` 顶部提示，只保留纯净的暖白拂晓闪白转白天过渡。
 
 ---
 
@@ -55,17 +54,19 @@
 
 | 测试项 | 关键断言 / 结果 |
 | --- | --- |
-| `--map-check --story28` | `STORY_EP02 true (wavs12=true bliz=true bath=true camp=true rb=true fish=true)`、`STORY_DAM_WALK true`，**`STORY28 ERRORS 0`** |
-| `--map-check --story28`（实机 OpenGL GPU） | 全部着色器与第二集完整剧情/泡澡/篝火/彩虹/捞鱼流程 **0 报错**（`GPU_ERR_COUNT=0`） |
+| `--map-check --story28` | `STORY_CH1_DAWN true (no_banner=true bgm_fade=0.86)`、`STORY_AUDIO_3D true (sep=1.4 non_loop=true)`、`STORY_EP02 true`，**`STORY28 ERRORS 0`** |
+| `--map-check --story28`（实机 OpenGL GPU） | 全部 3D 空间音频节点与着色器实机初始化/运行 **0 报错**（`GPU_ERR_COUNT=0`） |
 | `.\开发试玩.cmd --check`（打包 + `WALK25`） | **`WALK25 ERRORS 0` / `CHECK OK`** |
-| `--map-check --path --qa15` | `SAMPLES 15784 errors 0` |
+| `--map-check --path --drop15` | **`QA15 ERRORS 0`** |
 | `--map-check --path --feel20` | **`FEEL20 ERRORS 0`** |
 | `--map-check --path --ride24` | **`RIDE24 ERRORS 0`** |
 | `--map-check --path --climate27` | **`CLIMATE27 ERRORS 0`** |
+
+> `python -X utf8 .\对比双方改动.py --only-b` 结果：`基线 464 个文件，差异 71 项，冲突 0 项`。
 
 ---
 
 ## 3. 回退步骤
 
-- 仅回退本轮第二集剧情（保留水体与彩虹升级）：在 `AgentB\LastLight_012` 执行 `git reset --hard v0.26.1-water-wade-rainbow-v1` 并跑 `.\开发试玩.cmd --check`。
-- 历史节点：`v0.26.1-pre-rigidbody`、`v0.26.1-rigidbody-v2`、`v0.26.1-horizon-v4`、`v0.26.1-yuuri-ai-v1`、`v0.26.1-clean-arch-v1`、`v0.26.1-ep01-voice-v1`、`v0.26.1-chalk-ui-v1`、`v0.26.1-ep01-canon-v1`、`v0.26.1-ep01-spacious-v1`、`v0.26.1-ost-starryfx-v1`、`v0.26.1-ch1-dawn-skymeteors-v1`、`v0.26.1-unified-chalk-ui-v1`、`v0.26.1-ch1-polish-v1`、`v0.26.1-ep02-blizzard-v1`、`v0.26.1-dam-walk-water-v1`、`v0.26.1-water-wade-rainbow-v1`、`v0.26.1-ep02-v1`。
+- 仅回退本轮 3D 音频与脚步声改动：在 `AgentB\LastLight_012` 执行 `git reset --hard v0.26.1-ep02-v1` 并跑 `.\开发试玩.cmd --check`。
+- 历史节点：`v0.26.1-pre-rigidbody`、`v0.26.1-rigidbody-v2`、`v0.26.1-horizon-v4`、`v0.26.1-yuuri-ai-v1`、`v0.26.1-clean-arch-v1`、`v0.26.1-ep01-voice-v1`、`v0.26.1-chalk-ui-v1`、`v0.26.1-ep01-canon-v1`、`v0.26.1-ep01-spacious-v1`、`v0.26.1-ost-starryfx-v1`、`v0.26.1-ch1-dawn-skymeteors-v1`、`v0.26.1-unified-chalk-ui-v1`、`v0.26.1-ch1-polish-v1`、`v0.26.1-ep02-blizzard-v1`、`v0.26.1-dam-walk-water-v1`、`v0.26.1-water-wade-rainbow-v1`、`v0.26.1-ep02-v1`、`v0.26.1-spatial-audio-v1`。
