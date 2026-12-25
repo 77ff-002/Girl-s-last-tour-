@@ -188,3 +188,42 @@ static func make_blizzard_wav()->AudioStreamWAV:
  s.loop_begin=0
  s.loop_end=n
  return s
+
+static func make_waterfall_wav()->AudioStreamWAV:
+ # Seamless 3.5s rushing waterfall & bubbling water stream ambience.
+ var s=AudioStreamWAV.new()
+ s.format=AudioStreamWAV.FORMAT_16_BITS
+ s.mix_rate=22050
+ var dur=3.5
+ var n=int(dur*22050.)
+ var pad=8820
+ var tot=n+pad
+ var raw_f=PackedFloat32Array()
+ raw_f.resize(tot)
+ var rng=RandomNumberGenerator.new()
+ rng.seed=7209
+ var lp1=0.
+ var lp2=0.
+ var lp3=0.
+ for i in tot:
+  var t=float(i)/22050.
+  var wn=rng.randf_range(-1.,1.)
+  lp1=lerpf(lp1,wn,.16)
+  lp2=lerpf(lp2,lp1,.07)
+  lp3=lerpf(lp3,wn,.42)
+  var surge=.84+.16*sin(TAU*t/dur)+.09*sin(TAU*3.*t/dur+1.4)
+  var rumble=lp2*2.2
+  var splash=(lp3-lp1)*.52*(.7+.3*sin(TAU*7.*t/dur+wn))
+  raw_f[i]=clampf((rumble+splash)*surge,-1.,1.)
+ var buf=PackedByteArray()
+ buf.resize(n*2)
+ for i in n:
+  var v=raw_f[i]
+  if i<pad:
+   v=lerpf(raw_f[n+i],v,float(i)/float(pad))
+  buf.encode_s16(i*2,int(clampf(v,-1.,1.)*15000.))
+ s.data=buf
+ s.loop_mode=AudioStreamWAV.LOOP_FORWARD
+ s.loop_begin=0
+ s.loop_end=n
+ return s

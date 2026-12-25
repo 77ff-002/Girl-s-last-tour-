@@ -911,6 +911,8 @@ func _process(dt):
   toast.text=message if timer>0. else ""
   toast.tick(dt)
  bearing.tick(self,dt)
+ if city.places.size()>1 and city.places[1].dam_water:
+  city.places[1].dam_water.sync_host(self,dt)
  if journey:journey.hud()
 
 func leave():

@@ -1,6 +1,7 @@
 extends Node3D
 const District=preload("res://district.gd")
 var discharges=[]
+var dam_water=null
 var vessel
 var release_in=-1.
 var fire=[]
@@ -189,10 +190,8 @@ func build(i):
     skyline(Vector3.ZERO,250,65,-100,54)
     if not integrated:District.new(self).lower_basin()
     Pilgrim.new(self).shore(dam)
-    for m in dam.find_children("*","MeshInstance3D",true,false):
-     if str(m.name).begins_with("05_Flow"):
-      discharges.append(m)
-      m.visible=false
+    dam_water=preload("res://dam_water28.gd").new()
+    dam_water.build(self,dam)
    else:
     start(158,1.2,64,90)
     box(149,.87,64,30,.66,7,wall,true)

@@ -35,8 +35,8 @@ func bank(w):
  for k in [-1,1]:
   w.box(k*161,15,-47,8,33,92,stone,true)
   w.box(k*161,31.52,-47,8,.12,92,ice)
-  w.box(k*164,-51,58,2,103,118,dark)
-  w.box(k*163,.2,57,2,.4,116,stone)
+  w.box(k*164,-51,58,2,103,118,dark,true)
+  w.box(k*163,.2,57,2,.4,116,stone,true)
   # Flanking channels below street level.
   w.box(k*186,-62,-19,41,119,275,stone)
   var channel=w.box(k*186,-2.32,-19,40,.45,275,Color("396872"))
@@ -374,7 +374,7 @@ func lower_bank(w):
    var u=x+s*9.7
    w.box(u,17,.56,1.08,30,1.65,mineral)
    for k in 5:w.box(u,k*5.6+5,1.42,1.14,.18,.13,steel)
-  w.box(x,26.4,1.62,32,.65,3.7,steel)
+  w.box(x,26.4,1.62,32,.65,3.7,steel,true)
   for k in range(8):w.box(x-14+k*4,27.28,3.28,.088,1.27,.088,steel)
   w.box(x,27.82,3.28,32,.089,.089,steel)
   for s in [-1,1]:

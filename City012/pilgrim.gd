@@ -22,13 +22,21 @@ func shore(model):
  w.box(130,30.6,-112.5,55,2,191,snow,true)
  w.box(128.5,30.6,-8.5,39,2,17,snow,true)
  w.box(130,14,-149,54,32,116,w.trim)
- w.solid(Vector3(148,32,-8.5),Vector3(.14,1.15,17))
+ # Visible steel guardrail along the left edge of the stair shaft (replaces invisible x=148 wall).
+ rail(148.,31.6,-8.5,17.)
  w.box(0,15,-152,262,32,126,w.trim)
  w.box(9,31.22,-151,215,.7,125,snow)
- w.solid(Vector3(109,35,-104),Vector3(1,9,208))
- w.solid(Vector3(157,35,-104),Vector3(1,9,208))
+ # Solidify all visible upper dam snow/concrete decks (west headwall plaza, east-of-stairs walkway, east bridge strip)
+ # and remove the old phantom 9m air walls at x=109 & x=157!
+ w.solid(Vector3(-24.5,30.55,-106.5),Vector3(267.,2.,213.4))
+ w.solid(Vector3(158.5,30.6,-8.5),Vector3(13.,2.,17.))
+ w.solid(Vector3(163.5,30.6,-127.),Vector3(16.,2.,72.))
+ # Solid colliders strictly matching visible Spillway.glb structures:
+ # full dam-edge iron guardrail (03_Headwall_iron), vertical dam wall face (03_Headwall_cement), and PumpHall building (shifted x-=41).
+ w.solid(Vector3(0.,32.14,-.12),Vector3(296.,1.25,.24))
+ w.solid(Vector3(0.,15.2,-.5),Vector3(296.,32.4,1.4))
+ w.solid(Vector3(-40.4,46.,-38.),Vector3(284.4,30.,59.1))
  w.solid(Vector3(132,34,-208),Vector3(55,6,.4))
- w.solid(Vector3(128,32.14,-.12),Vector3(40,1.15,.22))
  w.load_model("res/Journey.glb",Vector3(125,31.61,-16),.22)
  if not w.integrated:w.solid(Vector3(125,32.27,-16),Vector3(1.62,1.34,3.25),.22)
  for x in [124.45,125.55]:
@@ -64,10 +72,9 @@ func plant():
    w.box(128+side*11,34.2,z,.3,6,.34,steel)
    w.box(128+side*5.5,37,z,11,.36,.43,steel)
  w.pipe(Vector3(132,33,-185),.33,3.47,rim,PI/2)
- w.pipe(Vector3(130.3,32.6,-185),.08,.82,Color("9fc9d4"))
+ # Animated pouring stream, clear warm bath water & rising steam are rendered by dam_water28.gd.
  w.pipe(Vector3(131.42,33.55,-185),.14,1.2,steel)
  w.pipe(Vector3(131.42,34.13,-185),.42,.09,rim)
- w.box(130.68,32.07,-185,2,.28,3,Color("739a9e"))
  for i in 4:
   w.pipe(Vector3(130.4+i*.52,33,-185),.411,.086,steel,PI/2)
  for i in 8:
@@ -126,11 +133,9 @@ func stairs():
    w.box(x,31.8,z,.64,.91,.81,steel)
    w.box(x,31.2,z,.64,.48,6,w.trim)
  w.box(150,34.91,-1,5,.46,36,w.trim)
- # The walkable shelf is just under the basin surface.
- w.solid(Vector3(149,-.79,48),Vector3(30,1,26))
- w.solid(Vector3(149,.2,61),Vector3(30,1,.3))
- for x in [134,164]:w.solid(Vector3(x,.2,48),Vector3(.3,1,26))
- for x in [141,158]:w.solid(Vector3(x,.2,35),Vector3(14,1,.25))
+ # Full continuous walkable shelf across the entire visible sunlit shallow water basin (X[-162..162], Z[0.5..117.0]),
+ # with all 4 old invisible cage walls around the stair landing removed!
+ w.solid(Vector3(0.,-.79,58.75),Vector3(324.,1.,116.5))
  for i in range(12):
   var p=Vector3(138+sin(i*4.)*2,-.16,39+i*1.7)
   w.block(p,Vector3(1.2,.8,1.4),w.wall,false,i*.7).rotation.x=.21

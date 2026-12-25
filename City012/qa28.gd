@@ -238,5 +238,33 @@ func run(h):
  print("STORY_BLIZZARD ",bliz_ok," bliz=",snappedf(h.city.air.blizzard,.02)," c0=",h.city.air.snow.cloud[0].visible," c1=",h.city.air.snow.cloud[1].visible," sheet=",h.city.air.snow.sheet.visible)
  if not bliz_ok:errs+=1
 
+ # Verify Dam (places[1]) collision integrity: zero phantom air walls & solid floors on upper decks & entire lower water basin!
+ var dam_w=h.city.places[1]
+ var dam_o=dam_w.position
+ h.checkpoint=dam_o+Vector3(128.,31.6,-100.)
+ h.reset()
+ h.city.sync(h.checkpoint)
+ for i in 12:await h.get_tree().physics_frame
+ var spc=h.get_world_3d().direct_space_state
+ var excl=[h.player.get_rid()]
+ var no_wall_109=spc.intersect_ray(PhysicsRayQueryParameters3D.create(dam_o+Vector3(114.,32.6,-100.),dam_o+Vector3(104.,32.6,-100.),1,excl)).is_empty()
+ var no_wall_157=spc.intersect_ray(PhysicsRayQueryParameters3D.create(dam_o+Vector3(152.,32.6,-100.),dam_o+Vector3(162.,32.6,-100.),1,excl)).is_empty()
+ var upper_west_floor=not spc.intersect_ray(PhysicsRayQueryParameters3D.create(dam_o+Vector3(20.,33.5,-4.),dam_o+Vector3(20.,29.5,-4.),1,excl)).is_empty()
+ var upper_east_stair=not spc.intersect_ray(PhysicsRayQueryParameters3D.create(dam_o+Vector3(155.,33.5,-8.),dam_o+Vector3(155.,29.5,-8.),1,excl)).is_empty()
+ h.checkpoint=dam_o+Vector3(144.,-.29,48.)
+ h.reset()
+ h.city.sync(h.checkpoint)
+ for i in 12:await h.get_tree().physics_frame
+ var no_cage_w=spc.intersect_ray(PhysicsRayQueryParameters3D.create(dam_o+Vector3(138.,.5,48.),dam_o+Vector3(128.,.5,48.),1,excl)).is_empty()
+ var no_cage_n=spc.intersect_ray(PhysicsRayQueryParameters3D.create(dam_o+Vector3(144.,.5,40.),dam_o+Vector3(144.,.5,28.),1,excl)).is_empty()
+ var no_cage_s=spc.intersect_ray(PhysicsRayQueryParameters3D.create(dam_o+Vector3(144.,.5,56.),dam_o+Vector3(144.,.5,68.),1,excl)).is_empty()
+ var basin_west=not spc.intersect_ray(PhysicsRayQueryParameters3D.create(dam_o+Vector3(-60.,2.,60.),dam_o+Vector3(-60.,-3.,60.),1,excl)).is_empty()
+ var basin_near_falls=not spc.intersect_ray(PhysicsRayQueryParameters3D.create(dam_o+Vector3(40.,2.,15.),dam_o+Vector3(40.,-3.,15.),1,excl)).is_empty()
+ var dam_ok=no_wall_109 and no_wall_157 and upper_west_floor and upper_east_stair and no_cage_w and no_cage_n and no_cage_s and basin_west and basin_near_falls
+ var dw=dam_w.dam_water
+ var water_ok=dw!=null and dw.fish_list.size()==12 and dw.root.find_child("DamOutfallJets",true,false)!=null and dw.root.find_child("PipeBathStream",true,false)!=null and dw.root.find_child("BasinWaterSurface",true,false)!=null
+ print("STORY_DAM_WALK ",dam_ok," water=",water_ok," fish=",dw.fish_list.size() if dw else 0," w109=",no_wall_109," w157=",no_wall_157," uw=",upper_west_floor," ue=",upper_east_stair," cage=",[no_cage_w,no_cage_n,no_cage_s]," basin=",[basin_west,basin_near_falls])
+ if not dam_ok or not water_ok:errs+=1
+
  print("STORY28 ERRORS ",errs)
  h.leave()
