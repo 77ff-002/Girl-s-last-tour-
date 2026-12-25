@@ -649,6 +649,7 @@ func _unhandled_input(e):
   if k==KEY_R and gear and gear.overturned and not flying:
    gear.start_righting(self)
    return
+  if k==KEY_T and story:story.manual_sky_override=true
   if city.handle(k):return
   if k not in [KEY_H,KEY_C,KEY_L,KEY_K,KEY_Q,KEY_E,KEY_SPACE]:return
   if city.lifting and k not in [KEY_H,KEY_C]:return
@@ -974,6 +975,8 @@ func city_start(fresh=false,short_trip=false,selection=11,trek=false):
  field()
  if short_trip and selection==9:
   city.air.preview_sunset()
+ elif story:
+  story.apply_chapter_sky(true)
 
 func story_demo():
  city_start(true,false,0)
@@ -982,6 +985,7 @@ func story_demo():
  last_yaw=atan2(32.9,11.1)
  reset()
  city.sync(checkpoint)
+ if story:story.apply_chapter_sky(true)
 
 func package_check():
  if "--story28" in OS.get_cmdline_user_args():
@@ -1021,6 +1025,15 @@ func _verify_story28():
  var errs=0
  city_start(true,false,0)
  for i in 12:await get_tree().physics_frame
+ # 0. Verify Chapter 1 starts in starry night immediately right outside the tunnel (BEFORE reaching bridge end)!
+ checkpoint=Vector3(474.,152.8,1148.)
+ last_yaw=atan2(25.5,18.9)
+ reset()
+ city.sync(checkpoint)
+ for i in 12:await get_tree().physics_frame
+ var pre_night=city.air.manual==2 and city.air.night>.95 and not story.is_scenic()
+ print("STORY_CH1_NIGHT ",pre_night," manual=",city.air.manual," night=",snappedf(city.air.night,.02))
+ if not pre_night:errs+=1
  # 1. Starry Sky scenic camera right at the end of the exit bridge (400, 152, 1105) + NIGHT + giant "星  空" + ZERO preset subtitles!
  checkpoint=Vector3(400.,152.,1105.)
  last_yaw=atan2(32.9,11.1)

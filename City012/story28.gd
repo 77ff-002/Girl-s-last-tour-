@@ -7,6 +7,7 @@ var root
 var disabled=false
 var triggered={}
 var camp_built=false
+var manual_sky_override=false
 
 # Subtitle & optional voice queue (voice file optional; subtitle + lip-sync work out of the box).
 var queue=[]
@@ -70,7 +71,6 @@ const BEATS=[
   "id":"ep1_starry_sky",
   "pos":Vector3(400.,152.,1105.),
   "radius":12.,
-  "light":2, # Weather.Light.NIGHT (Starry Night Sky)
   "scenic":{
    "title":"星  空",
    "sub":"EPISODE 01  ·  STARRY SKY",
@@ -84,6 +84,23 @@ const BEATS=[
   "lines":[],
  },
 ]
+
+func apply_chapter_sky(instant:bool=false):
+ if disabled or manual_sky_override or not h or not h.city:return
+ # Chapter 1 (Layer 1, y < 270m): starry night sky stays active throughout the entire chapter!
+ if h.player.position.y<270.:
+  var air=h.city.air
+  if air.manual!=air.Light.NIGHT:
+   air.set_light(air.Light.NIGHT)
+  if instant:
+   air.sun_angle=-.31
+   air.night=1.
+   air.amber=0.
+   air.wash=0.
+   air.sky.set_shader_parameter("night",1.)
+   air.sky.set_shader_parameter("wash",0.)
+   h.style.screen.set_shader_parameter("wash",0.)
+   h.style.screen.set_shader_parameter("night",true)
 
 func setup(host):
  h=host
@@ -734,6 +751,7 @@ func update(dt:float):
   h.stroll.yuuri.aim_w=aim_blend
   h.stroll.yuuri.aim_pitch=clampf(h.pitch,-.95,1.05)
   h.stroll.yuuri.aim_yaw=h.player.rotation.y+PI
+ apply_chapter_sky(false)
  _check_triggers()
  _tick_scenic(dt)
  _tick_subtitles(dt)
