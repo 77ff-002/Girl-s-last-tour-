@@ -16,6 +16,9 @@ var line_t=0.
 var line_dur=0.
 var voice_player
 var sfx_gun
+var sfx_bolt
+var sfx_reload
+var sfx_dry
 var sfx_ding
 var sfx_pick
 
@@ -29,14 +32,28 @@ var scenic_look_pt=Vector3.ZERO
 var sky_gaze=0.
 
 # On-foot Type 38 rifle state (Canon: rifle is racked on Kettenkrad; ONLY Yuuri takes & fires it!).
+const MAG_CAP=5
 var yuuri_armed=false
 var bike_rifle=null
 var aiming=false
 var aim_toggle=false
 var aim_blend=0.
+var mag=5
 var fire_cd=0.
+var bolt_sfx_t=-1.
+var shell_eject_t=-1.
+var reload_t=-1.
+var cam_rec_p=0.
+var cam_rec_y=0.
+var cam_rec_vp=0.
+var cam_shake=0.
+var bloom=0.
+var hit_marker_t=0.
 var spark_node
 var spark_t=0.
+var tracer_node
+var tracer_t=0.
+var shells=[]
 
 # Interactive world props (Episode 1 snowfield camp: ration pickup + 5 shootable tin cans).
 const CAMP_POS=Vector3(382.,152.,1108.)
@@ -61,7 +78,9 @@ var prompt_bg
 var prompt_lbl
 var aim_ui
 var aim_parts=[]
+var hit_marks=[]
 var aim_tip
+var ammo_lbl
 var hit_flash=0.
 
 # Data-driven story trigger table: preset subtitle lines intentionally left empty
@@ -115,11 +134,23 @@ func setup(host):
   root.add_child(voice_player)
   sfx_gun=AudioStreamPlayer.new()
   sfx_gun.stream=_make_gun_wav()
-  sfx_gun.volume_db=-6.
+  sfx_gun.volume_db=-4.
   root.add_child(sfx_gun)
+  sfx_bolt=AudioStreamPlayer.new()
+  sfx_bolt.stream=_make_bolt_wav()
+  sfx_bolt.volume_db=-9.
+  root.add_child(sfx_bolt)
+  sfx_reload=AudioStreamPlayer.new()
+  sfx_reload.stream=_make_reload_wav()
+  sfx_reload.volume_db=-8.
+  root.add_child(sfx_reload)
+  sfx_dry=AudioStreamPlayer.new()
+  sfx_dry.stream=_make_dry_wav()
+  sfx_dry.volume_db=-9.
+  root.add_child(sfx_dry)
   sfx_ding=AudioStreamPlayer.new()
   sfx_ding.stream=_make_ding_wav()
-  sfx_ding.volume_db=-7.
+  sfx_ding.volume_db=-6.
   root.add_child(sfx_ding)
   sfx_pick=AudioStreamPlayer.new()
   sfx_pick.stream=_make_pick_wav()
@@ -127,24 +158,58 @@ func setup(host):
   root.add_child(sfx_pick)
  spark_node=MeshInstance3D.new()
  var sm=SphereMesh.new()
- sm.radius=.11
- sm.height=.22
+ sm.radius=.10
+ sm.height=.20
  spark_node.mesh=sm
  var smat=StandardMaterial3D.new()
  smat.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
  smat.albedo_color=Color(1.,.92,.58)
  smat.emission_enabled=true
  smat.emission=Color(1.,.78,.28)
- smat.emission_energy_multiplier=4.
+ smat.emission_energy_multiplier=4.5
  spark_node.material_override=smat
  spark_node.visible=false
  root.add_child(spark_node)
+ # Glowing muzzle-to-impact bullet tracer streak
+ tracer_node=MeshInstance3D.new()
+ var tm=BoxMesh.new()
+ tm.size=Vector3(.018,.018,1.)
+ tracer_node.mesh=tm
+ var tmat=StandardMaterial3D.new()
+ tmat.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+ tmat.albedo_color=Color(1.,.94,.70)
+ tmat.emission_enabled=true
+ tmat.emission=Color(1.,.86,.45)
+ tmat.emission_energy_multiplier=5.0
+ tracer_node.material_override=tmat
+ tracer_node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+ tracer_node.visible=false
+ root.add_child(tracer_node)
+ # Brass shell casing pool (ejected on bolt pull!)
+ shells.clear()
+ var brass_mat=StandardMaterial3D.new()
+ brass_mat.albedo_color=Color("d9b25f")
+ brass_mat.metallic=.85
+ brass_mat.roughness=.25
+ var cyl_s=CylinderMesh.new()
+ cyl_s.top_radius=.007
+ cyl_s.bottom_radius=.008
+ cyl_s.height=.052
+ cyl_s.radial_segments=8
+ for i in 5:
+  var sh=MeshInstance3D.new()
+  sh.mesh=cyl_s
+  sh.material_override=brass_mat
+  sh.visible=false
+  root.add_child(sh)
+  shells.append({"node":sh,"vel":Vector3.ZERO,"avel":Vector3.ZERO,"t":0.,"floor_y":0.})
 
 func _make_gun_wav():
+ # Layered Type 38 6.5mm rifle crack: sharp supersonic snap + deep chest punch + cold snow-valley echo!
  var s=AudioStreamWAV.new()
  s.format=AudioStreamWAV.FORMAT_16_BITS
  s.mix_rate=22050
- var n=11025
+ var n=16500
  var buf=PackedByteArray()
  buf.resize(n*2)
  var rng=RandomNumberGenerator.new()
@@ -152,12 +217,73 @@ func _make_gun_wav():
  var lp=0.
  for i in n:
   var t=float(i)/22050.
-  var crack=rng.randf_range(-1.,1.)*exp(-t*28.)
-  var thump=sin(TAU*(135.-75.*minf(t*9.,1.))*t)*exp(-t*18.)
-  var tail=rng.randf_range(-1.,1.)*exp(-t*6.5)*.32
-  lp=lerpf(lp,tail,.28)
-  var v=clampf((crack*.85+thump*.75+lp)*1.15,-1.,1.)
-  buf.encode_s16(i*2,int(v*26000.))
+  var snap=rng.randf_range(-1.,1.)*exp(-t*58.)*1.25
+  var crack=rng.randf_range(-1.,1.)*exp(-t*21.)*.82
+  var boom=sin(TAU*(155.-95.*minf(t*11.,1.))*t)*exp(-t*16.)*.95
+  var sub=sin(TAU*62.*t)*exp(-t*12.)*.42
+  var echo=rng.randf_range(-1.,1.)*exp(-maxf(0.,t-.05)*5.2)*smoothstep(.02,.08,t)*.28
+  lp=lerpf(lp,echo,.22)
+  var v=clampf((snap+crack+boom+sub+lp)*1.05,-1.,1.)
+  buf.encode_s16(i*2,int(v*29000.))
+ s.data=buf
+ return s
+
+func _make_bolt_wav():
+ # Two-beat mechanical metallic bolt pull ("ka-chik") + push lock ("clack")
+ var s=AudioStreamWAV.new()
+ s.format=AudioStreamWAV.FORMAT_16_BITS
+ s.mix_rate=22050
+ var n=9200
+ var buf=PackedByteArray()
+ buf.resize(n*2)
+ var rng=RandomNumberGenerator.new()
+ rng.seed=3811
+ for i in n:
+  var t=float(i)/22050.
+  var v=0.
+  for hit in [[.01,1480.,36.],[.11,1120.,28.],[.24,1850.,34.],[.31,940.,42.]]:
+   var dt_h=t-hit[0]
+   if dt_h>=0.:
+    var env=exp(-dt_h*hit[2])
+    v+=(sin(TAU*hit[1]*dt_h)*.45+rng.randf_range(-1.,1.)*.55)*env*.55
+  buf.encode_s16(i*2,int(clampf(v,-1.,1.)*22000.))
+ s.data=buf
+ return s
+
+func _make_reload_wav():
+ var s=AudioStreamWAV.new()
+ s.format=AudioStreamWAV.FORMAT_16_BITS
+ s.mix_rate=22050
+ var n=24000
+ var buf=PackedByteArray()
+ buf.resize(n*2)
+ var rng=RandomNumberGenerator.new()
+ rng.seed=3899
+ for i in n:
+  var t=float(i)/22050.
+  var v=0.
+  for hit in [[.06,1250.,32.],[.48,1620.,40.],[.62,1750.,42.],[.76,1880.,42.],[.96,980.,28.]]:
+   var dt_h=t-hit[0]
+   if dt_h>=0.:
+    var env=exp(-dt_h*hit[2])
+    v+=(sin(TAU*hit[1]*dt_h)*.48+rng.randf_range(-1.,1.)*.52)*env*.52
+  buf.encode_s16(i*2,int(clampf(v,-1.,1.)*22000.))
+ s.data=buf
+ return s
+
+func _make_dry_wav():
+ var s=AudioStreamWAV.new()
+ s.format=AudioStreamWAV.FORMAT_16_BITS
+ s.mix_rate=22050
+ var n=2200
+ var buf=PackedByteArray()
+ buf.resize(n*2)
+ var rng=RandomNumberGenerator.new()
+ rng.seed=11
+ for i in n:
+  var t=float(i)/22050.
+  var v=(sin(TAU*2100.*t)*.4+rng.randf_range(-1.,1.)*.6)*exp(-t*75.)*.7
+  buf.encode_s16(i*2,int(clampf(v,-1.,1.)*20000.))
  s.data=buf
  return s
 
@@ -226,13 +352,14 @@ func field():
  prompt_bg.visible=false
  prompt_lbl.visible=false
 
- # Minimalist aiming crosshair (only shown while holding rifle up!)
+ # Minimalist dynamic aiming crosshair + diagonal X hit-marker + compact mag readout
  aim_ui=Control.new()
  aim_ui.mouse_filter=Control.MOUSE_FILTER_IGNORE
  aim_ui.size=Vector2(1440,810)
  aim_ui.visible=false
  h.ui.add_child(aim_ui)
  aim_parts.clear()
+ hit_marks.clear()
  var cx=720.
  var cy=405.
  for rect in [
@@ -249,10 +376,33 @@ func field():
   r.mouse_filter=Control.MOUSE_FILTER_IGNORE
   aim_ui.add_child(r)
   aim_parts.append(r)
+ # 4 crisp diagonal hit-marker ticks (flash gold on target hit!)
+ for diag in [[-10.,-10.,45.],[10.,-10.,-45.],[-10.,10.,-45.],[10.,10.,45.]]:
+  var hm=ColorRect.new()
+  hm.size=Vector2(10.,2.5)
+  hm.pivot_offset=Vector2(5.,1.25)
+  hm.position=Vector2(cx+diag[0]-5.,cy+diag[1]-1.25)
+  hm.rotation_degrees=diag[2]
+  hm.color=Color(1.,.84,.36,0.)
+  hm.mouse_filter=Control.MOUSE_FILTER_IGNORE
+  aim_ui.add_child(hm)
+  hit_marks.append(hm)
+ ammo_lbl=Label.new()
+ ammo_lbl.position=Vector2(1140,708)
+ ammo_lbl.size.x=260
+ ammo_lbl.text="5 / 15"
+ ammo_lbl.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT
+ ammo_lbl.add_theme_font_override("font",h.font)
+ ammo_lbl.add_theme_font_size_override("font_size",28)
+ ammo_lbl.add_theme_color_override("font_color",h.PAPER)
+ ammo_lbl.add_theme_constant_override("outline_size",5)
+ ammo_lbl.add_theme_color_override("font_outline_color",Color(.02,.04,.06,.82))
+ ammo_lbl.mouse_filter=Control.MOUSE_FILTER_IGNORE
+ aim_ui.add_child(ammo_lbl)
  aim_tip=Label.new()
- aim_tip.position=Vector2(1010,752)
- aim_tip.size.x=390
- aim_tip.text="左键 开枪   ·   Q / 右键 收枪"
+ aim_tip.position=Vector2(920,752)
+ aim_tip.size.x=480
+ aim_tip.text="左键 开枪   ·   R 换弹   ·   Q / 右键 收枪"
  aim_tip.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT
  aim_tip.add_theme_font_override("font",h.font)
  aim_tip.add_theme_font_size_override("font_size",17)
@@ -361,7 +511,8 @@ func reset_cans():
   c.avel=Vector3.ZERO
   c.node.position=c.home
   c.node.rotation=Vector3.ZERO
- h.say("罐子已重新摆好，按 Q 或右键举枪射击",2.4)
+ if h.bag:h.bag.ensure_min_item("ammo",15)
+ if sfx_pick and not h.silent_test:sfx_pick.play()
 
 func enqueue_lines(rows):
  for r in rows:
@@ -531,6 +682,7 @@ func handle_interact()->bool:
   aim_toggle=false
   if sfx_pick and not h.silent_test:sfx_pick.play()
   rations_count+=1
+  if h.bag:h.bag.add_item("ration",1)
   if h.journey:
    h.journey.bag[0]=mini(h.journey.BAG,h.journey.bag[0]+1)
   return true
@@ -581,31 +733,115 @@ func _find_aim_can(ray_origin:Vector3,ray_dir:Vector3)->Dictionary:
    best_c=c
  return best_c
 
+func add_aim_sway(dx:float,dy:float):
+ if yuuri_armed and h.stroll and h.stroll.active:
+  h.stroll.yuuri.add_sway(dx,dy)
+
+func start_reload()->bool:
+ if disabled or scenic!=null or not yuuri_armed or reload_t>=0. or mag>=MAG_CAP:return false
+ if not h.stroll or not h.stroll.active:return false
+ var reserve=h.bag.count_of("ammo") if h.bag else 99
+ if reserve<=0:
+  if sfx_dry and not h.silent_test:sfx_dry.play()
+  return false
+ reload_t=1.42
+ fire_cd=1.45
+ bolt_sfx_t=-1.
+ shell_eject_t=-1.
+ h.stroll.yuuri.trigger_reload()
+ if sfx_reload and not h.silent_test:sfx_reload.play()
+ return true
+
+func _finish_reload():
+ var need=MAG_CAP-mag
+ if need<=0:return
+ if h.bag:
+  var avail=h.bag.count_of("ammo")
+  var take=mini(need,avail)
+  if take>0 and h.bag.consume_item("ammo",take):
+   mag+=take
+ else:
+  mag=MAG_CAP
+
+func _spawn_shell():
+ if not h.stroll or not h.stroll.active or shells.is_empty():return
+ var slot=shells[0]
+ for s in shells:
+  if s.t<=0.:
+   slot=s
+   break
+ var b=h.stroll.yuuri.body.global_basis
+ var pos=h.stroll.yuuri.rifle_node.to_global(Vector3(-.03,.05,.05)) if h.stroll.yuuri.rifle_node else h.stroll.yuuri.root.position+Vector3.UP*1.3
+ slot.node.global_position=pos
+ slot.node.rotation=Vector3(randf()*TAU,randf()*TAU,randf()*TAU)
+ slot.node.visible=true
+ # Pop briskly out to the right-up (negative X in +Z forward local frame is right!)
+ slot.vel=-b.x*randf_range(1.6,2.3)+Vector3.UP*randf_range(1.2,1.9)-b.z*randf_range(.3,.7)
+ slot.avel=Vector3(randf_range(-18.,18.),randf_range(-16.,16.),randf_range(-18.,18.))
+ slot.floor_y=h.stroll.yuuri.root.position.y+.012
+ slot.t=2.6
+
+func _spawn_tracer(from_p:Vector3,to_p:Vector3):
+ if not tracer_node:return
+ var d=to_p-from_p
+ var dist=clampf(d.length(),.5,65.)
+ var mid=from_p+d*.5
+ tracer_node.global_position=mid
+ tracer_node.look_at(to_p,Vector3.UP)
+ tracer_node.scale=Vector3(1.,1.,dist)
+ tracer_node.visible=true
+ tracer_t=.055
+
 func fire()->bool:
- if disabled or scenic!=null or not yuuri_armed or not aiming or aim_blend<.45 or fire_cd>0.:return false
+ if disabled or scenic!=null or not yuuri_armed or not aiming or aim_blend<.45 or fire_cd>0. or reload_t>=0.:return false
  if h.driving or not h.stroll or not h.stroll.active:return false
- fire_cd=.52
+ if mag<=0:
+  if not start_reload() and sfx_dry and not h.silent_test:sfx_dry.play()
+  return false
+ mag-=1
+ fire_cd=.86 # Authentic Type 38 bolt-action cadence
+ bolt_sfx_t=.24
+ shell_eject_t=.34
+ bloom=1.
+ # Crisp camera recoil spring punch + micro shake!
+ cam_rec_vp+=.52
+ cam_rec_p+=.028
+ cam_rec_y+=randf_range(-.011,.011)
+ cam_shake=.14
  h.stroll.yuuri.trigger_fire()
- if sfx_gun and not h.silent_test:sfx_gun.play()
+ if sfx_gun and not h.silent_test:
+  sfx_gun.pitch_scale=randf_range(.96,1.04)
+  sfx_gun.play()
  var origin=h.cam.global_position
  var dir=-h.cam.global_basis.z.normalized()
+ var muzzle_p=h.stroll.yuuri.muzzle_world_pos()
+ var space=h.get_world_3d().direct_space_state
+ var hit_w=space.intersect_ray(PhysicsRayQueryParameters3D.create(origin,origin+dir*65.,1,[h.player.get_rid()]))
  var target_can=_find_aim_can(origin,dir)
+ var impact_p=hit_w.position if hit_w else (origin+dir*55.)
  if not target_can.is_empty():
+  var c_pos:Vector3=target_can.node.global_position+Vector3(0.,.11,0.)
+  impact_p=c_pos
   var was_hit=target_can.hit
   target_can.hit=true
   target_can.active=true
-  target_can.vel=dir*11.5+Vector3(randf_range(-1.4,1.4),randf_range(3.6,5.2),randf_range(-1.4,1.4))
-  target_can.avel=Vector3(randf_range(-14.,14.),randf_range(-10.,10.),randf_range(-14.,14.))
-  if spark_node:
-   spark_node.global_position=target_can.node.global_position+Vector3(0.,.12,0.)
-   spark_node.visible=true
-   spark_t=.09
+  # Hit-offset realistic spin & punchy ballistic launch!
+  var hit_off=c_pos-origin
+  var side_err=hit_off.cross(dir).y
+  target_can.vel=dir*13.2+Vector3(randf_range(-1.2,1.2),randf_range(3.8,5.5),randf_range(-1.2,1.2))
+  target_can.avel=Vector3(randf_range(-16.,16.),clampf(side_err*18.,-16.,16.),randf_range(-16.,16.))
   hit_flash=.22
+  hit_marker_t=.20
   if sfx_ding and not h.silent_test:
-   sfx_ding.pitch_scale=randf_range(.94,1.12)
+   sfx_ding.pitch_scale=randf_range(.93,1.14)
    sfx_ding.play()
   if not was_hit:
    cans_hit+=1
+ if spark_node and (not target_can.is_empty() or hit_w):
+  spark_node.global_position=impact_p
+  spark_node.visible=true
+  spark_t=.095
+ _spawn_tracer(muzzle_p,impact_p)
  return true
 
 func _tick_cans(dt:float):
@@ -708,14 +944,16 @@ func apply_camera(dt:float):
   h.cam.fov=lerpf(scenic_start_fov if scenic_t<ease_in else h.cam.fov,56.,w)
   return
 
- # 2. Smooth Over-The-Right-Shoulder Aiming Camera on Yuuri when aiming Type 38 Rifle!
+ # 2. Smooth Over-The-Right-Shoulder Aiming Camera on Yuuri with recoil spring & micro shake!
  if aim_blend>.01 and yuuri_armed and not h.driving and h.stroll and h.stroll.active:
   var p=h.stroll.yuuri.root.position
-  var yaw=h.player.rotation.y
-  var pit=clampf(h.pitch,-.95,1.05)
+  var sh_x=sin(h.elapsed*73.)*cam_shake*.022
+  var sh_y=cos(h.elapsed*89.)*cam_shake*.022
+  var yaw=h.player.rotation.y+cam_rec_y+sh_x
+  var pit=clampf(h.pitch+cam_rec_p+sh_y,-.95,1.05)
   var aim_basis=Basis(Vector3.UP,yaw)*Basis(Vector3.RIGHT,pit)
   var pivot=p+Vector3.UP*1.42+aim_basis.x*.52
-  var desired=pivot+aim_basis.z*2.05
+  var desired=pivot+aim_basis.z*(1.95+cam_rec_p*1.4)
   var space=h.get_world_3d().direct_space_state
   var hit=space.intersect_ray(PhysicsRayQueryParameters3D.create(pivot,desired,3,[h.player.get_rid()]))
   if hit:desired=hit.position-aim_basis.z*.16
@@ -724,24 +962,71 @@ func apply_camera(dt:float):
   var q1=Quaternion(aim_basis.orthonormalized())
   h.cam.global_position=h.cam.global_position.lerp(desired,w)
   h.cam.global_basis=Basis(q0.slerp(q1,w))
-  h.cam.fov=lerpf(h.cam.fov,42.,w)
+  h.cam.fov=lerpf(h.cam.fov,39.+cam_rec_p*35.,w)
   h.stroll.yuuri.root.visible=true
 
 func update(dt:float):
  if disabled:return
  if h.driving or h.flying or h.state!="play" or not h.stroll or not h.stroll.active:
-  if yuuri_armed:return_rifle_immediate()
+  if yuuri_armed and h.state!="bag":return_rifle_immediate()
   aiming=false
   aim_toggle=false
  if not yuuri_armed:
   aiming=false
   aim_toggle=false
- aim_blend=move_toward(aim_blend,1. if aiming else 0.,dt*6.5)
+ var aim_goal=1. if aiming and reload_t<0. else 0.
+ aim_blend=lerpf(aim_blend,aim_goal,1.-exp(-dt*13.))
+ if absf(aim_blend-aim_goal)<.004:aim_blend=aim_goal
  fire_cd=maxf(0.,fire_cd-dt)
  hit_flash=maxf(0.,hit_flash-dt)
+ hit_marker_t=maxf(0.,hit_marker_t-dt)
+ bloom=lerpf(bloom,0.,1.-exp(-dt*9.))
+ # Critically damped camera recoil spring recovery
+ var rec_acc=-115.*cam_rec_p-19.*cam_rec_vp
+ cam_rec_vp+=rec_acc*dt
+ cam_rec_p+=cam_rec_vp*dt
+ if absf(cam_rec_p)<.0002 and absf(cam_rec_vp)<.001:
+  cam_rec_p=0.;cam_rec_vp=0.
+ cam_rec_y=lerpf(cam_rec_y,0.,1.-exp(-dt*14.))
+ cam_shake=maxf(0.,cam_shake-dt)
+ if bolt_sfx_t>=0.:
+  bolt_sfx_t-=dt
+  if bolt_sfx_t<=0.:
+   bolt_sfx_t=-1.
+   if sfx_bolt and not h.silent_test:sfx_bolt.play()
+ if shell_eject_t>=0.:
+  shell_eject_t-=dt
+  if shell_eject_t<=0.:
+   shell_eject_t=-1.
+   _spawn_shell()
+ if reload_t>=0.:
+  reload_t-=dt
+  if reload_t<=0.:
+   reload_t=-1.
+   _finish_reload()
  if spark_t>0.:
   spark_t-=dt
   if spark_t<=0. and spark_node:spark_node.visible=false
+ if tracer_t>0.:
+  tracer_t-=dt
+  if tracer_t<=0. and tracer_node:tracer_node.visible=false
+ for sh in shells:
+  if sh.t<=0.:continue
+  sh.t-=dt
+  if sh.t<=0.:
+   sh.node.visible=false
+   continue
+  sh.vel.y-=14.5*dt
+  var sp:Vector3=sh.node.position+sh.vel*dt
+  if sp.y<=sh.floor_y:
+   sp.y=sh.floor_y
+   if absf(sh.vel.y)>.4:
+    sh.vel.y=-sh.vel.y*.38
+    sh.vel.x*=.65;sh.vel.z*=.65;sh.avel*=.7
+   else:
+    sh.vel=Vector3.ZERO;sh.avel=Vector3.ZERO
+  sh.node.position=sp
+  sh.node.rotation+=sh.avel*dt
  if ration_hide_t>=0.:
   ration_hide_t-=dt
   if ration_hide_t<=0. and is_instance_valid(ration_node):
@@ -757,7 +1042,7 @@ func update(dt:float):
  _tick_subtitles(dt)
  _tick_cans(dt)
 
- # Update contextual prompt & dynamic aiming crosshair UI
+ # Update contextual prompt & dynamic aiming crosshair / hit-marker / mag UI
  if is_instance_valid(prompt_bg) and is_instance_valid(prompt_lbl):
   var ptxt=""
   if scenic==null and not aiming and h.state=="play":
@@ -769,9 +1054,28 @@ func update(dt:float):
   prompt_lbl.visible=ptxt!=""
   if ptxt!="":prompt_lbl.text=ptxt
  if is_instance_valid(aim_ui):
-  var show_aim=aim_blend>.28 and h.state=="play" and scenic==null
+  var show_aim=(aim_blend>.22 or reload_t>=0.) and yuuri_armed and h.state=="play" and scenic==null
   aim_ui.visible=show_aim
   if show_aim:
    var on_target=not _find_aim_can(h.cam.global_position,-h.cam.global_basis.z.normalized()).is_empty()
    var col=Color(1.,.82,.35,1.) if (on_target or hit_flash>0.) else Color(.95,.98,1.,.88)
-   for r in aim_parts:r.color=col
+   var move_sp=h.stroll.velocity.length() if h.stroll else 0.
+   var gap=8.+clampf(move_sp*2.2,0.,8.)+bloom*15.+(1.-aim_blend)*14.
+   var cx=720.
+   var cy=405.
+   if aim_parts.size()==5:
+    aim_parts[0].color=col
+    aim_parts[1].position=Vector2(cx-gap-11.,cy-1.)
+    aim_parts[2].position=Vector2(cx+gap,cy-1.)
+    aim_parts[3].position=Vector2(cx-1.,cy-gap-11.)
+    aim_parts[4].position=Vector2(cx-1.,cy+gap)
+    for r in aim_parts:
+     r.color=col
+     r.visible=aim_blend>.25
+   var hm_a=clampf(hit_marker_t/.20,0.,1.)
+   for hm in hit_marks:
+    hm.color=Color(1.,.84,.36,hm_a)
+   if is_instance_valid(ammo_lbl):
+    var reserve=h.bag.count_of("ammo") if h.bag else 0
+    ammo_lbl.text="换弹中…" if reload_t>=0. else "%d / %d"%[mag,reserve]
+    ammo_lbl.add_theme_color_override("font_color",Color(1.,.55,.45,1.) if mag==0 and reload_t<0. else h.PAPER)

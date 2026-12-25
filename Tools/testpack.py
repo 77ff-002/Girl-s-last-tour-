@@ -18,7 +18,7 @@ for j in range(n):
  if name.endswith('.gdc') and (src/name[:-1]).exists():continue
  if name.endswith(('.gdshader','.citybin','.citydata')) and (src/name).exists():data=(src/name).read_bytes()
  files[name]=(data,flags)
-for name in ['main','story28','terrace26','qa25','qa24','ride24','marks24','qa23','mount23','qa22','motion22','qa21','companion21','qa20','control20','snow20','journey19','ruins19','qa19','bearing19','walk18','walker18','qa18','kit17','qa17','world','city','pilot','qa15','qa16','works16','running_gear','city_plan','weather','roadside','check09','terrain','drive8','roadcheck','riders','voyage','vessel','qa11','qa12','rainsong']:
+for name in ['main','story28','bag28','terrace26','qa25','qa24','ride24','marks24','qa23','mount23','qa22','motion22','qa21','companion21','qa20','control20','snow20','journey19','ruins19','qa19','bearing19','walk18','walker18','qa18','kit17','qa17','world','city','pilot','qa15','qa16','works16','running_gear','city_plan','weather','roadside','check09','terrain','drive8','roadcheck','riders','voyage','vessel','qa11','qa12','rainsong']:
  p=src/(name+'.gd')
  if p.exists():files[p.name]=(p.read_bytes(),0)
 for n in ['art/linen26.gdshader','art/spray26.gdshader','art/terrace26.gdshader','art/snow24.gdshader','art/snow24.gdshaderinc','art/surface.gdshader','art/drift20.gdshader','art/flakes20.gdshader','cast17.citybin','art/cast17.gdshader','art/ink17.gdshader']:

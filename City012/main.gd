@@ -35,6 +35,7 @@ var hud=true
 var bearing=preload("res://bearing19.gd").new()
 var journey
 var story
+var bag
 var stroll
 var driving=false
 var hold=false
@@ -185,6 +186,7 @@ func unload_world():
   stroll=null
  journey=null
  story=null
+ bag=null
  if city and city.fade and city.fade.is_valid():city.fade.kill()
  if city:city.trip.c=null
  city=null
@@ -231,6 +233,8 @@ func load_city():
  city.init(self)
  story=preload("res://story28.gd").new()
  story.setup(self)
+ bag=preload("res://bag28.gd").new()
+ bag.setup(self)
  audio.rain.volume_db=-80
  audio.wind.volume_db=-4
 
@@ -375,15 +379,16 @@ func menu():
  Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
  clean()
  panel(0,0,1440,810,Color(.015,.043,.06,.84))
- txt("暂停菜单",515,72,44)
- button("回到地图",510,160,420,field,true)
- button("快捷传送选点",510,232,420,day_trips)
- button("打开路线图    Tab",510,304,420,atlas)
- button("回到记录点    R",510,376,420,func():if flying:cancel_flight();reset();if city:city.sync(checkpoint);field())
- button("恢复声音" if muted else "静音",510,448,420,func():toggle_audio();menu())
- button("返回标题",510,520,420,func():if city:city.persist();unload_world();home())
- button("保存并退出",510,592,420,leave)
- txt("F3 世界坐标   ·   F4 复制坐标   ·   G 飞行   ·   Y 天气   ·   T 时间   ·   E 上下车   ·   C 拍照",245,716,17,GOLD,1060)
+ txt("暂停菜单",515,54,44)
+ button("回到地图",510,136,420,field,true)
+ button("行囊背包    N",510,204,420,func():if bag:state="play";bag.open())
+ button("快捷传送选点",510,272,420,day_trips)
+ button("打开路线图    Tab",510,340,420,atlas)
+ button("回到记录点    R",510,408,420,func():if flying:cancel_flight();reset();if city:city.sync(checkpoint);field())
+ button("恢复声音" if muted else "静音",510,476,420,func():toggle_audio();menu())
+ button("返回标题",510,544,420,func():if city:city.persist();unload_world();home())
+ button("保存并退出",510,612,420,leave)
+ txt("N 背包   ·   F 交互/取枪   ·   Q/右键 瞄准   ·   R 换弹   ·   E 上下车   ·   F3/F4 坐标   ·   G 飞行",200,722,17,GOLD,1100)
 
 func toggle_audio():
  muted=not muted
@@ -580,7 +585,8 @@ func _input(e):
    if e.button_index==MOUSE_BUTTON_WHEEL_DOWN:zoom=max(0,zoom-5)
  if e is InputEventMouseMotion:
   if story and story.is_scenic():return
-  var sens=.00245*(1.-zoom*.013)*(.55 if story and story.is_aiming() else 1.)
+  var aim_s=lerpf(1.,.44,story.aim_blend) if story else 1.
+  var sens=.00245*(1.-zoom*.013)*aim_s
   var m=e.screen_relative*sens
   if flying:
    if Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT):orbit-=m.x
@@ -588,7 +594,9 @@ func _input(e):
    fly_pitch=clampf(fly_pitch-m.y,-1.49,1.24)
   else:
    if driving:look-=m.x
-   else:player.rotate_y(-m.x)
+   else:
+    player.rotate_y(-m.x)
+    if story:story.add_aim_sway(m.x,m.y)
    pitch=clampf(pitch-m.y,-1.49,1.49)
 
 func _unhandled_input(e):
@@ -600,6 +608,11 @@ func _unhandled_input(e):
    return
   if state=="supplies":
    if k in [KEY_ESCAPE,KEY_N]:field()
+   return
+  if state=="bag":
+   if k in [KEY_ESCAPE,KEY_N]:
+    if bag:bag.close()
+    else:field()
    return
   if city and state in ["play","atlas"] and k==KEY_F4:
    bearing.copy(self)
@@ -645,7 +658,13 @@ func _unhandled_input(e):
    city.pilot.stop(self,"已切换为手动驾驶")
   if city.trip.climb!="" and k!=KEY_H:return
   if air_time>.1 and k==KEY_F and not flying:return
+  if k==KEY_N and bag and not journey:
+   bag.open()
+   return
   if k==KEY_F and story and story.handle_interact():return
+  if k==KEY_R and not flying and not driving and story and story.yuuri_armed:
+   story.start_reload()
+   return
   if k==KEY_R and gear and gear.overturned and not flying:
    gear.start_righting(self)
    return
@@ -1068,9 +1087,18 @@ func _verify_story28():
  var t3=picked and story.rations_count==1 and hand_seen and not story.ration_node.visible and not story.sub_lbl.visible
  print("STORY_RATION ",t3," count=",story.rations_count," hand_prop=",hand_seen," no_sub=",not story.sub_lbl.visible)
  if not t3:errs+=1
+ # 2b. Verify Backpack system (ration added -> open UI -> use ration -> close UI cleanly!)
+ var r_before=bag.count_of("ration")
+ bag.open()
+ var bag_opened=state=="bag"
+ var used=bag.use_item("ration")
+ bag.close()
+ var bag_ok=r_before==2 and bag_opened and used and bag.count_of("ration")==1 and state=="play"
+ print("STORY_BAG ",bag_ok," before=",r_before," after=",bag.count_of("ration")," hunger=",snappedf(bag.hunger,.1))
+ if not bag_ok:errs+=1
  for i in 60:await get_tree().physics_frame
  # 3. Walk near the Kettenkrad -> press F -> Yuuri takes the real Sculta rifle off the vehicle,
- # camera & control hand off to Yuuri, Chito has NO gun; Yuuri aims, shoots tin can, then returns rifle to bike!
+ # camera & control hand off to Yuuri, Chito has NO gun; Yuuri aims, shoots tin can (consumes mag + tracer + bolt cycle), reloads from bag ammo, then returns rifle!
  player.position=bike.position+Vector3(1.8,.92,0.)
  for i in 6:await get_tree().physics_frame
  var took=story.handle_interact()
@@ -1089,12 +1117,19 @@ func _verify_story28():
   for i in 4:await get_tree().physics_frame
  var can_home=story.cans[2].node.position
  var fired=story.fire()
- var muzzle_ok=stroll.yuuri.muzzle_t>0. and stroll.yuuri.recoil>.5
+ var muzzle_ok=stroll.yuuri.muzzle_t>0. and stroll.yuuri.recoil>.5 and story.tracer_t>0. and story.mag==4
  for i in 25:await get_tree().physics_frame
  var moved=story.cans[2].node.position.distance_to(can_home)
  var t4=fired and muzzle_ok and stroll.yuuri.rifle_node.visible and story.cans_hit==1 and moved>.5 and not story.sub_lbl.visible
- print("STORY_SHOOT ",t4," rifle=",stroll.yuuri.rifle_node.visible," muzzle=",muzzle_ok," hits=",story.cans_hit," can_moved=",snappedf(moved,.02))
+ print("STORY_SHOOT ",t4," mag=",story.mag," muzzle=",muzzle_ok," hits=",story.cans_hit," can_moved=",snappedf(moved,.02))
  if not t4:errs+=1
+ # 3b. Verify R bolt-action reload pulls 1 round from backpack ammo and refills mag to 5/5!
+ var ammo_pre=bag.count_of("ammo")
+ var started_rl=story.start_reload()
+ for i in 95:await get_tree().physics_frame
+ var rl_ok=started_rl and story.mag==5 and bag.count_of("ammo")==ammo_pre-1
+ print("STORY_RELOAD ",rl_ok," mag=",story.mag," ammo=",bag.count_of("ammo"),"/",ammo_pre)
+ if not rl_ok:errs+=1
  # Return rifle to Kettenkrad & verify control returns to Chito and BikeRifle reappears!
  story.toggle_aim()
  player.position=bike.position+Vector3(1.8,.92,0.)
