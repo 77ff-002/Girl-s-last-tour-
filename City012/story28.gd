@@ -66,7 +66,7 @@ var hit_flash=0.
 const BEATS=[
  {
   "id":"ep1_starry_sky",
-  "pos":Vector3(468.,152.3,1143.),
+  "pos":Vector3(400.,152.,1105.),
   "radius":12.,
   "light":2, # Weather.Light.NIGHT (Starry Night Sky)
   "scenic":{

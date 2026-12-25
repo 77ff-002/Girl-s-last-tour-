@@ -975,9 +975,9 @@ func city_start(fresh=false,short_trip=false,selection=11,trek=false):
 
 func story_demo():
  city_start(true,false,0)
- # Spawn just inside the tunnel portal so driving forward immediately emerges into "星空"!
- checkpoint=Vector3(493.5,153.6,1161.9)
- last_yaw=atan2(25.5,18.9)
+ # Spawn near the end of the exit bridge facing straight out onto the open snowfield!
+ checkpoint=Vector3(432.9,152.1,1116.1)
+ last_yaw=atan2(32.9,11.1)
  reset()
  city.sync(checkpoint)
 
@@ -1019,9 +1019,9 @@ func _verify_story28():
  var errs=0
  city_start(true,false,0)
  for i in 12:await get_tree().physics_frame
- # 1. Starry Sky scenic camera right outside tunnel mouth (468, 152.3, 1143) + NIGHT + giant "星  空" + ZERO preset subtitles!
- checkpoint=Vector3(468.,152.3,1143.)
- last_yaw=atan2(25.5,18.9)
+ # 1. Starry Sky scenic camera right at the end of the exit bridge (400, 152, 1105) + NIGHT + giant "星  空" + ZERO preset subtitles!
+ checkpoint=Vector3(400.,152.,1105.)
+ last_yaw=atan2(32.9,11.1)
  reset()
  city.sync(checkpoint)
  for i in 120:await get_tree().physics_frame
