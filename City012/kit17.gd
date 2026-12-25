@@ -41,8 +41,60 @@ static func load_parts():
   mesh.surface_set_material(0,mat)
   library[key]=mesh
   if key=="y_coat" or key=="c_coat":split_seat(key,arrays,mat)
+  elif key=="baggage":split_baggage(arrays,mat)
   materials.append(mat)
  print("CAST17 ",library.size()," Sculta meshes")
+
+# Split the Sculta Type 38 rifle (v[6904..7279]) cleanly off the Kettenkrad baggage rack
+# so Yuuri can physically remove it from the vehicle and hold the exact same model in her hands!
+static func split_baggage(arrays,mat):
+ const SPLIT_V=6904
+ var idx:PackedInt32Array=arrays[Mesh.ARRAY_INDEX]
+ var pack_idx=PackedInt32Array()
+ var rack_idx=PackedInt32Array()
+ for j in range(0,idx.size(),3):
+  var a=idx[j]
+  var b=idx[j+1]
+  var c=idx[j+2]
+  if a>=SPLIT_V and b>=SPLIT_V and c>=SPLIT_V:
+   rack_idx.append(a);rack_idx.append(b);rack_idx.append(c)
+  else:
+   pack_idx.append(a);pack_idx.append(b);pack_idx.append(c)
+ var pack_arr=arrays.duplicate()
+ pack_arr[Mesh.ARRAY_INDEX]=pack_idx
+ var pack_mesh=ArrayMesh.new()
+ pack_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,pack_arr)
+ pack_mesh.surface_set_material(0,mat)
+ library["baggage"]=pack_mesh
+ var rack_arr=arrays.duplicate()
+ rack_arr[Mesh.ARRAY_INDEX]=rack_idx
+ var rack_mesh=ArrayMesh.new()
+ rack_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,rack_arr)
+ rack_mesh.surface_set_material(0,mat)
+ library["rifle_rack"]=rack_mesh
+ # Build hand-space Type 38 rifle mesh: trigger/grip at (0,0,0), barrel along +Z (muzzle ~+0.87m), top sights along +Y!
+ var src_v:PackedVector3Array=arrays[Mesh.ARRAY_VERTEX]
+ var src_n:PackedVector3Array=arrays[Mesh.ARRAY_NORMAL]
+ var pivot=Vector3(-.454,.88,-1.21)
+ var fwd_src=Vector3(0.,.9980,.0632).normalized()
+ var up_src=Vector3(0.,-.0632,.9980).normalized()
+ var left_src=up_src.cross(fwd_src).normalized()
+ var rot=Basis(left_src,up_src,fwd_src).transposed()
+ var hv=PackedVector3Array()
+ var hn=PackedVector3Array()
+ hv.resize(src_v.size())
+ hn.resize(src_n.size())
+ for i in src_v.size():
+  hv[i]=rot*(src_v[i]-pivot)
+  hn[i]=(rot*src_n[i]).normalized()
+ var hand_arr=arrays.duplicate()
+ hand_arr[Mesh.ARRAY_VERTEX]=hv
+ hand_arr[Mesh.ARRAY_NORMAL]=hn
+ hand_arr[Mesh.ARRAY_INDEX]=rack_idx
+ var hand_mesh=ArrayMesh.new()
+ hand_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,hand_arr)
+ hand_mesh.surface_set_material(0,mat)
+ library["rifle_hand"]=hand_mesh
 # The seated Sculta export stores separate watertight pieces in order.
 # Keep the original triangle lists for the shelter and split only the bike rig.
 static func split_seat(key,arrays,mat):
@@ -97,6 +149,8 @@ static func instantiate():
  var rig=node(null,Vector3.ZERO,"Kettenkrad")
  mount(rig,"chassis")
  mount(rig,"baggage")
+ var bike_rifle=mount(rig,"rifle_rack")
+ bike_rifle.name="BikeRifle"
  var fork=node(rig,Vector3(0,1.08,.970),"Fork")
  mount(fork,"fork")
  mount(node(fork,Vector3.ZERO,"Slider"),"slider")

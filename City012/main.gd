@@ -247,6 +247,7 @@ func shape():
 func reset():
  if riders:riders.ride.reset()
  if journey:journey.cancel()
+ if story:story.return_rifle_immediate()
  if stroll:stroll.stop()
  clear_drop()
  flying=false
@@ -426,6 +427,7 @@ func use_car():
   if gear and gear.overturned:
    gear.start_righting(self)
    return
+  if story and story.yuuri_armed:story.return_rifle_to_bike()
   if stroll and stroll.active:stroll.mounting.ask(stroll)
   else:take_seat()
  else:say("靠近车身再按 E")
@@ -782,7 +784,7 @@ func _physics_process(dt):
    air_time=.0001
    jump_buffer=0.
    coyote=0.
-   if stroll and stroll.active:stroll.chito.trigger_jump()
+   if stroll and stroll.active:stroll.active_walker().trigger_jump()
    if not silent_test:audio.step.play()
   vy=maxf(-FALL_LIMIT,vy-19.*dt)
   player.floor_snap_length=0. if airborne else .38
@@ -1054,7 +1056,16 @@ func _verify_story28():
  print("STORY_RATION ",t3," count=",story.rations_count," hand_prop=",hand_seen," no_sub=",not story.sub_lbl.visible)
  if not t3:errs+=1
  for i in 60:await get_tree().physics_frame
- # 3. Raise Type 38 Rifle, aim crosshair directly at tin can #2, fire & verify physical ballistic launch!
+ # 3. Walk near the Kettenkrad -> press F -> Yuuri takes the real Sculta rifle off the vehicle,
+ # camera & control hand off to Yuuri, Chito has NO gun; Yuuri aims, shoots tin can, then returns rifle to bike!
+ player.position=bike.position+Vector3(1.8,.92,0.)
+ for i in 6:await get_tree().physics_frame
+ var took=story.handle_interact()
+ for i in 30:await get_tree().physics_frame
+ var bike_r=bike.find_child("BikeRifle",true,false)
+ var swap_ok=took and story.yuuri_armed and stroll.control_yuuri and stroll.yuuri.has_rifle and stroll.yuuri.rifle_node.visible and bike_r!=null and not bike_r.visible and stroll.chito.rifle_node==null
+ print("STORY_YUURI_RIFLE ",swap_ok," armed=",story.yuuri_armed," ctrl_yu=",stroll.control_yuuri," bike_hidden=",bike_r!=null and not bike_r.visible," chito_no_gun=",stroll.chito.rifle_node==null)
+ if not swap_ok:errs+=1
  story.toggle_aim()
  for i in 25:await get_tree().physics_frame
  var can_p=story.cans[2].node.global_position+Vector3(0.,.11,0.)
@@ -1065,11 +1076,20 @@ func _verify_story28():
   for i in 4:await get_tree().physics_frame
  var can_home=story.cans[2].node.position
  var fired=story.fire()
- var muzzle_ok=stroll.chito.muzzle_t>0. and stroll.chito.recoil>.5
+ var muzzle_ok=stroll.yuuri.muzzle_t>0. and stroll.yuuri.recoil>.5
  for i in 25:await get_tree().physics_frame
  var moved=story.cans[2].node.position.distance_to(can_home)
- var t4=fired and muzzle_ok and stroll.chito.rifle_node.visible and story.cans_hit==1 and moved>.5 and not story.sub_lbl.visible
- print("STORY_SHOOT ",t4," rifle=",stroll.chito.rifle_node.visible," muzzle=",muzzle_ok," hits=",story.cans_hit," can_moved=",snappedf(moved,.02))
+ var t4=fired and muzzle_ok and stroll.yuuri.rifle_node.visible and story.cans_hit==1 and moved>.5 and not story.sub_lbl.visible
+ print("STORY_SHOOT ",t4," rifle=",stroll.yuuri.rifle_node.visible," muzzle=",muzzle_ok," hits=",story.cans_hit," can_moved=",snappedf(moved,.02))
  if not t4:errs+=1
+ # Return rifle to Kettenkrad & verify control returns to Chito and BikeRifle reappears!
+ story.toggle_aim()
+ player.position=bike.position+Vector3(1.8,.92,0.)
+ for i in 10:await get_tree().physics_frame
+ var put_back=story.handle_interact()
+ for i in 20:await get_tree().physics_frame
+ var back_ok=put_back and not story.yuuri_armed and not stroll.control_yuuri and not stroll.yuuri.has_rifle and bike_r.visible
+ print("STORY_RETURN_RIFLE ",back_ok," bike_vis=",bike_r.visible," ctrl_yu=",stroll.control_yuuri)
+ if not back_ok:errs+=1
  print("STORY28 ERRORS ",errs)
  leave()

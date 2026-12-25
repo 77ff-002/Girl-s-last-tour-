@@ -51,6 +51,11 @@ var stand=1.
 var watch=0.
 var interest_pitch=0.
 # Story & action animation state (0 when inactive -> zero impact on GAIT25!).
+# Canon: Chito picks up rations; ONLY Yuuri handles & shoots the Type 38 Rifle!
+var has_rifle=false
+var carry_w=0.
+var grab_t=-1.
+var grab_yaw=0.
 var aim_w=0.
 var aim_pitch=0.
 var aim_yaw=0.
@@ -108,42 +113,24 @@ func build(parent,second):
  mat.render_priority=115
  shade.material_override=mat
  root.add_child(shade)
- if not yu:
-  _build_action_props()
+ if yu:
+  _build_rifle_prop()
+ else:
+  _build_ration_prop()
 
-func _build_action_props():
- # Stylized Type 38 Rifle (wood stock + dark steel barrel/receiver/bolt + muzzle flash).
+func _build_rifle_prop():
+ # Mount the REAL Sculta Type 38 Rifle mesh split off the Kettenkrad rack (matching toon shading & ink outline!).
  rifle_node=Node3D.new()
  rifle_node.name="Arisaka38"
  body.add_child(rifle_node)
- var wood=StandardMaterial3D.new()
- wood.albedo_color=Color("6e472b")
- wood.roughness=.86
- var metal=StandardMaterial3D.new()
- metal.albedo_color=Color("262d32")
- metal.roughness=.55
- metal.metallic=.42
- for row in [
-  [Vector3(.036,.072,.30),Vector3(0.,-.012,-.16),wood],
-  [Vector3(.034,.048,.58),Vector3(0.,.006,.24),wood],
-  [Vector3(.028,.034,.18),Vector3(0.,.030,.05),metal],
-  [Vector3(.018,.018,.78),Vector3(0.,.032,.46),metal],
-  [Vector3(.052,.014,.014),Vector3(-.024,.032,.04),metal],
-  [Vector3(.008,.024,.014),Vector3(0.,.046,.82),metal],
- ]:
-  var m=MeshInstance3D.new()
-  var b=BoxMesh.new()
-  b.size=row[0]
-  m.mesh=b
-  m.position=row[1]
-  m.material_override=row[2]
-  rifle_node.add_child(m)
+ var rmesh=K.mount(rifle_node,"rifle_hand")
+ rmesh.name="RifleMesh"
  flash_node=MeshInstance3D.new()
  var fm=SphereMesh.new()
  fm.radius=.068
  fm.height=.22
  flash_node.mesh=fm
- flash_node.position=Vector3(0.,.032,.92)
+ flash_node.position=Vector3(0.,.035,.91)
  flash_node.rotation.x=PI*.5
  var fmat=StandardMaterial3D.new()
  fmat.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
@@ -155,7 +142,9 @@ func _build_action_props():
  flash_node.visible=false
  rifle_node.add_child(flash_node)
  rifle_node.visible=false
- # Physical 3D ration prop attached to right hand during pickup animation!
+
+func _build_ration_prop():
+ # Physical 3D ration prop attached to Chito's right hand during pickup animation!
  hand_ration=load("res://props/Rations.glb").instantiate()
  hand_ration.scale=Vector3.ONE*.85
  hand_ration.position=Vector3(0.,-.04,.06)
@@ -165,6 +154,10 @@ func _build_action_props():
 func trigger_pickup(yaw_rad):
  pickup_t=0.
  pickup_yaw=yaw_rad
+
+func trigger_grab_rifle(yaw_rad):
+ grab_t=0.
+ grab_yaw=yaw_rad
 
 func trigger_fire():
  recoil=1.
@@ -207,6 +200,10 @@ func reset(p,yaw):
  stand=1.
  watch=0.
  interest_pitch=0.
+ has_rifle=false
+ carry_w=0.
+ grab_t=-1.
+ grab_yaw=yaw
  aim_w=0.
  aim_pitch=0.
  aim_yaw=yaw
@@ -396,21 +393,33 @@ func arm(j,t,adjust):
     target_h=hand.lerp(brace_l,bend_w*.85).lerp(cup_l,hold_w*.9)
    hand=hand.lerp(target_h,clampf(pk_w,0.,1.))
    action_ik=maxf(action_ik,pk_w)
- if not yu and aim_w>.01:
-  var pivot_sh=Vector3(-.08,.41,.05)
-  var kick=recoil*.058
-  var aim_rot=Basis(Vector3.RIGHT,-aim_pitch-recoil*.14)
-  var local_r=pivot_sh+aim_rot*(Vector3(-.065,.025,.165-kick))
-  var local_l=pivot_sh+aim_rot*(Vector3(-.005,.010,.465-kick))
-  _grip_r=local_r
-  _grip_l=local_l
-  hand=hand.lerp(local_r if j==0 else local_l,aim_w)
-  action_ik=maxf(action_ik,aim_w)
- if (yu and j==1) or not yu:
+ if yu and (carry_w>.01 or aim_w>.01 or grab_t>=0.):
+  # Yuuri's Type 38 rifle IK: casual two-handed carry across front -> smooth raise to cheek-weld aim!
+  var walk_bob_h=.018*sin(phase*TAU*2.)*blend
+  var carry_r=Vector3(-.17,.22+walk_bob_h,.20)
+  var carry_l=Vector3(.13,.29+walk_bob_h,.37)
+  var pivot_sh=Vector3(-.08,.44,.05)
+  var kick=recoil*.062
+  var aim_rot=Basis(Vector3.RIGHT,-aim_pitch-recoil*.15)
+  var aim_r=pivot_sh+aim_rot*(Vector3(-.065,.025,.165-kick))
+  var aim_l=pivot_sh+aim_rot*(Vector3(-.005,.010,.475-kick))
+  var rifle_r=carry_r.lerp(aim_r,aim_w)
+  var rifle_l=carry_l.lerp(aim_l,aim_w)
+  var rw=maxf(carry_w,aim_w)
+  if grab_t>=0.:
+   var gw=smoothstep(0.,.25,grab_t)*(1.-smoothstep(.45,.72,grab_t))
+   rifle_r=rifle_r.lerp(Vector3(-.10,.48,.42),gw)
+   rifle_l=rifle_l.lerp(Vector3(.08,.42,.38),gw*.7)
+   rw=maxf(rw,gw)
+  _grip_r=rifle_r
+  _grip_l=rifle_l
+  hand=hand.lerp(rifle_r if j==0 else rifle_l,rw)
+  action_ik=maxf(action_ik,rw)
+ if (yu and (j==1 or action_ik>.01)) or not yu:
   var v=hand-shoulder
   var pole_dir=Vector3(s*(.64 if yu else .55),-1.,-.26)
-  if not yu and aim_w>.05:
-   pole_dir=Vector3(-.45,-.85,-.18) if j==0 else Vector3(.18,-1.,-.10)
+  if yu and (carry_w>.05 or aim_w>.05):
+   pole_dir=Vector3(-.46,-.84,-.20) if j==0 else Vector3(.22,-1.,-.12)
   var pole=pole_dir.slide(v.normalized()).normalized()
   var bent=shoulder+v*.5+pole*sqrt(maxf(.0004,.239*.239-v.length_squared()*.25))
   elbow=elbow.lerp(bent,maxf(action_ik,maxf(custom,maxf(warm,maxf(wave_back,parcel)))))
@@ -423,19 +432,20 @@ func arm(j,t,adjust):
   a[2].rotation.x=lerp_angle(a[2].rotation.x,-1.74 if yu else -2.44,warm)
   a[2].rotation.x=lerp_angle(a[2].rotation.x,-2.94,wave_back)
   a[2].rotation.x=lerp_angle(a[2].rotation.x,-.42,parcel)
- if not yu and aim_w>.01:
-  a[2].rotation.x=lerp_angle(a[2].rotation.x,-1.55-aim_pitch,aim_w)
-  a[2].rotation.y=lerp_angle(a[2].rotation.y,0.,aim_w)
+ if yu and (carry_w>.01 or aim_w>.01):
+  var rw2=maxf(carry_w,aim_w)
+  a[2].rotation.x=lerp_angle(a[2].rotation.x,-1.55-aim_pitch*aim_w,rw2)
+  a[2].rotation.y=lerp_angle(a[2].rotation.y,0.,rw2)
  if custom>.0:
   a[2].rotation.x=lerp_angle(a[2].rotation.x,-1.81 if motion.cuff>0. else -2.69,custom)
   a[2].rotation.z=lerpf(a[2].rotation.z,-.38*s,custom)
- if not yu and j==1 and rifle_node:
-  rifle_node.visible=aim_w>.12
+ if yu and j==1 and rifle_node:
+  rifle_node.visible=has_rifle and maxf(carry_w,aim_w)>.10
   if rifle_node.visible:
    var rdir=(_grip_l-_grip_r).normalized()
    var r_up=Vector3.UP.slide(rdir).normalized()
    var r_right=r_up.cross(rdir).normalized()
-   rifle_node.transform=Transform3D(Basis(r_right,r_up,rdir),_grip_r+rdir*.06)
+   rifle_node.transform=Transform3D(Basis(r_right,r_up,rdir),_grip_r+rdir*.05)
    if flash_node:
     flash_node.visible=muzzle_t>0.
     if flash_node.visible:
@@ -463,20 +473,28 @@ func tick(scene,p,buddy,dt,t,grounded):
  if pickup_t>=0.:
   pickup_t+=dt
   if pickup_t>1.48:pickup_t=-1.
+ if grab_t>=0.:
+  grab_t+=dt
+  if grab_t>.74:grab_t=-1.
+ carry_w=move_toward(carry_w,1. if yu and has_rifle else 0.,dt*6.5)
  recoil=move_toward(recoil,0.,dt*6.2)
  muzzle_t=maxf(0.,muzzle_t-dt)
  cheer_t=maxf(0.,cheer_t-dt)
  var st=scene.h.story
  sky_gaze=lerpf(sky_gaze,st.sky_gaze if st else 0.,1.-exp(-dt*5.))
- var inspecting=yu and scene.h.journey and scene.h.journey.wait>0.
- var joint_look=scene.brain.watching and not yu and speed<.18
- var looking=(yu or joint_look) and scene.brain.gaze!=null
+ var is_player_ctrl=(yu and scene.control_yuuri) or (not yu and not scene.control_yuuri)
+ var inspecting=yu and not scene.control_yuuri and scene.h.journey and scene.h.journey.wait>0.
+ var joint_look=scene.brain.watching and not yu and not scene.control_yuuri and speed<.18
+ var looking=(yu or joint_look) and not scene.control_yuuri and scene.brain.gaze!=null
  watch=move_toward(watch,1. if looking else 0.,dt*4.5)
- point=move_toward(point,1. if inspecting or (yu and scene.brain.pointing) else 0.,dt*4.)
+ point=move_toward(point,1. if inspecting or (yu and not scene.control_yuuri and scene.brain.pointing) else 0.,dt*4.)
  if not yu and pickup_t>=0.:
   root.rotation.y=rotate_toward(root.rotation.y,pickup_yaw,dt*10.)
   turn=lerpf(turn,0.,smooth)
- elif not yu and aim_w>.15:
+ elif yu and grab_t>=0.:
+  root.rotation.y=rotate_toward(root.rotation.y,grab_yaw,dt*10.)
+  turn=lerpf(turn,0.,smooth)
+ elif yu and aim_w>.15:
   root.rotation.y=rotate_toward(root.rotation.y,aim_yaw,dt*18.)
   turn=lerpf(turn,0.,smooth)
  elif looking and speed<.18 and yu:
@@ -486,15 +504,15 @@ func tick(scene,p,buddy,dt,t,grounded):
  elif inspecting:
   var toward=scene.h.journey.interest.pos-p
   root.rotation.y=rotate_toward(root.rotation.y,atan2(toward.x,toward.z),dt*5.)
- elif yu and speed<.18:
-  var heading=scene.chito.root.rotation.y
+ elif not is_player_ctrl and speed<.18:
+  var leader_yaw=scene.yuuri.root.rotation.y if scene.control_yuuri else scene.chito.root.rotation.y
   var near=buddy-p
-  var aim=lerp_angle(heading,atan2(near.x,near.z),.39)
-  root.rotation.y=rotate_toward(root.rotation.y,aim,dt*2.6)
+  var aim=lerp_angle(leader_yaw,atan2(near.x,near.z),.72 if scene.control_yuuri else .39)
+  root.rotation.y=rotate_toward(root.rotation.y,aim,dt*3.2)
   turn=lerpf(turn,0.,smooth)
  elif speed>.10:
   var travel=d
-  if yu and not scene.brain.busy() and scene.pace<.18 and not (scene.h.journey and scene.h.journey.interest):travel=(buddy-p).slide(Vector3.UP)
+  if not is_player_ctrl and not scene.brain.busy() and scene.pace<.18 and not (scene.h.journey and scene.h.journey.interest):travel=(buddy-p).slide(Vector3.UP)
   var change=angle_difference(root.rotation.y,atan2(travel.x,travel.z))
   turn=lerpf(turn,clampf(change,-1.,1.),smooth)
   var rate=lerpf(10.,16.5,smoothstep(.62,2.35,absf(change)))
@@ -537,7 +555,7 @@ func tick(scene,p,buddy,dt,t,grounded):
  freeze=lerpf(freeze,cold,1.-exp(-dt*2.))
  var takes=yu and scene.h.journey and scene.h.journey.carrying!=null
  parcel=move_toward(parcel,float(takes),dt*5.)
- var occupied=inspecting or looking or takes or (yu and scene.h.journey and scene.h.journey.interest!=null)
+ var occupied=inspecting or looking or takes or (yu and (has_rifle or grab_t>=0. or (scene.h.journey and scene.h.journey.interest!=null)))
  motion.update(self,scene,speed,buddy,dt,grounded,occupied)
  step_foot=0 if phase<.5 else 1
  if motion.stop>.06:
@@ -580,7 +598,7 @@ func tick(scene,p,buddy,dt,t,grounded):
  trunk+=blend*((.018 if yu else .028)+(.052 if yu else .062)*sprint+(.018 if yu else .014)*sin(support-.31))
  var twist=(.135+.095*sprint) if yu else (.095+.082*sprint)
  var roll_body=(.056+.028*sprint) if yu else (.028+.022*sprint)
- body.rotation=Vector3(trunk,-twist*cos(beat-.24)*blend+.03*sway+(aim_w*.26 if not yu else 0.),
+ body.rotation=Vector3(trunk,-twist*cos(beat-.24)*blend+.03*sway+(aim_w*.26 if yu else 0.),
    -.032*sway+roll_body*transfer-(.105 if yu else .084)*turn)
  bag.scale=Vector3.ONE
  hem.scale.y=1.
@@ -623,7 +641,7 @@ func tick(scene,p,buddy,dt,t,grounded):
  if sky_gaze>.01:
   head.rotation.x=lerpf(head.rotation.x,-.50,sky_gaze)
   head.rotation.y=lerpf(head.rotation.y,0.,sky_gaze)
- if not yu and aim_w>.01:
+ if yu and aim_w>.01:
   head.rotation.x=lerpf(head.rotation.x,-aim_pitch*.80+.05-recoil*.06,aim_w)
   head.rotation.y=lerpf(head.rotation.y,-.24,aim_w)
   head.rotation.z=lerpf(head.rotation.z,-.11,aim_w)

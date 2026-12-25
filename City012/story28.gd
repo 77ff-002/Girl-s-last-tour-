@@ -27,7 +27,9 @@ var scenic_cam_pos=Vector3.ZERO
 var scenic_look_pt=Vector3.ZERO
 var sky_gaze=0.
 
-# On-foot Type 38 rifle aiming & shooting state.
+# On-foot Type 38 rifle state (Canon: rifle is racked on Kettenkrad; ONLY Yuuri takes & fires it!).
+var yuuri_armed=false
+var bike_rifle=null
 var aiming=false
 var aim_toggle=false
 var aim_blend=0.
@@ -86,6 +88,7 @@ const BEATS=[
 func setup(host):
  h=host
  disabled="--map-check" in OS.get_cmdline_user_args() and not ("--story28" in OS.get_cmdline_user_args())
+ bike_rifle=h.bike.find_child("BikeRifle",true,false) if h.bike else null
  root=Node3D.new()
  root.name="Story28"
  h.world.add_child(root)
@@ -434,12 +437,69 @@ func _check_triggers():
 
 func _can_pickup_ration()->bool:
  if not camp_built or ration_taken or not is_instance_valid(ration_node):return false
- if h.driving or not h.stroll or not h.stroll.active or h.stroll.chito.pickup_t>=0.:return false
+ if h.driving or yuuri_armed or not h.stroll or not h.stroll.active or h.stroll.chito.pickup_t>=0.:return false
  return h.player.position.distance_to(ration_pos)<2.5
+
+func _near_bike_rack()->bool:
+ if h.driving or h.flying or not h.bike or not h.stroll or not h.stroll.active:return false
+ if h.stroll.chito.pickup_t>=0. or h.stroll.age<.84:return false
+ return h.player.position.distance_to(h.bike.position)<3.8
+
+func _can_take_rifle()->bool:
+ return not yuuri_armed and _near_bike_rack()
+
+func _can_return_rifle()->bool:
+ return yuuri_armed and _near_bike_rack()
 
 func _can_reset_cans()->bool:
  if not camp_built or cans_hit<=0 or h.driving or not h.stroll or not h.stroll.active:return false
  return h.player.position.distance_to(can_prompt_pos)<2.7
+
+func _set_bike_rifle_visible(vis:bool):
+ if not is_instance_valid(bike_rifle) and h.bike:
+  bike_rifle=h.bike.find_child("BikeRifle",true,false)
+ if is_instance_valid(bike_rifle):
+  bike_rifle.visible=vis
+
+func take_rifle_as_yuuri():
+ if yuuri_armed or not h.stroll or not h.stroll.active:return
+ yuuri_armed=true
+ aiming=false
+ aim_toggle=false
+ _set_bike_rifle_visible(false)
+ var to_bike=(h.bike.position-h.stroll.yuuri.root.position).slide(Vector3.UP)
+ var yaw=atan2(to_bike.x,to_bike.z) if to_bike.length()>.05 else h.stroll.yuuri.root.rotation.y
+ h.stroll.yuuri.has_rifle=true
+ h.stroll.yuuri.trigger_grab_rifle(yaw)
+ h.stroll.set_control_yuuri(true)
+ if sfx_pick and not h.silent_test:sfx_pick.play()
+
+func return_rifle_to_bike():
+ if not yuuri_armed:return
+ yuuri_armed=false
+ aiming=false
+ aim_toggle=false
+ _set_bike_rifle_visible(true)
+ if h.stroll and h.stroll.active:
+  var to_bike=(h.bike.position-h.stroll.yuuri.root.position).slide(Vector3.UP)
+  var yaw=atan2(to_bike.x,to_bike.z) if to_bike.length()>.05 else h.stroll.yuuri.root.rotation.y
+  h.stroll.yuuri.has_rifle=false
+  h.stroll.yuuri.aim_w=0.
+  h.stroll.yuuri.trigger_grab_rifle(yaw)
+  h.stroll.set_control_yuuri(false)
+ if sfx_pick and not h.silent_test:sfx_pick.play()
+
+func return_rifle_immediate():
+ if not yuuri_armed:return
+ yuuri_armed=false
+ aiming=false
+ aim_toggle=false
+ aim_blend=0.
+ _set_bike_rifle_visible(true)
+ if h.stroll:
+  h.stroll.yuuri.has_rifle=false
+  h.stroll.yuuri.aim_w=0.
+  h.stroll.control_yuuri=false
 
 func handle_interact()->bool:
  if disabled or scenic!=null:return false
@@ -457,6 +517,12 @@ func handle_interact()->bool:
   if h.journey:
    h.journey.bag[0]=mini(h.journey.BAG,h.journey.bag[0]+1)
   return true
+ if _can_return_rifle():
+  return_rifle_to_bike()
+  return true
+ if _can_take_rifle():
+  take_rifle_as_yuuri()
+  return true
  if _can_reset_cans():
   reset_cans()
   return true
@@ -464,16 +530,18 @@ func handle_interact()->bool:
 
 func toggle_aim():
  if disabled or scenic!=null or h.driving or h.flying or not h.stroll or not h.stroll.active:return
- if h.stroll.chito.pickup_t>=0.:return
+ if not yuuri_armed:
+  if _can_take_rifle():
+   take_rifle_as_yuuri()
+  return
  aim_toggle=not aim_toggle
  aiming=aim_toggle
 
 func set_hold_aim(down:bool):
- if disabled or scenic!=null or h.driving or h.flying or not h.stroll or not h.stroll.active:
+ if disabled or scenic!=null or h.driving or h.flying or not yuuri_armed or not h.stroll or not h.stroll.active:
   aiming=false
   aim_toggle=false
   return
- if h.stroll.chito.pickup_t>=0.:return
  if down:
   aiming=true
  else:
@@ -497,10 +565,10 @@ func _find_aim_can(ray_origin:Vector3,ray_dir:Vector3)->Dictionary:
  return best_c
 
 func fire()->bool:
- if disabled or scenic!=null or not aiming or aim_blend<.45 or fire_cd>0.:return false
+ if disabled or scenic!=null or not yuuri_armed or not aiming or aim_blend<.45 or fire_cd>0.:return false
  if h.driving or not h.stroll or not h.stroll.active:return false
  fire_cd=.52
- h.stroll.chito.trigger_fire()
+ h.stroll.yuuri.trigger_fire()
  if sfx_gun and not h.silent_test:sfx_gun.play()
  var origin=h.cam.global_position
  var dir=-h.cam.global_basis.z.normalized()
@@ -519,7 +587,6 @@ func fire()->bool:
   if sfx_ding and not h.silent_test:
    sfx_ding.pitch_scale=randf_range(.94,1.12)
    sfx_ding.play()
-  h.stroll.yuuri.trigger_cheer(1.8)
   if not was_hit:
    cans_hit+=1
  return true
@@ -624,13 +691,13 @@ func apply_camera(dt:float):
   h.cam.fov=lerpf(scenic_start_fov if scenic_t<ease_in else h.cam.fov,56.,w)
   return
 
- # 2. Smooth Over-The-Right-Shoulder Aiming Camera when holding Type 38 Rifle on foot!
- if aim_blend>.01 and not h.driving and h.stroll and h.stroll.active:
-  var p=h.stroll.chito.root.position
+ # 2. Smooth Over-The-Right-Shoulder Aiming Camera on Yuuri when aiming Type 38 Rifle!
+ if aim_blend>.01 and yuuri_armed and not h.driving and h.stroll and h.stroll.active:
+  var p=h.stroll.yuuri.root.position
   var yaw=h.player.rotation.y
   var pit=clampf(h.pitch,-.95,1.05)
   var aim_basis=Basis(Vector3.UP,yaw)*Basis(Vector3.RIGHT,pit)
-  var pivot=p+Vector3.UP*1.36+aim_basis.x*.52
+  var pivot=p+Vector3.UP*1.42+aim_basis.x*.52
   var desired=pivot+aim_basis.z*2.05
   var space=h.get_world_3d().direct_space_state
   var hit=space.intersect_ray(PhysicsRayQueryParameters3D.create(pivot,desired,3,[h.player.get_rid()]))
@@ -641,11 +708,15 @@ func apply_camera(dt:float):
   h.cam.global_position=h.cam.global_position.lerp(desired,w)
   h.cam.global_basis=Basis(q0.slerp(q1,w))
   h.cam.fov=lerpf(h.cam.fov,42.,w)
-  h.stroll.chito.root.visible=true
+  h.stroll.yuuri.root.visible=true
 
 func update(dt:float):
  if disabled:return
  if h.driving or h.flying or h.state!="play" or not h.stroll or not h.stroll.active:
+  if yuuri_armed:return_rifle_immediate()
+  aiming=false
+  aim_toggle=false
+ if not yuuri_armed:
   aiming=false
   aim_toggle=false
  aim_blend=move_toward(aim_blend,1. if aiming else 0.,dt*6.5)
@@ -660,9 +731,9 @@ func update(dt:float):
    ration_node.visible=false
    ration_hide_t=-1.
  if h.stroll and h.stroll.active:
-  h.stroll.chito.aim_w=aim_blend
-  h.stroll.chito.aim_pitch=clampf(h.pitch,-.95,1.05)
-  h.stroll.chito.aim_yaw=h.player.rotation.y+PI
+  h.stroll.yuuri.aim_w=aim_blend
+  h.stroll.yuuri.aim_pitch=clampf(h.pitch,-.95,1.05)
+  h.stroll.yuuri.aim_yaw=h.player.rotation.y+PI
  _check_triggers()
  _tick_scenic(dt)
  _tick_subtitles(dt)
@@ -673,6 +744,8 @@ func update(dt:float):
   var ptxt=""
   if scenic==null and not aiming and h.state=="play":
    if _can_pickup_ration():ptxt="F   捡起干粮"
+   elif _can_return_rifle():ptxt="F   把枪放回车上"
+   elif _can_take_rifle():ptxt="F   尤莉从车上取枪"
    elif _can_reset_cans():ptxt="F   重新摆好罐子"
   prompt_bg.visible=ptxt!=""
   prompt_lbl.visible=ptxt!=""

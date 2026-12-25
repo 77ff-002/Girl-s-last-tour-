@@ -32,6 +32,30 @@ var hide_until_landed=false
 var basin_view=false
 var land_slow=0.
 var foot_sound
+var control_yuuri=false
+var swap_t=1.
+var swap_from=Vector3.ZERO
+
+func active_walker():
+ return yuuri if control_yuuri else chito
+
+func set_control_yuuri(enable:bool):
+ if not active or control_yuuri==enable:return
+ swap_from=h.cam.global_position
+ swap_t=0.
+ var new_leader=yuuri if enable else chito
+ var new_partner=chito if enable else yuuri
+ var lp=new_leader.root.position
+ var pp=new_partner.root.position
+ control_yuuri=enable
+ h.player.position=lp+Vector3.UP*.925
+ h.player.velocity=Vector3.ZERO
+ velocity=Vector3.ZERO
+ follower=pp
+ offset=Vector3.ZERO
+ track=[pp,lp]
+ remain=pp.distance_to(lp)
+ brain.reset()
 
 func setup(host):
  h=host
@@ -146,12 +170,17 @@ func place(p,b,yaw):
  offset=Vector3.ZERO
  chito.reset(p,yaw)
  yuuri.reset(b,yaw)
+ control_yuuri=false
+ swap_t=1.
  hide_until_landed=false
 
 func stop():
  if not active:return
  brain.reset()
  if h.journey:h.journey.cancel()
+ if h.story:h.story.return_rifle_immediate()
+ control_yuuri=false
+ swap_t=1.
  active=false
  parked.collision_layer=0
  h.player.collision_mask=1
@@ -162,12 +191,12 @@ func stop():
   h.riders.animate(h.elapsed,true,0.,0.)
 
 func recenter():
- h.player.rotation.y=chito.root.rotation.y-PI
+ h.player.rotation.y=active_walker().root.rotation.y-PI
  h.pitch=-.194
  h.zoom=0
 
 func on_land(impact_speed):
- chito.trigger_land(impact_speed)
+ active_walker().trigger_land(impact_speed)
  if impact_speed>9.5:
   land_slow=clampf((impact_speed-8.5)/12.,.12,.32)
  if not h.silent_test:
@@ -291,9 +320,11 @@ func ladder():
  side=h.player.basis.x
 
 func camera(p,dt):
+ var leader=active_walker()
+ var partner=chito if control_yuuri else yuuri
  var cam=h.cam
  var pivot=p+Vector3.UP*1.055
- cam.fov=53.+2.7*chito.sprint
+ cam.fov=53.+2.7*leader.sprint
  var wide=0.
  if basin_view:
   wide=1.-smoothstep(8.,24.,p.distance_to(Vector3(-257.,120.6,1445.)))
@@ -307,7 +338,7 @@ func camera(p,dt):
  cam.rotation.x=clampf(h.pitch-elevation*.49,-1.31,.96)
  var sideway=clampf(lateral*.35,-.41,.41)
  shoulder=lerpf(shoulder,sideway,1.-exp(-dt*5.))
- var range_m=4.3+.26*chito.sprint-h.zoom*.069+wide*1.93
+ var range_m=4.3+.26*leader.sprint-h.zoom*.069+wide*1.93
  if wide>0.:
   # A rising pivot keeps the boom above the water when tilting up.
   pivot.y+=wide*maxf(0.,sin(cam.rotation.x)*range_m-.38)
@@ -326,19 +357,22 @@ func camera(p,dt):
  var limit=maxf(.02,travel*safe-(.028 if safe<1. else 0.))
  cam_arm=minf(limit,cam_arm+dt*4.8)
  cam.position=pivot+ray.normalized()*cam_arm
+ if swap_t<1.:
+  swap_t=minf(1.,swap_t+dt/.55)
+  cam.position=swap_from.lerp(cam.position,smoothstep(0.,1.,swap_t))
  if inside or cam_arm<.65 or h.pitch>.81:
   cam.position=p+Vector3.UP*1.42
   cam.fov=65.-h.zoom*.67
   cam.rotation.x=h.pitch
-  chito.root.visible=false
- else:chito.root.visible=true
- var local=cam.position-yuuri.root.position
- yuuri.root.visible=not hide_until_landed and (local.slide(Vector3.UP).length()>.53 or local.y>1.97)
- if chito.root.visible and yuuri.root.visible and behind>.26:
+  leader.root.visible=false
+ else:leader.root.visible=true
+ var local=cam.position-partner.root.position
+ partner.root.visible=not hide_until_landed and (local.slide(Vector3.UP).length()>.53 or local.y>1.97)
+ if leader.root.visible and partner.root.visible and behind>.26:
   var focus=p+Vector3.UP*1.42
   var nearest=Geometry3D.get_closest_point_to_segment(follower+Vector3.UP*1.47,cam.position,focus)
   if nearest.distance_to(follower+Vector3.UP*1.47)<.31 and cam_arm<2.3:
-   yuuri.root.visible=false
+   partner.root.visible=false
 
 func update(dt):
  if age==0.:h.riders.animate(h.elapsed,false,0.,0.)
@@ -354,11 +388,15 @@ func update(dt):
   if velocity.dot(n)<0.:velocity=velocity.slide(n)
  var follows=follow(p,dt)
  if remain>.85:hide_until_landed=false
- chito.tick(self,p,follower,dt,h.elapsed,ground)
- if mounting.exiting(self):
-  # Yuuri steps out facing away from the tail, then turns after both feet settle.
-  yuuri.root.rotation.y=atan2(side.x,side.z)
- yuuri.tick(self,follower,p,dt,h.elapsed,follows)
+ if control_yuuri:
+  yuuri.tick(self,p,follower,dt,h.elapsed,ground)
+  chito.tick(self,follower,p,dt,h.elapsed,follows)
+ else:
+  chito.tick(self,p,follower,dt,h.elapsed,ground)
+  if mounting.exiting(self):
+   # Yuuri steps out facing away from the tail, then turns after both feet settle.
+   yuuri.root.rotation.y=atan2(side.x,side.z)
+  yuuri.tick(self,follower,p,dt,h.elapsed,follows)
  camera(p,dt)
  if mounting.exiting(self):mounting.exit_tick(self)
  mounting.wait_for_pair(self,dt)

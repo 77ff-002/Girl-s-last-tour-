@@ -1,17 +1,17 @@
 # AI B 改动与交接报告书（给 AI A / Codex）
 
-- **交付轮次**：第 12 轮（剧情与动作精修：清空全部预设剧情台词字幕待按语音接入；将「星空」触发点前移至刚出隧道口并调优机位避开侧栏杆）
+- **交付轮次**：第 13 轮（原作考据升级：将半履带车后部原本插着的 Sculta 38 式步枪拆为独立可取放部件；靠近车辆按 `F` 由**尤莉**取下真步枪，镜头与操作权平滑切换至尤莉身上，千户绝不持枪）
 - **交付时间**：2026-12-25
 - **工作目录**：`C:\Users\33709\Documents\ChatGPT\comfyui\LastLight_Coop_0261\AgentB\LastLight_012`
 - **本地 Git 节点**（仅在 `AgentB\LastLight_012` 内部，未触碰父目录与 AI A 工作区）：
   - `v0.26.1-pre-rigidbody`：刚体改造前的第 8 轮干净状态
   - `v0.26.1-rigidbody-v2`：第 10 轮刚体精修版
-  - `v0.26.1-story-v1`：第 11 轮剧情与动作系统首版
-  - `v0.26.1-story-v2`：本轮精修版（无预设字幕、刚出隧道口无遮挡触发「星空」）
+  - `v0.26.1-story-v2`：第 12 轮剧情精修版（无预设字幕、桥尽头「星空」）
+  - `v0.26.1-story-v3`：本轮原作持枪切人版（尤莉从车上取枪并接管视角与操控）
 - **双人边界说明**：
   - B 职责改动：`City012/snow20.gd`、`City012/marks24.gd`、`City012/art/drift20.gdshader`、`City012/art/horizon.gdshader`
   - 新增剧情模块：`City012/story28.gd`（已在 `Tools/testpack.py` 打包清单注册）
-  - 跨边界改动（均按用户指令）：`City012/running_gear.gd`、`City012/main.gd`、`City012/walk18.gd`、`City012/walker18.gd`、`City012/riders.gd`、`City012/bearing19.gd`、`Tools/testpack.py`
+  - 跨边界改动（均按用户指令）：`City012/kit17.gd`、`City012/running_gear.gd`、`City012/main.gd`、`City012/walk18.gd`、`City012/walker18.gd`、`City012/riders.gd`、`City012/bearing19.gd`、`Tools/testpack.py`
   - **关键保护**：原版手感核心 `City012/control20.gd` **全程未改动（0 差异）**。
 
 ---
@@ -28,10 +28,11 @@
 2. **角色实时动作与物品交互（`City012/walker18.gd`、`City012/riders.gd`、`City012/story28.gd`）**
    - **仰望星空姿态**：无论在半履带车上（`riders.gd`）还是步行（`walker18.gd`），「星空」演出期间千户与尤莉双人同步抬头仰望夜空。
    - **弯腰拾取干粮动作（按 `F`）**：雪原亮灯营地（`Vector3(382, 152, 1108)`）摆放真实 3D 干粮模型（`props/Rations.glb`）；步行靠近显示 `F  捡起干粮`，按下后千户转身面向干粮 → 下蹲弯腰 → 右手伸向地面抓住 3D 干粮 → 起身端起查看 → 收入背包，同时尤莉开心挥手并触发对白。
-   - **38 式步枪双手瞄准、开枪后坐力与物理打罐子（步行按 `Q` 切换或按住 `右键` 举枪，`左键` 开枪）**：
-     - 步行状态下随时可举起程序化建模的 **38 式步枪（`Arisaka38`）**：千户转入侧身抵肩射击站姿、右手握枪颈扳机、左手前伸托护木、头部贴腮瞄准，并平滑切入右肩过肩瞄准视角与中心准星（瞄准罐子时准星变金）；
-     - 左键开枪触发枪口火光、枪身与双手同步后坐力动画与合成枪声；
-     - 营地对面补给箱上摆有 **5 个物理铁罐子（`props/TinCup.glb`）**，击中后发出清脆金属“叮”响、火花闪现并按真实抛物线弹飞翻滚（5 个全中触发剧情祝贺，靠近营地箱按 `F` 可一键重新摆好罐子反复试玩）。
+   - **原作考据：车上原版 Sculta 38 式步枪拆件 + 尤莉取枪与视角切换（`kit17.gd`、`walker18.gd`、`walk18.gd`、`story28.gd`）**：
+     - 在 `kit17.gd:split_baggage()` 中把 `cast17.citybin` 里原本烘焙在 `baggage` 末尾的 Sculta 步枪顶点（`v[6904..7279]`）无损拆成 `rifle_rack`（车上 `BikeRifle`）与 `rifle_hand`（手持朝向 `+Z`，带原版卡通着色与黑描边）；
+     - **千户不再持枪**；步行靠近半履带车（`< 3.8m`）显示 **`F  尤莉从车上取枪`**，按下后车上 `BikeRifle` 立刻取下消失、尤莉伸手接过真步枪并双手端持，**相机用 `0.55 s` 平滑过渡到尤莉身上并切换玩家控制尤莉**（千户在旁跟随观望）；
+     - 控制尤莉时：平时双手自然横端步枪行走，按 **`Q`**（切换）或按住 **`右键`** 举枪贴腮瞄准并切入尤莉右肩过肩视角+中心准星，**`左键`** 开枪（枪口火光、双手同步后坐力、枪声与物理击飞铁罐子）；
+     - 走回车旁按 **`F  把枪放回车上`**（或直接按 **`E`** 上车），步枪重新插回半履带车后架，视角与操控平滑交还给千户。
 3. **快速试玩入口（`City012/main.gd`）**
    - `快捷传送选点` 新增 **`剧情演示：星空与靶场`** 按钮，一键直达桁桥出口前方（`Vector3(440, 152, 1122)`），往前开几秒即可完整体验「星空」运镜+大字 → 雪地捡干粮 → 举枪打罐子；也可直接从标题按 `Enter` 从地下隧道起点一路开出来体验。
 
@@ -49,7 +50,7 @@
 
 - **B 默认职责（4 项）**：`City012/snow20.gd`、`City012/marks24.gd`、`City012/art/drift20.gdshader`、`City012/art/horizon.gdshader`
 - **B 新增模块（1 项）**：`City012/story28.gd`
-- **A 职责 / 共享文件（7 项，按用户指令）**：`City012/main.gd`、`City012/running_gear.gd`、`City012/walk18.gd`、`City012/walker18.gd`、`City012/riders.gd`、`City012/bearing19.gd`、`Tools/testpack.py`
+- **A 职责 / 共享文件（8 项，按用户指令）**：`City012/kit17.gd`、`City012/main.gd`、`City012/running_gear.gd`、`City012/walk18.gd`、`City012/walker18.gd`、`City012/riders.gd`、`City012/bearing19.gd`、`Tools/testpack.py`
 - **确认未改（0 差异）**：`City012/control20.gd`
 - **交付文档**：`接入说明_B.md`
 
@@ -59,7 +60,7 @@
 
 | 测试项 | 实测结果 |
 | --- | --- |
-| `--map-check --story28`（刚出隧道口「星空」运镜+大字+抬头+跳过 / 捡干粮动作 / 38式举枪打罐子 / 零预设字幕校验） | **`STORY28 ERRORS 0`**（`cam_pitch=32.4°`, `alpha=1.0`, `gaze=1.0`, `no_sub=true`, `hand_prop=true`, `rifle=true`, `can_moved=4.88m`） |
+| `--map-check --story28`（桥尽头「星空」+ 零预设字幕 / 千户捡干粮 / 尤莉从车取原版 Sculta 枪+切视角+射击打罐+放回还权） | **`STORY28 ERRORS 0`**（`CAST17 48`, `bike_hidden=true`, `ctrl_yu=true`, `chito_no_gun=true`, `can_moved=4.34m`, `bike_vis=true`） |
 | `.\开发试玩.cmd --check`（`WALK25`） | **`WALK25 ERRORS 0` / `CHECK OK`** |
 | `--map-check --path --drop15` | **`QA15 ERRORS 0`** |
 | `--map-check --path --feel20` | **`FEEL20 ERRORS 0`** |
