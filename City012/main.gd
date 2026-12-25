@@ -198,6 +198,7 @@ func unload_world():
  style.sky_mat.set_shader_parameter("wash",0.)
  style.screen.set_shader_parameter("wash",0.)
  style.screen.set_shader_parameter("basin",0.)
+ style.screen.set_shader_parameter("blizzard",0.)
  style.sky_mat.set_shader_parameter("sun_dir",Vector3(1,.032,0))
  style.sky_mat.set_shader_parameter("dusk",0.)
  flying=false
@@ -305,9 +306,10 @@ func day_trips():
  for j in TRIPS.size():
   var row=TRIPS[j]
   button("%02d     "%(j+1)+row[0],157+384*(j%3),222+92*floori(j/3.),358,city_start.bind(true,true,j),j==0)
- button("剧情演示：星空与靶场",157,644,384,story_demo,true)
- button("水坝下的晴天    ·    步行",586,644,384,basin_trip)
- button("返回    Esc",1010,644,272,home)
+ button("剧情演示：星空与靶场",157,644,310,story_demo,true)
+ button("暴风雪演示：驶向发电所",487,644,310,blizzard_demo,true)
+ button("水坝下的晴天 · 步行",817,644,240,basin_trip)
+ button("返回    Esc",1077,644,205,home)
 
 func clean():
  flash.color.a=0.
@@ -872,7 +874,9 @@ func _physics_process(dt):
    cam.position=obstacle.position-cam.basis.z*.19 if obstacle else end
  elif stroll and stroll.active:stroll.update(dt)
  else:cam.position=pivot
- light.light_energy=9. if driving else 2.5
+ var bliz_b=city.air.blizzard if (city and city.air and "blizzard" in city.air) else 0.
+ light.light_energy=(9.+bliz_b*4.5) if driving else (2.5+bliz_b*1.2)
+ light.spot_range=38.+bliz_b*12.
  light.visible=lamp
  light.position=(player.position+Vector3.UP*.53-player.basis.z*1.55) if driving else pivot-player.basis.z*.24
  light.rotation=Vector3(-.25+(grade if driving else 0.),player.rotation.y,0)
@@ -1010,6 +1014,26 @@ func story_demo():
  reset()
  city.sync(checkpoint)
  if story:story.apply_chapter_sky(true)
+
+func blizzard_demo():
+ city_start(true,true,1)
+ # Spawn on the snowy approach road heading toward Layer 1 Power Plant in Episode 2 Blizzard!
+ checkpoint=Vector3(-196.,152.1,1146.)
+ last_yaw=PI*.5
+ city.goal=1
+ city.chosen=true
+ city.guided=true
+ reset()
+ city.sync(checkpoint)
+ city.navigate(checkpoint)
+ if story:story.manual_sky_override=true
+ city.air.set_light(0)
+ city.air.set_weather(city.air.Weather.BLIZZARD)
+ city.air.frost=1.
+ city.air.blizzard=1.
+ city.air.update(1.5,checkpoint,1,false,0.)
+ lamp=true
+ say("第二集暴风雪 · 前方左转进入第 72 地上发电所避风（按 Y 切换天气 / L 开关车灯）",4.5)
 
 func package_check():
  if "--story28" in OS.get_cmdline_user_args():

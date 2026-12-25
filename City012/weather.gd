@@ -1,9 +1,11 @@
 extends RefCounted
+const Sfx=preload("res://sfx_synth.gd")
 var h
 var mats=[]
 var rain
 var snow=preload("res://snow20.gd").new()
 var sky
+var blizzard_sfx:AudioStreamPlayer
 var clock=0.
 # Only explicit actions change the sky. The camera and the player may
 # cross layers, use the lift, fly or return to the car without changing it.
@@ -15,6 +17,8 @@ var rainfall=0.
 var wet=0.
 var frost=0.
 var mist=0.
+var blizzard=0.
+var gust_wave=.5
 var shelter=0.
 var amber=0.
 var night=0.
@@ -75,6 +79,11 @@ func init(host):
  rain=particles(true)
  snow.setup(h)
  for m in mats:snow.link(m)
+ if not h.silent_test:
+  blizzard_sfx=AudioStreamPlayer.new()
+  blizzard_sfx.stream=Sfx.make_blizzard_wav()
+  blizzard_sfx.volume_db=-80.
+  h.world.add_child(blizzard_sfx)
  h.sun.shadow_enabled=true
  h.sun.directional_shadow_max_distance=132
  h.sun.shadow_bias=.09
@@ -112,6 +121,8 @@ func update(dt,p,id,lifting,progress):
  wet=lerpf(wet,cover if climate==Weather.RAIN else 0.,t)
  frost=lerpf(frost,1. if falling else 0.,t*.67)
  mist=lerpf(mist,1. if climate==Weather.FOG else 0.,t*.65)
+ blizzard=lerpf(blizzard,1. if climate==Weather.BLIZZARD else 0.,1.-exp(-dt*.85))
+ gust_wave=clampf(.52+.28*sin(clock*.68)+.16*sin(clock*1.57+1.1)+.12*sin(clock*.29-0.6),0.,1.)
  var interior=p.x>324 and p.x<338 and p.z< -1236 and p.z> -1276 and p.y<691.3 and p.y>682.4
  if interior:
   wet=0.
@@ -120,6 +131,18 @@ func update(dt,p,id,lifting,progress):
  var snow_deck=(district in ["snow","grave","flurry","last","boards"] or id in [11,12,13]) and not roofed
  snow.update(h,self,p,dt,falling,roofed,snow_deck)
  h.audio.rain.volume_db=linear_to_db(maxf(.0001,wet*.33+(.19 if climate==Weather.RAIN and shelter>0 else 0.)))
+ if blizzard_sfx and not h.silent_test:
+  var want_wind=blizzard>.015 and h.state=="play" and not interior
+  if want_wind:
+   if not blizzard_sfx.playing:blizzard_sfx.play()
+   var shelt_db=-10.5*shelter
+   var duck_db=-4.0 if (h.story and h.story.clip_playing) else 0.
+   var base_w=lerpf(-17.5,-9.0,gust_wave)
+   blizzard_sfx.volume_db=lerpf(-55.,base_w+shelt_db+duck_db,smoothstep(0.,.65,blizzard))
+   blizzard_sfx.pitch_scale=.84+.26*gust_wave-.10*shelter
+  else:
+   blizzard_sfx.volume_db=-80.
+   if blizzard_sfx.playing:blizzard_sfx.stop()
  var dusk=manual==Light.DUSK or interlayer()
  var height=.039 if dusk else (-.31 if manual==Light.NIGHT else .77)
  var bearing=-.021 if dusk else .94
@@ -135,7 +158,7 @@ func update(dt,p,id,lifting,progress):
  amber=lerpf(amber,1.-smoothstep(.04,.44,absf(height)),blend)
  var dir=Vector3(cos(az)*cos(sun_angle),sin(sun_angle),sin(az)*cos(sun_angle))
  preload("res://kit17.gd").lighting(Vector3(amber,maxf(night,shelter*.53),wet),dir,h.lamp,snow.surface*(1.-shelter*.5) if not roofed else 0.)
- var haze=clampf(.65*rainfall+.46*frost+.92*mist,0.,1.)
+ var haze=clampf(.65*rainfall+.46*frost+.92*mist+.52*blizzard,0.,1.)
  sky.set_shader_parameter("sun_dir",dir)
  sky.set_shader_parameter("sun_strength",(1.-night)*(1.-haze))
  sky.set_shader_parameter("dusk",amber)
@@ -167,12 +190,17 @@ func update(dt,p,id,lifting,progress):
   h.sun.light_energy*=1.-hang*.74
   h.env.ambient_light_color=h.env.ambient_light_color.lerp(Color("3c494e"),hang*.86)
   h.env.fog_light_color=h.env.fog_light_color.lerp(Color("354349"),hang*.75)
- var whiteout=frost if climate==Weather.BLIZZARD else 0.
- if whiteout>0.:
-  h.env.fog_density=lerpf(h.env.fog_density,.015,whiteout)
-  h.env.fog_light_color=h.env.fog_light_color.lerp(Color("a3b3c1"),whiteout*.85)
-  h.sun.light_energy*=1.-.38*whiteout
-  h.env.ambient_light_color=h.env.ambient_light_color.lerp(Color("8799ac"),whiteout*.8)
+ var whiteout=maxf(frost if climate==Weather.BLIZZARD else 0.,blizzard)
+ if whiteout>.005:
+  var gust_fog=.0155+.0105*gust_wave
+  h.env.fog_density=lerpf(h.env.fog_density,gust_fog,whiteout)
+  var bliz_fog_col=tint("8ca0b0","7e6c78","24364a")
+  h.env.fog_light_color=h.env.fog_light_color.lerp(bliz_fog_col,whiteout*.88)
+  h.sun.light_energy*=1.-.52*whiteout
+  var bliz_amb=tint("5d7182","685662","3b4c5e")
+  h.env.ambient_light_color=h.env.ambient_light_color.lerp(bliz_amb,whiteout*.85)
+ h.style.screen.set_shader_parameter("blizzard",blizzard*(1.-shelter*.68) if not interior else 0.)
+ h.style.screen.set_shader_parameter("blizzard_gust",gust_wave)
  if interior:
   h.sun.light_energy=.06
   h.env.ambient_light_color=Color("334150")

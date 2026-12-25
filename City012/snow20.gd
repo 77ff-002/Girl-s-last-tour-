@@ -74,8 +74,8 @@ func setup(h):
   mm.use_custom_data=i!=0
   mm.mesh=QuadMesh.new()
   mm.mesh.size=Vector2.ONE
-  mm.instance_count=[64000,192,44,8,8][i]
-  mm.custom_aabb=AABB(Vector3(-38,-16,-38),Vector3(76,32,76))
+  mm.instance_count=[64000,320,44,8,8][i]
+  mm.custom_aabb=AABB(Vector3(-42,-16,-42),Vector3(84,32,84))
   if i==0:mm.custom_aabb=AABB(Vector3.ONE*(-16000.),Vector3.ONE*32000.)
   # Particles in the large field are addressed by INSTANCE_ID.
   for j in (0 if i==0 else mm.instance_count):
@@ -219,29 +219,27 @@ func update(h,air,p,dt,storm,indoors,deck):
   if axis.length()>.7:contact.basis=Basis(axis,n,axis.cross(n))
   contact.position=h.bike.position+Vector3.UP*.017-forward*.176
   if h.driving:contact.position.y=h.player.position.y-.79-.74*(1./maxf(.7,n.y)-1.)+.021-forward.y*.176
- # Volumetric snow cleanly off during dev phase (reserved for future boxed permanent snow zones).
- if not volumetric_enabled and permanent_zones.is_empty():
-  surface=0.
-  if sent_depth!=0.:
-   for m in bank:m.set_shader_parameter("snow_depth",0.)
-   sent_depth=0.
-  sheet.visible=false
-  for node in cloud:node.visible=false
-  prev=Vector3.INF
-  return
+ # Volumetric ground snow sheet is disabled during dev phase until boxed permanent snow zones are set,
+ # while atmospheric snowfall & Episode 2 blizzard particles/curtains/breath ALWAYS stay active!
+ var allow_ground=volumetric_enabled or not permanent_zones.is_empty()
  phase+=dt
- var wind=1.12+.59*sin(phase*.56)+.31*sin(phase*.97)
- gust+=Vector2(wind,.41*cos(phase*.23))*dt
+ var bliz=air.blizzard if "blizzard" in air else 0.
+ var g_wave=air.gust_wave if "gust_wave" in air else .5
+ var wind_sp=(1.12+.59*sin(phase*.56)+.31*sin(phase*.97))+bliz*(6.8+6.4*g_wave)
+ var wind_z=(.41*cos(phase*.23))+bliz*(2.2+2.6*sin(phase*.41+.7))
+ gust+=Vector2(wind_sp,wind_z)*dt
  var thick=air.frost
- if deck and not indoors:thick=maxf(thick,.86)
- if not indoors:
+ if deck and not indoors and allow_ground:thick=maxf(thick,.86)
+ if not allow_ground:
+  surface=0.
+ elif not indoors:
   if anchor==Vector3.INF and deck:surface=thick
   else:surface=move_toward(surface,thick,dt*(.46 if thick>surface else .088))
- var cover=0. if indoors else surface
+ var cover=0. if (indoors or not allow_ground) else surface
  if absf(sent_depth-cover)>.01 or (cover==0. and sent_depth!=0.):
   for m in bank:m.set_shader_parameter("snow_depth",cover)
   sent_depth=cover
- var active=storm or thick>.02 or surface>.02
+ var active=storm or thick>.02 or surface>.02 or bliz>.02
  if not active or indoors:
   sheet.visible=false
   for node in cloud:node.visible=false
@@ -250,35 +248,56 @@ func update(h,air,p,dt,storm,indoors,deck):
   return
  var base=p-Vector3.UP*(.79 if h.driving else .9)
  var landed=h.player.is_on_floor() and not h.flying and not h.dropping
- if landed:
-  next_sample-=dt
-  if next_sample<=0. or base.distance_to(anchor)>.73:
-   sample(h,base)
-   next_sample=.12
- var lock=base.distance_to(anchor)<3.
- sheet.visible=surface>.02 and lock and not h.flying
- if sheet.visible:
-  material.set_shader_parameter("depth",surface)
-  material.set_shader_parameter("focus",Vector2(p.x,p.z))
-  trail(h)
- else:prev=Vector3.INF
- var density=air.frost
+ if allow_ground:
+  if landed:
+   next_sample-=dt
+   if next_sample<=0. or base.distance_to(anchor)>.73:
+    sample(h,base)
+    next_sample=.12
+  var lock=base.distance_to(anchor)<3.
+  sheet.visible=surface>.02 and lock and not h.flying
+  if sheet.visible:
+   material.set_shader_parameter("depth",surface)
+   material.set_shader_parameter("focus",Vector2(p.x,p.z))
+   trail(h)
+  else:prev=Vector3.INF
+ else:
+  sheet.visible=false
+  prev=Vector3.INF
+ var use_ground=1. if (allow_ground and base.distance_to(anchor)<3.) else 0.
+ var density=maxf(air.frost,bliz)
  var tint=Vector3(.96,.978,1.).lerp(Vector3(.52,.649,.764),air.night).lerp(Vector3(.99,.803,.71),air.amber*.57)
+ tint=tint.lerp(Vector3(.82,.89,.95),bliz*.35*(1.-air.night))
  if h.monochrome:tint=Vector3.ONE*tint.y
+ var lamp_on=1. if (h.light and h.light.visible and h.lamp) else 0.
+ var lamp_p=h.light.global_position if h.light else p
+ var lamp_d=-h.light.global_basis.z if h.light else -h.player.basis.z
  for i in 5:
   var node=cloud[i]
-  var amount=density if i==0 else (density*smoothstep(.6,1.93,wind) if i==1 else surface*smoothstep(.88,7.3,absf(h.speed))*float(h.driving and landed and air.shelter<.5))
-  if i>=3:
-   amount=surface*.91*(1.-air.shelter) if landed and absf(h.speed)<2.5 else 0.
+  var amount=0.
+  if i==0:
+   amount=density
+  elif i==1:
+   amount=maxf(density*smoothstep(.6,1.93,wind_sp)*(1. if sheet.visible else 0.),bliz*(.58+.42*g_wave))
+  elif i==2:
+   amount=(surface*smoothstep(.88,7.3,absf(h.speed))*float(h.driving and landed and air.shelter<.5)) if sheet.visible else 0.
+  else:
+   var cold_breath=maxf(surface,bliz*.95)
+   amount=cold_breath*.91*(1.-air.shelter*.5) if landed and absf(h.speed)<2.5 else 0.
    if not h.driving and (not h.stroll or not h.stroll.active or h.stroll.age<.83):amount=0.
-  node.visible=amount>.018 and (i==0 or sheet.visible)
+  node.visible=amount>.018 and (i in [0,1,3,4] or sheet.visible)
   if not node.visible:continue
   node.position=p
   var m=node.material_override
   if i:m.set_shader_parameter("eye",p if i!=2 else h.bike.position)
-  m.set_shader_parameter("anchor",anchor if lock else p+Vector3(100.,0.,100.))
-  m.set_shader_parameter("wind",Vector4(gust.x,gust.y,h.speed,0.))
+  m.set_shader_parameter("anchor",anchor if use_ground>.5 else p+Vector3(100.,0.,100.))
+  m.set_shader_parameter("wind",Vector4(gust.x,gust.y,h.speed,wind_sp))
   m.set_shader_parameter("exposed",1.-air.shelter)
+  m.set_shader_parameter("blizzard",bliz)
+  m.set_shader_parameter("use_ground",use_ground)
+  m.set_shader_parameter("lamp_pos",lamp_p)
+  m.set_shader_parameter("lamp_dir",lamp_d)
+  m.set_shader_parameter("lamp_on",lamp_on)
   if i:m.set_shader_parameter("forward_axis",h.bike.basis.z)
   if i>=3:
    var head=h.riders.crew[i-3][1] if h.driving else (h.stroll.chito.head if i==3 else h.stroll.yuuri.head)

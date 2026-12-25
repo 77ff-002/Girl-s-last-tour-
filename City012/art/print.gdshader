@@ -16,6 +16,8 @@ uniform float shelter=0.;
 uniform vec3 mist_col=vec3(.865,.942,.962);
 uniform float cam_y=150.;
 uniform float weather_haze=0.;
+uniform float blizzard=0.;
+uniform float blizzard_gust=.5;
 const vec3 L=vec3(.27,.61,.12);
 float z(vec2 uv){return textureLod(depth_map,uv,0.).r+clip.x/clip.y;}
 float tone(vec2 uv){return dot(textureLod(scene,uv,0.).rgb,L);}
@@ -195,6 +197,18 @@ void fragment(){
   base+=max(bloom-.57,vec3(.0))*.34;
   if(mono)base=vec3(dot(base,L));
   c=mix(c,base,shelter);
+ }
+ if(blizzard>.002){
+  float bl_l=dot(c,L);
+  vec3 cold_c=mix(c,vec3(bl_l)*vec3(.88,.95,1.03),.28*blizzard);
+  c=mix(c,cold_c,blizzard);
+  // Delicate wind-whipped icy edge frost-veil during strong blizzard gusts (never blocks center view).
+  vec2 edge_r=uv-.5;
+  float edge_m=smoothstep(.30,.74,length(edge_r));
+  float f_noise=texture(paper,uv*2.8+vec2(blizzard_gust*.35,0.)).r;
+  float veil_k=edge_m*blizzard*(.16+.14*blizzard_gust)*(.65+.55*f_noise);
+  vec3 frost_col=night?vec3(.18,.28,.38):vec3(.74,.83,.90);
+  c=mix(c,frost_col,clamp(veil_k,0.,.34));
  }
  vec2 r=uv-.5;
  c*=mix(.88,.85,mono?0.:wash);

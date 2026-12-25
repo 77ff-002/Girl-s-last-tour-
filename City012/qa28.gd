@@ -231,5 +231,12 @@ func run(h):
  print("STORY_VOL_SNOW_OFF ",snow_off_ok," enabled=",h.city.air.snow.volumetric_enabled," sheet=",h.city.air.snow.sheet.visible)
  if not snow_off_ok:errs+=1
 
+ # Verify Episode 2 Blizzard weather: driving snow & wind curtains active while volumetric ground sheet stays OFF!
+ h.city.air.set_weather(h.city.air.Weather.BLIZZARD)
+ for i in 90:await h.get_tree().physics_frame
+ var bliz_ok=h.city.air.blizzard>.55 and h.city.air.snow.cloud[0].visible and h.city.air.snow.cloud[1].visible and not h.city.air.snow.sheet.visible
+ print("STORY_BLIZZARD ",bliz_ok," bliz=",snappedf(h.city.air.blizzard,.02)," c0=",h.city.air.snow.cloud[0].visible," c1=",h.city.air.snow.cloud[1].visible," sheet=",h.city.air.snow.sheet.visible)
+ if not bliz_ok:errs+=1
+
  print("STORY28 ERRORS ",errs)
  h.leave()

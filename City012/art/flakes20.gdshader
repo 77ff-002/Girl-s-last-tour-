@@ -9,10 +9,16 @@ uniform float time_s;
 uniform float density;
 uniform float exposed;
 uniform float mode;
+uniform float blizzard=0.;
+uniform float use_ground=1.;
+uniform vec3 lamp_pos=vec3(0.);
+uniform vec3 lamp_dir=vec3(0.,0.,-1.);
+uniform float lamp_on=0.;
 uniform vec3 forward_axis;
 varying float opacity;
 varying float seed;
 varying float soft;
+varying float lamp_glow;
 void vertex(){
  vec4 rnd=INSTANCE_CUSTOM;
  seed=rnd.w;
@@ -39,23 +45,36 @@ void vertex(){
    size=.073+.46*u;
    opacity=.19*density*(1.-smoothstep(.25,.98,u));
   }else{
-   vec2 wave=rnd.xz*56.+wind.xy*(.8+.42*rnd.y);
-   vec2 local=mod(wave-eye.xz+28.,56.)-28.;
+   float span=mix(56.,64.,blizzard);
+   vec2 wave=rnd.xz*span+wind.xy*(.8+.52*rnd.y+blizzard*.55);
+   vec2 local=mod(wave-eye.xz+span*.5,span)-span*.5;
    p.xz=eye.xz+local;
-   vec2 grid=(p.xz-anchor.xz)/48.+.5;
-   vec4 cell=textureLod(ground,grid,0.);
-   float valid=1.-smoothstep(14.,22.,length(local));
-   p.y=cell.r+.09+.25*rnd.y;
-   opacity=density*cell.g*cell.b*valid*.15*sin(3.14159*u)*smoothstep(2.,6.,length(local));
-   size=1.21+u*1.4;
+   float dist_l=length(local);
+   if(use_ground>.5){
+    vec2 grid=(p.xz-anchor.xz)/48.+.5;
+    vec4 cell=textureLod(ground,grid,0.);
+    float valid=1.-smoothstep(14.,22.,dist_l);
+    p.y=cell.r+.09+.25*rnd.y+blizzard*rnd.z*2.4;
+    opacity=density*cell.g*cell.b*valid*mix(.15,.22,blizzard)*sin(3.14159*u)*smoothstep(2.,6.,dist_l);
+   }else{
+    // Swirling horizontal blizzard spindrift curtains across the road even with ground sheet disabled!
+    float valid=1.-smoothstep(18.,31.,dist_l);
+    p.y=eye.y+mix(-.65,4.2,rnd.y)+sin(time_s*1.8+rnd.w*17.)*.45;
+    opacity=density*exposed*valid*.175*sin(3.14159*u)*smoothstep(2.4,7.5,dist_l);
+   }
+   size=mix(1.21+u*1.4,2.15+u*2.45,blizzard);
   }
   soft=1.;
  }
+ vec3 from_lamp=p-lamp_pos;
+ float ld=length(from_lamp);
+ float lcone=smoothstep(.76,.95,dot(from_lamp/max(ld,.01),normalize(lamp_dir)));
+ lamp_glow=lamp_on*lcone*(1.-smoothstep(2.,32.,ld))*(.3+.7*blizzard);
  vec3 vertex=(VIEW_MATRIX*vec4(p,1.)).xyz;
  vec2 off=VERTEX.xy*size;
  if(mode<1.5){
-  off.y*=.19;
-  off.x*=1.98;
+  off.y*=mix(.19,.24,blizzard);
+  off.x*=mix(1.98,3.15,blizzard);
  }
  VERTEX=vertex+vec3(off,0.);
  POSITION=PROJECTION_MATRIX*vec4(VERTEX,1.);
@@ -65,6 +84,6 @@ void fragment(){
  float k=dot(uv,uv);
  float a=1.-smoothstep(.04,.97,k);
  a=mix(sqrt(a),a*a,soft);
- ALBEDO=light_tint;
+ ALBEDO=mix(light_tint,vec3(1.,.90,.72),lamp_glow*.75);
  ALPHA=opacity*a;
 }

@@ -137,3 +137,54 @@ static func make_guide_wav()->AudioStreamWAV:
   buf.encode_s16(i*2,int(v*17500.))
  s.data=buf
  return s
+
+static func make_blizzard_wav()->AudioStreamWAV:
+ # Seamless 4.5s atmospheric howling blizzard wind (sub-gale rumble + hollow steel-pipe howl, zero harsh static).
+ var s=AudioStreamWAV.new()
+ s.format=AudioStreamWAV.FORMAT_16_BITS
+ s.mix_rate=22050
+ var dur=4.5
+ var n=int(dur*22050.)
+ var pad=11025 # 0.5s crossfade wrap for 100% click-free looping
+ var tot=n+pad
+ var raw_f=PackedFloat32Array()
+ raw_f.resize(tot)
+ var rng=RandomNumberGenerator.new()
+ rng.seed=7202
+ var lp1=0.
+ var lp2=0.
+ var bp_s=0.
+ var bp_v=0.
+ var ph1=0.
+ var ph2=0.
+ for i in tot:
+  var t=float(i)/22050.
+  var swell=.65+.35*sin(TAU*t/dur)+.16*sin(TAU*2.*t/dur+1.1)
+  var wn=rng.randf_range(-1.,1.)
+  # Warm low-frequency gale roar (double low-pass brown noise)
+  lp1=lerpf(lp1,wn,.042)
+  lp2=lerpf(lp2,lp1,.035)
+  # Mid-band rushing wind through icy ruins
+  var mid_in=lerpf(bp_s,wn,.16)-lp1
+  bp_s=lerpf(bp_s,wn,.16)
+  bp_v=lerpf(bp_v,mid_in,.22)
+  # Eerie resonant wind howling softly through abandoned steel pipes (210-290 Hz & 370-440 Hz)
+  var f1=235.+48.*sin(TAU*t/dur+.4)+18.*sin(TAU*3.*t/dur)
+  var f2=395.+52.*sin(TAU*2.*t/dur+1.9)
+  ph1+=TAU*f1/22050.
+  ph2+=TAU*f2/22050.
+  var howl=(sin(ph1)*.11+sin(ph2)*.055)*(.35+.65*swell)*(0.6+0.4*absf(bp_v*4.))
+  raw_f[i]=clampf((lp2*2.6+bp_v*.75)*swell+howl,-1.,1.)
+ var buf=PackedByteArray()
+ buf.resize(n*2)
+ for i in n:
+  var v=raw_f[i]
+  if i<pad:
+   var w=float(i)/float(pad)
+   v=lerpf(raw_f[n+i],v,w)
+  buf.encode_s16(i*2,int(clampf(v,-1.,1.)*16500.))
+ s.data=buf
+ s.loop_mode=AudioStreamWAV.LOOP_FORWARD
+ s.loop_begin=0
+ s.loop_end=n
+ return s
