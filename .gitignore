@@ -1,15 +1,35 @@
+# Runtime & build outputs (generated locally by Tools/testpack.py & 开发试玩.cmd)
 CityTest/
+City012_Windows/
+ReleaseBundle/
 Tools/ManualProfile/
 Tools/base.pck
 City012/.godot/
-City012/*.citybin
-Study/
-Preview/
 *.pck
 *.exe
+
+# Heavy static binary base assets (distributed via GitHub Releases base bundle)
+City012/*.citybin
 *.glb
+Tools/Cast17/
+Tools/Works16/
+Tools/*.bin
+Tools/legacy.citydata
+
+# Heavy scratch / experiment folders
+Study/
+Preview/
+*.npy
+
+# Audio: ignore generic loose audio, but KEEP project voices & BGM in Git!
 *.wav
 *.ogg
+*.mp3
+!City012/voices/**/*.wav
+!City012/bgm/**/*.wav
+!City012/res/*.wav
+
+# Misc temp & Python cache
 *.log
 *.pyc
 *.tmp
