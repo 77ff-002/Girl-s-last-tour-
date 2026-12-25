@@ -12,9 +12,12 @@ func run(h):
  var w9b=h.story.resolve_voice("ep01_09b")
  var bgm_s=h.story.bgm.resolve_bgm("bgm_starry")
  var bgm_m=h.story.bgm.resolve_bgm("bgm_main")
+ var bgm_e=h.story.bgm.resolve_bgm("bgm_eyes")
+ var bgm_end=h.story.bgm.resolve_bgm("bgm_end")
+ var bgm_sil=h.story.bgm.resolve_bgm("bgm_silence")
  var quiet_old=h.audio.bells.volume_db<=-75. and h.audio.wind.volume_db<=-75.
- var wav_ok=w1!=null and w1.format==AudioStreamWAV.FORMAT_16_BITS and w1.mix_rate==44100 and w9a!=null and w9a.get_length()>4.5 and w9b!=null and w9b.get_length()>9.0 and bgm_s!=null and bgm_s.get_length()>30. and bgm_m!=null and bgm_m.get_length()>70. and quiet_old
- print("STORY_WAV_BGM ",wav_ok," starry=",snappedf(bgm_s.get_length(),.1) if bgm_s else 0.,"s main=",snappedf(bgm_m.get_length(),.1) if bgm_m else 0.,"s quiet_old=",quiet_old)
+ var wav_ok=w1!=null and w1.format==AudioStreamWAV.FORMAT_16_BITS and w1.mix_rate==44100 and w9a!=null and w9a.get_length()>4.5 and w9b!=null and w9b.get_length()>9.0 and bgm_s!=null and bgm_s.get_length()>30. and bgm_m!=null and bgm_m.get_length()>300. and bgm_e!=null and bgm_e.get_length()>180. and bgm_end!=null and bgm_end.get_length()>240. and bgm_sil!=null and bgm_sil.get_length()>200. and quiet_old
+ print("STORY_WAV_BGM ",wav_ok," starry=",snappedf(bgm_s.get_length(),.1) if bgm_s else 0.,"s main=",snappedf(bgm_m.get_length(),.1) if bgm_m else 0.,"s eyes=",snappedf(bgm_e.get_length(),.1) if bgm_e else 0.,"s end=",snappedf(bgm_end.get_length(),.1) if bgm_end else 0.,"s silence=",snappedf(bgm_sil.get_length(),.1) if bgm_sil else 0.,"s quiet_old=",quiet_old)
  if not wav_ok:errs+=1
 
  # 01. Tunnel dark dialogue (verify unified ChalkSubtitle rendering + active animation!)
@@ -227,7 +230,7 @@ func run(h):
  var SfxChk=preload("res://sfx_synth.gd")
  var step_s=SfxChk.make_footstep_wav(0,true)
  var step_c=SfxChk.make_footstep_wav(1,false)
- var bgm_non_loop=(bgm_s is AudioStreamWAV and bgm_s.loop_mode==AudioStreamWAV.LOOP_DISABLED) and (bgm_m is AudioStreamWAV and bgm_m.loop_mode==AudioStreamWAV.LOOP_DISABLED)
+ var bgm_non_loop=(bgm_s is AudioStreamWAV and bgm_s.loop_mode==AudioStreamWAV.LOOP_DISABLED) and (bgm_m is AudioStreamOggVorbis and not bgm_m.loop) and (bgm_e is AudioStreamOggVorbis and not bgm_e.loop)
  var audio3d_ok=p_chito.distance_to(p_yuuri)>.45 and step_s.get_length()>.12 and step_c.get_length()>.10 and bgm_non_loop and (h.audio.motor is AudioStreamPlayer3D)
  print("STORY_AUDIO_3D ",audio3d_ok," sep=",snappedf(p_chito.distance_to(p_yuuri),.02)," non_loop=",bgm_non_loop)
  if not audio3d_ok:errs+=1

@@ -1,9 +1,17 @@
 extends RefCounted
-# Clean Original Anime BGM Manager (Kenichiro Suehiro OST loops):
-# - Replaces legacy synth bells & loud constant wind hiss.
-# - Dual-deck smooth crossfading between Episode 1 Starry Sky theme (bgm_starry)
-#   and Girls' Last Tour Main Theme (bgm_main), with drop-in user://bgm/ override support.
-# - Automatically ducks smoothly (-5.5 dB) while Chito/Yuuri voice clips play and mutes during Rain Song.
+# Studio Original Anime OST Director (Kenichiro Suehiro full-length OGG tracks):
+# - 5 curated tracks (~18 minutes of studio music, zero harsh looping):
+#   * bgm_silence (静寂ノ旅路, 3m42s): dark tunnel & quiet snowy ruins
+#   * bgm_starry  (星空特写, 37.8s): iconic bridge & starry sky reveal
+#   * bgm_main    (Main Theme, 6m08s): snowfield exploration & sunlit dam
+#   * bgm_eyes    (瞳ニ映ル景色, 3m13s): wonder, bomber, pipe bath & dam rainbow
+#   * bgm_end     (終ワリノ歌, 4m15s): weapons graveyard, war dialogue & campfire
+# - Smart rotation with natural 9s breaths between tracks (never repeats the same track twice in a row),
+#   5.5s dawn fade-out at Chapter 1 finale followed by a serene morning pause before Chapter 2 OST resumes,
+#   -5.5 dB smooth voice auto-ducking, and Rain Song mute.
+
+const CH1_PLAYLIST=["bgm_main","bgm_eyes","bgm_end","bgm_silence"]
+const CH2_PLAYLIST=["bgm_eyes","bgm_silence","bgm_end","bgm_main"]
 
 var h
 var root
@@ -11,16 +19,21 @@ var deck_a:AudioStreamPlayer
 var deck_b:AudioStreamPlayer
 var active_deck=0
 var cur_key=""
+var last_key=""
 var cache={}
-var played_cues={}
+var played_starry=false
+var ch1_idx=0
+var ch2_idx=0
 var track_elapsed=0.
 var track_dur=0.
 var quiet_cd=0.
+var dawn_faded=false
+var dawn_rest_t=0.
 var mix_a=0.
 var mix_b=0.
 var master_gain=1.
 var duck_db=0.
-var target_db=-10.5
+var target_db=-11.5
 var enabled=true
 
 func setup(host,root_node):
@@ -34,8 +47,7 @@ func setup(host,root_node):
  deck_b.volume_db=-80.
  root.add_child(deck_b)
 
-func _load_wav_loop(path:String)->AudioStreamWAV:
- if cache.has(path):return cache[path]
+func _load_wav_stream(path:String)->AudioStreamWAV:
  var f=FileAccess.open(path,FileAccess.READ)
  if not f:return null
  var buf=f.get_buffer(f.get_length())
@@ -66,42 +78,59 @@ func _load_wav_loop(path:String)->AudioStreamWAV:
  wav.mix_rate=rate
  wav.stereo=channels>=2
  wav.data=pcm
- # Non-repeating one-shot cues so Chapter 1 OST breathes naturally with quiet atmospheric pauses!
  wav.loop_mode=AudioStreamWAV.LOOP_DISABLED
- cache[path]=wav
  return wav
 
 func resolve_bgm(key:String)->AudioStream:
  if key=="":return null
+ if cache.has(key):return cache[key]
  # Support user drop-in custom BGM (.ogg / .mp3 / .wav) in user://bgm/ first, then packed res://bgm/.
  for base_dir in ["user://bgm/","res://bgm/"]:
-  var p_wav=base_dir+key+".wav"
-  if FileAccess.file_exists(p_wav):
-   return _load_wav_loop(p_wav)
   var p_ogg=base_dir+key+".ogg"
   if FileAccess.file_exists(p_ogg):
-   var ogg=AudioStreamOggVorbis.load_from_file(p_ogg)
-   if ogg:
-    ogg.loop=false
-    return ogg
+   var bytes=FileAccess.get_file_as_bytes(p_ogg)
+   if not bytes.is_empty():
+    var ogg=AudioStreamOggVorbis.load_from_buffer(bytes)
+    if ogg:
+     ogg.loop=false
+     cache[key]=ogg
+     return ogg
   var p_mp3=base_dir+key+".mp3"
   if FileAccess.file_exists(p_mp3):
-   var mf=FileAccess.open(p_mp3,FileAccess.READ)
-   if mf:
+   var mb=FileAccess.get_file_as_bytes(p_mp3)
+   if not mb.is_empty():
     var mp3=AudioStreamMP3.new()
-    mp3.data=mf.get_buffer(mf.get_length())
+    mp3.data=mb
     mp3.loop=false
+    cache[key]=mp3
     return mp3
+  var p_wav=base_dir+key+".wav"
+  if FileAccess.file_exists(p_wav):
+   var wav=_load_wav_stream(p_wav)
+   if wav:
+    cache[key]=wav
+    return wav
  return null
 
-func request_track(key:String,base_db:float=-10.5,cue_id:String=""):
+func _next_from(list:Array,is_ch2:bool)->String:
+ if list.is_empty():return "bgm_main"
+ for _tries in list.size():
+  var idx=ch2_idx if is_ch2 else ch1_idx
+  var pick=str(list[idx%list.size()])
+  if is_ch2:ch2_idx=(ch2_idx+1)%list.size()
+  else:ch1_idx=(ch1_idx+1)%list.size()
+  if pick!=last_key or list.size()==1:
+   return pick
+ return str(list[0])
+
+func request_track(key:String,base_db:float=-11.5):
  if key=="":
+  if cur_key!="":last_key=cur_key
   cur_key=""
   return
  target_db=base_db
  if key==cur_key:return
- var cid=cue_id if cue_id!="" else key
- played_cues[cid]=true
+ if cur_key!="":last_key=cur_key
  cur_key=key
  track_elapsed=0.
  var stream=resolve_bgm(key)
@@ -118,75 +147,105 @@ func update(dt:float,story_dir):
  if not enabled or not h:return
  if quiet_cd>0.:quiet_cd=maxf(0.,quiet_cd-dt)
 
- # Natural one-shot progression: let finished cues rest into peaceful silence instead of endlessly repeating!
+ # Advance track clock and enter a brief natural breath when a full studio track finishes.
  if cur_key!="":
   track_elapsed+=dt
   var active_pl=deck_a if active_deck==0 else deck_b
   var ended=(track_dur>.5 and track_elapsed>=track_dur) or (active_pl and not h.silent_test and not active_pl.playing and track_elapsed>1.0)
   if ended:
+   last_key=cur_key
    cur_key=""
    track_elapsed=0.
    track_dur=0.
-   quiet_cd=12. if played_cues.has("ch1_starry") and not played_cues.has("ch1_main") else 95.
+   quiet_cd=4.5 if last_key=="bgm_starry" else 9.5
 
- # Pick context-appropriate original anime BGM cue (each Chapter 1 cue plays ONCE with generous stillness!).
+ var ch_done=story_dir!=null and story_dir.chapter!=null and bool(story_dir.chapter.chapter_done)
+ if ch_done and not dawn_faded:
+  dawn_faded=true
+  dawn_rest_t=14.0
+  request_track("",-80.)
+ if dawn_rest_t>0.:
+  dawn_rest_t=maxf(0.,dawn_rest_t-dt)
+
+ var in_ep2=story_dir!=null and story_dir.ch02!=null and (story_dir.triggered.has("ep2_blizzard_start") or story_dir.ch02.scene_mode!="" or (h.player and h.player.position.x<-15.))
  var want_key=cur_key
  var want_db=target_db
- var want_cid=""
- var ch_done=story_dir!=null and story_dir.chapter!=null and bool(story_dir.chapter.chapter_done)
+
  if h.state=="concert":
   want_key=""
   want_db=-80.
- elif ch_done:
-  # After Chapter 1 Dawn White Flash turns to daytime, gently fade out Chapter 1 BGM into peaceful morning air!
+ elif dawn_rest_t>0. and not in_ep2:
+  # Gently fade out Chapter 1 BGM over ~5.5s right after the Dawn White Flash, then let morning air breathe ~14s.
   want_key=""
  elif story_dir and story_dir.is_scenic() and story_dir.scenic and str(story_dir.scenic.get("style",""))=="starry_anime":
   want_key="bgm_starry"
-  want_db=-8.0
-  want_cid="ch1_starry"
+  want_db=-8.5
+  played_starry=true
+ elif in_ep2:
+  # Episode 2 (Blizzard -> Pipe Bath -> Campfire -> Sunlit Dam): warm varied studio playlist!
+  var sm=story_dir.ch02.scene_mode if (story_dir and story_dir.ch02) else ""
+  if sm=="bath":
+   want_db=-12.5
+   if cur_key=="":want_key="bgm_eyes"
+  elif sm=="camp":
+   want_db=-13.5
+   if cur_key=="":want_key="bgm_end"
+  elif cur_key=="" and quiet_cd<=0.:
+   want_key=_next_from(CH2_PLAYLIST,true)
+   want_db=-11.5
  elif h.player and h.player.position.y<270.:
   var px=h.player.position.x
   if px>515.:
-   # Keep the underground dark tunnel completely quiet so emerging into Starry Sky hits with full impact!
-   want_key=""
+   # Quiet contemplative "Journey of Silence" softly echoing in the dark underground tunnel.
+   if cur_key=="" and quiet_cd<=0.:
+    want_key="bgm_silence"
+   want_db=-17.0
   elif px>385. and story_dir and not story_dir.triggered.has("ep1_weapons_field"):
-   if not played_cues.has("ch1_starry"):
+   # Emerging onto the truss bridge & seeing the Starry Sky: iconic bgm_starry once!
+   if not played_starry:
     want_key="bgm_starry"
     want_db=-9.5
-    want_cid="ch1_starry"
+    played_starry=true
+   elif cur_key=="" and quiet_cd<=0.:
+    want_key=_next_from(CH1_PLAYLIST,false)
+    want_db=-11.5
   else:
-   # Play the iconic Girls' Last Tour Main Theme ONCE during snowfield exploration, then let silence & voices breathe!
-   if cur_key=="" and quiet_cd<=0. and not played_cues.has("ch1_main"):
-    want_key="bgm_main"
-    want_db=-11.0
-    want_cid="ch1_main"
- elif cur_key=="" and quiet_cd<=0. and not played_cues.has("upper_main"):
-  want_key="bgm_main"
+   # Open Chapter 1 snowfield exploration: full 17+ minute Kenichiro Suehiro studio playlist (zero repetition)!
+   if cur_key=="bgm_silence" and track_elapsed>18.:
+    # Transition smoothly from dark-tunnel track into Main Theme once out on the open snowfield!
+    want_key=_next_from(CH1_PLAYLIST,false)
+    want_db=-11.5
+   elif cur_key=="" and quiet_cd<=0.:
+    want_key=_next_from(CH1_PLAYLIST,false)
+    want_db=-11.5
+   else:
+    want_db=-11.5
+ elif cur_key=="" and quiet_cd<=0.:
+  want_key=_next_from(CH1_PLAYLIST,false)
   want_db=-11.5
-  want_cid="upper_main"
 
- request_track(want_key,want_db,want_cid)
+ request_track(want_key,want_db)
 
- # Smoothly fade master_gain down over ~5.5s after Chapter 1 dawn transition (and back up over 2.0s for next cue).
+ # Smoothly fade master_gain down over ~5.5s when silent/dawn-transitioning, and gently back up over 2.2s.
  if h.state=="concert":
   master_gain=0.
  elif want_key=="":
   master_gain=maxf(0.,master_gain-dt/5.5)
  else:
-  master_gain=minf(1.,master_gain+dt/2.0)
+  master_gain=minf(1.,master_gain+dt/2.2)
 
- # Soft natural tail fade-out on the last 4 seconds of any one-shot cue so endings never cut abruptly.
+ # Soft natural tail fade-out on the last 4 seconds of any track.
  var tail_gain=1.
- if cur_key!="" and track_dur>6.:
+ if cur_key!="" and track_dur>8.:
   tail_gain=1.-smoothstep(track_dur-4.0,track_dur,track_elapsed)
 
- # Smoothly duck BGM whenever Chito or Yuuri are speaking so Japanese voices stay crystal clear.
+ # Smoothly duck BGM whenever Chito or Yuuri are speaking so 3D Japanese voices stay crystal clear.
  var speaking_now=story_dir!=null and story_dir.clip_playing
  var goal_duck=-5.5 if speaking_now else 0.
  duck_db=lerpf(duck_db,goal_duck,1.-exp(-dt*4.5))
 
  if h.silent_test or not deck_a or not deck_b:return
- var fade_rate=dt/2.2
+ var fade_rate=dt/2.6
  if want_key!="":
   if active_deck==0:
    mix_a=minf(1.,mix_a+fade_rate)
