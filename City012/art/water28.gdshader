@@ -1,9 +1,10 @@
 shader_type spatial;
 render_mode blend_mix, depth_draw_never, cull_disabled, unshaded;
-// Unified Dam Water & Gushing Pipe Outflow Shader (gl_compatibility safe, render_priority = 112):
-// mode == 0: Clear, reflective, rippling shallow water (Basin & Pipe Bath) with interactive wading ripples & caustics.
-// mode == 1: Fast gravity-accelerated foaming water jet pouring out of circular dam outlets & leaky bath pipe.
-// mode == 2: Boiling concentric splash foam ring where pouring water hits the basin or bath tub.
+// Living Anime Dam Water System (gl_compatibility safe):
+// mode == 0: Crystal-clear shallow water with real perturbed normals, sun sparkles, Fresnel sky reflection,
+//            shoreline/obstacle contact foam, and 16-slot expanding footstep/splash ripple waves.
+// mode == 1: Multi-layered foaming parabolic waterfall jets pouring from circular dam outlets & bath pipe.
+// mode == 2: Churning splash boil & expanding whitewater foam rings at waterfall impact zones.
 
 uniform sampler2D paper : repeat_enable, filter_linear_mipmap;
 uniform int mode = 0;
@@ -11,116 +12,234 @@ uniform float wash = 0.;
 uniform float night = 0.;
 uniform float amber = 0.;
 uniform float warm_bath = 0.;
-uniform vec3 player_pos = vec3(0., -3000., 0.);
-uniform vec3 ally_pos = vec3(0., -3000., 0.);
+uniform vec3 sun_dir = vec3(.42, .72, .55);
+uniform vec3 chito_foot = vec3(0., -3000., 0.);
+uniform vec3 yuuri_foot = vec3(0., -3000., 0.);
 uniform vec2 bath_drop = vec2(-269.7, 1209.);
+uniform float water_clock = 0.;
+// Each ripple: xy = world xz, z = birth water_clock, w = strength (0.6 walk .. 2.4 jump splash).
+uniform vec4 ripples[16];
 
 varying vec3 wp;
 varying vec3 wn;
+
+float sample_wave_h(vec2 uv, float spd, float t){
+ vec2 f1 = vec2(t * .024, -t * spd);
+ vec2 f2 = vec2(-t * .031, -t * spd * 1.42);
+ vec2 f3 = vec2(t * .042, -t * spd * 2.15);
+ float h1 = texture(paper, uv * vec2(.062, .115) + f1).r;
+ float h2 = texture(paper, uv * vec2(.155, .235) + f2).g;
+ float h3 = texture(paper, uv * vec2(.38, .54) + f3 + h1 * .09).b;
+ return h1 * .46 + h2 * .35 + h3 * .19;
+}
 
 void vertex(){
  wp = (MODEL_MATRIX * vec4(VERTEX, 1.)).xyz;
  wn = normalize((MODEL_MATRIX * vec4(NORMAL, 0.)).xyz);
  if(mode == 0 && warm_bath < .5){
-  // Gentle physical surface swell across the shallow sunlit basin.
-  float w1 = sin(wp.x * .38 + TIME * 1.45) * cos(wp.z * .29 - TIME * 1.15);
-  VERTEX.y += w1 * .022;
+  // Stronger turbulent swell near the 9 waterfall impacts (z ~ 1410.8), calmer mirror ripples near the islet.
+  float near_falls = exp(-abs(wp.z - 1410.8) * .055);
+  float swell = sin(wp.x * .34 + TIME * 1.55) * cos(wp.z * .27 - TIME * 1.25);
+  float chop = sin(wp.x * .95 - wp.z * .75 + TIME * 3.1) * .5;
+  VERTEX.y += (swell * .020 + chop * .014 * near_falls);
  }else if(mode == 1){
-  // Subtle turbulent flutter along pouring water streams.
-  float fl = sin(UV.y * 18. - TIME * 14. + wp.x * .7) * .018 * UV.y;
+  float fl = sin(UV.y * 20. - TIME * 16. + wp.x * .85) * .024 * UV.y;
   VERTEX.x += fl;
-  VERTEX.z += cos(UV.y * 15. - TIME * 12. + wp.z * .7) * .015 * UV.y;
+  VERTEX.z += cos(UV.y * 16. - TIME * 13.5 + wp.z * .85) * .020 * UV.y;
  }
 }
 
 void fragment(){
  vec3 view_dir = normalize(CAMERA_POSITION_WORLD - wp);
- float ndv = clamp(abs(dot(normalize(wn), view_dir)), 0., 1.);
- float fres = pow(1. - ndv, 2.8);
+ vec3 sdir = normalize(sun_dir);
+ float day_lit = (1. - night * .82);
 
- vec3 sky_day = mix(vec3(.56, .78, .86), vec3(.78, .92, .96), wash);
- vec3 sky_col = mix(sky_day, vec3(.86, .58, .48), amber * .72);
- sky_col = mix(sky_col, vec3(.14, .24, .34), night);
+ vec3 sky_day = mix(vec3(.52, .74, .84), vec3(.72, .88, .95), wash);
+ vec3 sky_col = mix(sky_day, vec3(.88, .58, .46), amber * .72);
+ sky_col = mix(sky_col, vec3(.12, .21, .31), night);
 
  if(mode == 0){
-  // === CLEAR SHALLOW BASIN / WARM PIPE BATH SURFACE ===
+  // === CRYSTAL-CLEAR ANIMATED ANIME WATER SURFACE WITH FOOTSTEP RIPPLES ===
   vec2 uv = wp.xz;
-  float spd = warm_bath > .5 ? .22 : .10;
-  float n1 = texture(paper, uv * vec2(.075, .145) + vec2(TIME * .028, -TIME * spd)).r;
-  float n2 = texture(paper, uv * vec2(.16, .24) + vec2(-TIME * .034, -TIME * spd * 1.35)).g;
-  float n3 = texture(paper, uv * vec2(.42, .68) + vec2(TIME * .05, -TIME * spd * 2.1) + n1 * .12).b;
-  float wave = n1 * .48 + n2 * .34 + n3 * .18;
+  float spd = warm_bath > .5 ? .24 : .115;
+  float eps = warm_bath > .5 ? .06 : .14;
+  float hc = sample_wave_h(uv, spd, TIME);
+  float hx = sample_wave_h(uv + vec2(eps, 0.), spd, TIME);
+  float hz = sample_wave_h(uv + vec2(0., eps), spd, TIME);
 
-  // Expanding concentric rings from outfall jets (basin) or pouring pipe (bath).
+  // Perturbed physical wave normal from multi-layer flow derivatives.
+  float bump_s = warm_bath > .5 ? .95 : .78;
+  vec2 grad = vec2(hx - hc, hz - hc) * (bump_s / eps);
+
+  // Outfall / pipe concentric swells & foam.
   float rings = 0.;
   float foam = 0.;
+  float shore_foam = 0.;
+  float n_foam = texture(paper, uv * .36 + vec2(TIME * .03, -TIME * .14)).r;
+
   if(warm_bath > .5){
    float bd = length(uv - bath_drop);
-   rings = (.5 + .5 * sin(bd * 16. - TIME * 6.5)) * exp(-bd * 1.35);
-   foam = smoothstep(.55, .12, bd) * (.55 + .45 * n3);
+   float br = sin(bd * 18. - TIME * 7.2) * exp(-bd * 1.45);
+   vec2 bdir = (uv - bath_drop) / max(bd, .001);
+   grad += bdir * br * .52;
+   rings = max(0., br);
+   foam = smoothstep(.52, .10, bd) * (.60 + .40 * n_foam);
   }else{
-   // 9 dam outfall splash zones at world x = -400 + (-128..128 step 32), z = 1394 + 16.8 = 1410.8
+   // 9 dam outfall splash zones at world x = -400 + (-128..128 step 32), z = 1410.8.
    float rel_x = clamp(wp.x + 400., -136., 136.);
    float local_ox = mod(rel_x + 144., 32.) - 16.;
-   float od = length(vec2(local_ox, wp.z - 1410.8));
-   rings = (.5 + .5 * sin(od * 2.6 - TIME * 4.4 + n1 * 3.5)) * exp(-od * .095);
-   foam = (1. - smoothstep(1.8, 8.8, od + (n2 - .5) * 3.2)) * (.62 + .38 * n3);
-   // Spill edge white foam lip near z = 1394 + 116.5 = 1510.5
-   foam = max(foam, smoothstep(1505., 1511.5, wp.z) * (.45 + .55 * n2));
+   vec2 to_out = vec2(local_ox, wp.z - 1410.8);
+   float od = length(to_out);
+   float orip = sin(od * 2.5 - TIME * 4.6 + hc * 3.2) * exp(-od * .085);
+   grad += (to_out / max(od, .001)) * orip * .28;
+   rings = max(0., orip);
+   foam = (1. - smoothstep(1.8, 9.2, od + (n_foam - .5) * 3.4)) * (.68 + .32 * n_foam);
+   // Frothy spill-over lip along the far edge (z ~ 1510.5) & dam wall contact (z ~ 1394.6).
+   foam = max(foam, smoothstep(1505.5, 1511.2, wp.z) * (.48 + .52 * n_foam));
+   foam = max(foam, (1. - smoothstep(1394.2, 1396.2, wp.z)) * (.35 + .45 * n_foam));
+
+   // Shoreline contact foam rings around islet (-257, 1445, r=3.55), truss footing (-268, 1448.6),
+   // drying-line post (-243, 1437), and submerged stair ramp entry (-250, 1431.5).
+   float d_is = abs(length(uv - vec2(-257., 1445.)) - 3.60);
+   float f_is = (1. - smoothstep(.04, .72, d_is + (n_foam - .5) * .36)) * (.55 + .45 * sin(TIME * 2.8 - d_is * 9.));
+   float d_tr = abs(length(uv - vec2(-268., 1448.6)) - 1.85);
+   float f_tr = (1. - smoothstep(.04, .55, d_tr + (n_foam - .5) * .28)) * .65;
+   float d_po = abs(length(uv - vec2(-243., 1437.)) - .95);
+   float f_po = (1. - smoothstep(.04, .42, d_po + (n_foam - .5) * .22)) * .60;
+   vec2 st_box = abs(uv - vec2(-250., 1431.2)) - vec2(2.1, 1.8);
+   float d_st = length(max(st_box, vec2(0.))) + min(max(st_box.x, st_box.y), 0.);
+   float f_st = (1. - smoothstep(-.2, .55, abs(d_st) + (n_foam - .5) * .28)) * .52;
+   shore_foam = clamp(max(max(f_is, f_tr), max(f_po, f_st)), 0., 1.);
+   foam = max(foam, shore_foam * .78);
   }
 
-  // Interactive concentric wading ripples around Chito & Yuuri when standing in the water!
-  float d_p = length(uv - player_pos.xz);
-  float in_p = 1. - smoothstep(.75, 1.35, abs(player_pos.y - wp.y));
-  float rip_p = (.5 + .5 * sin(d_p * 11. - TIME * 5.2)) * exp(-d_p * .62) * in_p;
-  float d_a = length(uv - ally_pos.xz);
-  float in_a = 1. - smoothstep(.75, 1.35, abs(ally_pos.y - wp.y));
-  float rip_a = (.5 + .5 * sin(d_a * 11. - TIME * 5.2 + 1.4)) * exp(-d_a * .62) * in_a;
-  float wade_ring = clamp(rip_p + rip_a, 0., 1.);
+  // === 16-SLOT EXPANDING PHYSICAL FOOTSTEP, WAKE & LANDING SPLASH RIPPLES ===
+  float rip_crest = 0.;
+  float rip_foam = 0.;
+  for(int i = 0; i < 16; i++){
+   vec4 rp = ripples[i];
+   float str = rp.w;
+   if(str <= .005) continue;
+   float age = water_clock - rp.z;
+   if(age <= .001 || age > 2.65) continue;
+   vec2 delta = uv - rp.xy;
+   float d2 = dot(delta, delta);
+   float max_r = 1.2 + str * 2.9;
+   if(d2 > max_r * max_r) continue;
+   float d = sqrt(d2);
+   float spd_r = mix(1.28, 1.95, clamp((str - .5) * .55, 0., 1.));
+   float r0 = .10 + age * spd_r;
+   float env = smoothstep(0., .06, age) * exp(-age * mix(1.38, .92, clamp(str * .4, 0., 1.)));
+   // Primary expanding crest + softer secondary trailing crest.
+   float band1 = exp(-abs(d - r0) * mix(5.2, 3.2, clamp(str * .35, 0., 1.)));
+   float wave1 = sin((d - r0) * 16.5) * band1;
+   float r2 = max(0., r0 - .34);
+   float band2 = exp(-abs(d - r2) * 5.8) * .52;
+   float wave2 = sin((d - r2) * 19.0) * band2;
+   float total_w = (wave1 + wave2) * env * min(str, 2.2);
+   vec2 rdir = delta / max(d, .001);
+   // Physically tilt the surface normal so sun glints & sky reflections warp across every ring!
+   grad += rdir * total_w * 1.15;
+   rip_crest += max(0., total_w) * .95;
+   // Frothy white splash ring right on impact (first 0.45s)!
+   float impact_f = (1. - smoothstep(0., .48, age)) * exp(-abs(d - (.12 + age * 1.4)) * 6.5) * str;
+   rip_foam += impact_f * (.65 + .35 * n_foam);
+  }
 
-  // Shallow translucent turquoise/aqua tint (clear enough to see boots & swimming fish beneath!).
-  vec3 deep_col = warm_bath > .5 ? vec3(.14, .44, .48) : vec3(.09, .33, .40);
-  vec3 shal_col = warm_bath > .5 ? vec3(.34, .68, .70) : vec3(.24, .56, .62);
-  vec3 base_col = mix(deep_col, shal_col, smoothstep(.24, .78, wave));
-  base_col = mix(base_col, base_col * .38 + vec3(.04, .10, .15), night * .75);
+  // Delicate ankle meniscus shimmer around submerged Chito & Yuuri boots (no flashing bullseye!).
+  float meniscus = 0.;
+  vec2 dc = uv - chito_foot.xz;
+  float inc = (1. - smoothstep(.32, .68, abs(chito_foot.y - wp.y))) * step(-900., chito_foot.y);
+  float lc = length(dc);
+  if(inc > .01 && lc < 1.15){
+   float mc = exp(-abs(lc - .24) * 11.) * (.55 + .45 * sin(lc * 18. - TIME * 4.2)) * inc;
+   meniscus += mc;
+   grad += (dc / max(lc, .001)) * mc * .38;
+  }
+  vec2 dy = uv - yuuri_foot.xz;
+  float iny = (1. - smoothstep(.32, .68, abs(yuuri_foot.y - wp.y))) * step(-900., yuuri_foot.y);
+  float ly = length(dy);
+  if(iny > .01 && ly < 1.15){
+   float my = exp(-abs(ly - .24) * 11.) * (.55 + .45 * sin(ly * 18. - TIME * 4.0 + 1.7)) * iny;
+   meniscus += my;
+   grad += (dy / max(ly, .001)) * my * .38;
+  }
 
-  // Sparkling anime water glints & reflected sky.
-  float sparkle = smoothstep(.66, .84, wave + rings * .18) * (.45 + .55 * wash) * (1. - night * .72);
-  vec3 col = mix(base_col, sky_col, clamp(fres * .68 + .12, 0., .82));
-  col += vec3(.82, .95, .98) * (sparkle * .65 + wade_ring * .48 + rings * .16);
-  col = mix(col, mix(vec3(.86, .95, .97), vec3(.42, .54, .62), night * .7), clamp(foam * .82, 0., .88));
+  // Final perturbed world normal & physical Fresnel + Sun Specular!
+  vec3 N = normalize(vec3(-grad.x, 1.0, -grad.y));
+  float ndv = clamp(dot(N, view_dir), .02, 1.);
+  float fres = clamp(.04 + .96 * pow(1. - ndv, 3.8), 0., .96);
 
-  // Clear center transparency (~0.42..0.58 looking straight down so fish & boots show clearly!), richer at grazing angles & foam.
-  float alpha = clamp(mix(.44, .82, fres) + foam * .42 + wade_ring * .28 + sparkle * .18, .38, .94);
+  vec3 half_v = normalize(sdir + view_dir);
+  float ndh = max(dot(N, half_v), 0.);
+  float spec_sharp = pow(ndh, 110.) * 1.35;
+  float spec_broad = pow(ndh, 18.) * .26;
+  // Crisp anime diamond sparkles dancing along wave peaks facing the sun.
+  float sparkle_mask = smoothstep(.63, .81, hc + rip_crest * .22 + rings * .12);
+  float sparkle = (spec_sharp + sparkle_mask * (.22 + .52 * pow(ndh, 8.))) * (.55 + .45 * wash) * day_lit;
+  vec3 sun_tint = mix(vec3(.96, .98, 1.), vec3(1., .78, .60), amber * .78);
+
+  // Translucent shallow water absorption color (rich aqua-teal, crystal clear straight down!).
+  vec3 deep_col = warm_bath > .5 ? vec3(.14, .45, .49) : vec3(.08, .31, .39);
+  vec3 shal_col = warm_bath > .5 ? vec3(.32, .66, .68) : vec3(.21, .53, .60);
+  vec3 water_col = mix(deep_col, shal_col, smoothstep(.22, .78, hc));
+  water_col = mix(water_col, water_col * .34 + vec3(.04, .10, .15), night * .76);
+
+  // Sky reflection (with subtle vertical horizon gradient).
+  vec3 refl_dir = reflect(-view_dir, N);
+  vec3 refl_sky = mix(sky_col * .84, sky_col * 1.12, smoothstep(-.05, .55, refl_dir.y));
+
+  vec3 col = mix(water_col, refl_sky, clamp(fres * .78 + .08, 0., .88));
+  col += sun_tint * (sparkle * .78 + spec_broad * day_lit);
+  // Crisp silver-aqua highlight along expanding footstep ripple crests & ankle meniscus!
+  vec3 rip_col = mix(vec3(.82, .95, .98), vec3(.42, .56, .66), night * .72);
+  col += rip_col * clamp(rip_crest * .58 + meniscus * .42 + rings * .14, 0., .88);
+
+  float total_foam = clamp(foam + rip_foam * .85 + meniscus * .25, 0., 1.);
+  vec3 foam_col = mix(vec3(.90, .97, .99), vec3(.40, .52, .60), night * .72);
+  foam_col = mix(foam_col, foam_col * vec3(1.04, .92, .84), amber * .45);
+  col = mix(col, foam_col, clamp(total_foam * .84, 0., .90));
+
+  // Crystal clear looking straight down (~0.32..0.44 alpha so submerged caustics, boots & fish pop!),
+  // reflective and opaque at grazing distance & frothy foam.
+  float alpha = clamp(mix(.33, .84, fres) + total_foam * .46 + clamp(rip_crest, 0., 1.) * .26 + clamp(sparkle, 0., 1.) * .24, .30, .95);
   ALBEDO = clamp(col, vec3(0.), vec3(1.));
   ALPHA = alpha;
  }else if(mode == 1){
-  // === CONTINUOUSLY GUSHING PIPE WATERFALL STREAM ===
-  float scroll_v = UV.y * 4.2 - TIME * (warm_bath > .5 ? 4.4 : 2.9);
-  float s1 = texture(paper, vec2(UV.x * 3.0, scroll_v)).r;
-  float s2 = texture(paper, vec2(UV.x * 6.5 + .37, scroll_v * 1.65 - TIME * 1.4)).g;
-  float streak = smoothstep(.22, .86, s1 * .58 + s2 * .42);
-  float edge_soft = smoothstep(0., .16, UV.x) * (1. - smoothstep(.84, 1., UV.x));
-  float foam_bot = smoothstep(.55, 1., UV.y) * .55 + smoothstep(.18, 0., UV.y) * .25;
+  // === VOLUMETRIC FOAMING WATERFALL STREAM ===
+  float spd_v = warm_bath > .5 ? 4.6 : 3.2;
+  float scroll_v = UV.y * 4.5 - TIME * spd_v;
+  float s1 = texture(paper, vec2(UV.x * 2.8, scroll_v)).r;
+  float s2 = texture(paper, vec2(UV.x * 6.4 + .37, scroll_v * 1.75 - TIME * 1.6)).g;
+  float s3 = texture(paper, vec2(UV.x * 11.5 - .21, scroll_v * 2.5 - TIME * 2.2)).b;
+  float streak = smoothstep(.18, .86, s1 * .48 + s2 * .34 + s3 * .18);
+  float edge_soft = smoothstep(0., .18, UV.x) * (1. - smoothstep(.82, 1., UV.x));
+  // Ragged organic breakup as water accelerates and turns to white spray near the plunge.
+  float aerate = smoothstep(.42, 1., UV.y) * .62 + smoothstep(.20, 0., UV.y) * .30;
+  float rim = pow(1. - clamp(abs(dot(normalize(wn), view_dir)), 0., 1.), 2.2);
 
-  vec3 core_c = mix(vec3(.22, .56, .64), vec3(.46, .76, .82), wash);
-  vec3 foam_c = mix(vec3(.84, .95, .98), vec3(.94, .98, 1.), wash);
-  vec3 col = mix(core_c, foam_c, clamp(streak * .75 + foam_bot, 0., 1.));
-  col = mix(col, col * .36 + vec3(.06, .14, .20), night * .74);
-  col = mix(col, col * vec3(1.06, .92, .82), amber * .5);
+  vec3 core_c = mix(vec3(.20, .54, .63), vec3(.44, .75, .82), wash);
+  vec3 foam_c = mix(vec3(.88, .96, .99), vec3(.96, .99, 1.), wash);
+  vec3 col = mix(core_c, foam_c, clamp(streak * .74 + aerate + rim * .28, 0., 1.));
+  col = mix(col, col * .34 + vec3(.05, .13, .19), night * .74);
+  col = mix(col, col * vec3(1.06, .91, .81), amber * .52);
 
-  float alpha = clamp((.52 + .42 * streak + foam_bot * .35) * (.55 + .45 * edge_soft), .30, .92);
+  float bot_fade = 1. - smoothstep(.90, 1., UV.y + (s2 - .5) * .12);
+  float alpha = clamp((.48 + .44 * streak + aerate * .34) * (.42 + .58 * edge_soft) * bot_fade, .22, .93);
   ALBEDO = clamp(col, vec3(0.), vec3(1.));
   ALPHA = alpha;
  }else{
-  // === BOILING SPLASH FOAM RING AT WATERFALL IMPACT ===
+  // === CHURNING SPLASH BOIL & EXPANDING FOAM RING AT WATERFALL BASE ===
   vec2 d = UV * 2. - 1.;
   float r = length(d);
   float ang = atan(d.y, d.x);
-  float turb = texture(paper, vec2(ang * .63 + TIME * .18, r * 1.4 - TIME * 1.25)).r;
-  float ring = smoothstep(1.0, .28, r + (turb - .5) * .35) * (.55 + .45 * sin(r * 10. - TIME * 7.5 + turb * 4.));
-  vec3 col = mix(vec3(.86, .96, .98), vec3(.36, .48, .56), night * .72);
+  float t1 = texture(paper, vec2(ang * .64 + TIME * .16, r * 1.45 - TIME * 1.35)).r;
+  float t2 = texture(paper, vec2(ang * 1.25 - TIME * .12, r * 2.3 - TIME * 1.9)).g;
+  float turb = t1 * .62 + t2 * .38;
+  float boil = smoothstep(1.0, .22, r + (turb - .5) * .38) * (.55 + .45 * sin(r * 11. - TIME * 8.2 + turb * 4.5));
+  vec3 col = mix(vec3(.88, .97, .99), vec3(.38, .50, .58), night * .72);
+  col = mix(col, col * vec3(1.04, .92, .84), amber * .45);
   ALBEDO = col;
-  ALPHA = clamp(ring * .76 * (1. - smoothstep(.78, 1., r)), 0., .85);
+  ALPHA = clamp(boil * .80 * (1. - smoothstep(.74, 1., r)), 0., .88);
  }
 }

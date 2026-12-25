@@ -238,7 +238,9 @@ func run(h):
  print("STORY_BLIZZARD ",bliz_ok," bliz=",snappedf(h.city.air.blizzard,.02)," c0=",h.city.air.snow.cloud[0].visible," c1=",h.city.air.snow.cloud[1].visible," sheet=",h.city.air.snow.sheet.visible)
  if not bliz_ok:errs+=1
 
- # Verify Dam (places[1]) collision integrity: zero phantom air walls & solid floors on upper decks & entire lower water basin!
+ # Verify Dam (places[1]) collision integrity, upgraded sunlit water, wading ripples/splashes & voice-triggered Dam Rainbow!
+ h.city.air.set_weather(h.city.air.Weather.CLEAR)
+ h.city.air.set_light(h.city.air.Light.DAY)
  var dam_w=h.city.places[1]
  var dam_o=dam_w.position
  h.checkpoint=dam_o+Vector3(128.,31.6,-100.)
@@ -262,9 +264,23 @@ func run(h):
  var basin_near_falls=not spc.intersect_ray(PhysicsRayQueryParameters3D.create(dam_o+Vector3(40.,2.,15.),dam_o+Vector3(40.,-3.,15.),1,excl)).is_empty()
  var dam_ok=no_wall_109 and no_wall_157 and upper_west_floor and upper_east_stair and no_cage_w and no_cage_n and no_cage_s and basin_west and basin_near_falls
  var dw=dam_w.dam_water
- var water_ok=dw!=null and dw.fish_list.size()==12 and dw.root.find_child("DamOutfallJets",true,false)!=null and dw.root.find_child("PipeBathStream",true,false)!=null and dw.root.find_child("BasinWaterSurface",true,false)!=null
- print("STORY_DAM_WALK ",dam_ok," water=",water_ok," fish=",dw.fish_list.size() if dw else 0," w109=",no_wall_109," w157=",no_wall_157," uw=",upper_west_floor," ue=",upper_east_stair," cage=",[no_cage_w,no_cage_n,no_cage_s]," basin=",[basin_west,basin_near_falls])
- if not dam_ok or not water_ok:errs+=1
+ var water_ok=dw!=null and dw.fish_list.size()==12 and dw.root.find_child("DamOutfallJets",true,false)!=null and dw.root.find_child("PipeBathStream",true,false)!=null and dw.root.find_child("BasinWaterSurface",true,false)!=null and dw.root.find_child("DamRainbow",true,false)!=null
+ # Verify wading detection (shallow basin true, dry islet top false), expanding ripples + splash pool, wading SFX & voice-triggered Dam Rainbow!
+ var wade_in=dw!=null and dw.is_in_water(dam_o+Vector3(144.,-.29,40.))
+ var islet_dry=dw!=null and not dw.is_in_water(dam_o+Vector3(143.,.22,51.))
+ var rb_hidden_init=dw!=null and not dw.rainbow_active and not dw.rainbow_node.visible and dw.rainbow_reveal<=.001
+ if dw:
+  dw.on_footstep(dam_o+Vector3(144.,-.29,40.),.8,false)
+  dw.on_footstep(dam_o+Vector3(145.,-.29,41.),1.,true,7.5)
+ h.story.trigger_beat({"id":"qa_dam_rainbow_voice","dam_rainbow":true,"rainbow_delay":0.0})
+ for i in 120:await h.get_tree().physics_frame
+ var rip_active=dw!=null and dw.ripples[0].w>.5 and dw.splash_node!=null
+ var rb_revealed=dw!=null and dw.rainbow_active and dw.rainbow_node.visible and dw.rainbow_reveal>.45
+ var Sfx28=preload("res://sfx_synth.gd")
+ var wade_sfx_ok=Sfx28.make_wade_step_wav().get_length()>.2 and Sfx28.make_water_splash_wav().get_length()>.4
+ var fx_water_ok=wade_in and islet_dry and rip_active and rb_hidden_init and rb_revealed and wade_sfx_ok
+ print("STORY_DAM_WALK ",dam_ok," water=",water_ok," wade_fx=",fx_water_ok," rb_init_off=",rb_hidden_init," rb_reveal=",snappedf(dw.rainbow_reveal,.02) if dw else 0.," fish=",dw.fish_list.size() if dw else 0," w109=",no_wall_109," w157=",no_wall_157," uw=",upper_west_floor," ue=",upper_east_stair," cage=",[no_cage_w,no_cage_n,no_cage_s]," basin=",[basin_west,basin_near_falls])
+ if not dam_ok or not water_ok or not fx_water_ok:errs+=1
 
  print("STORY28 ERRORS ",errs)
  h.leave()

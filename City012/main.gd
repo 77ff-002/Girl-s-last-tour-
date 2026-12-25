@@ -631,6 +631,12 @@ func _unhandled_input(e):
    ui.visible=true
    bearing.refresh(self)
    return
+  if city and state=="play" and k==KEY_F5 and city.places.size()>1 and city.places[1].dam_water:
+   var dam_pos=city.places[1].position+Vector3(100.,15.,35.)
+   if player.position.distance_to(dam_pos)<340.:
+    var on=city.places[1].dam_water.toggle_rainbow()
+    say("水坝彩虹预览：淡淡浮现（正式剧情将由语音触发）" if on else "水坝彩虹预览：已隐藏",3.2)
+    return
   if state=="daytrips" and k==KEY_ESCAPE:
    if city:field()
    else:home()
@@ -966,7 +972,7 @@ func basin_trip():
  stroll.cam_arm=6.23
  cam.rotation=Vector3(pitch,.46,0.)
  cam.position=p+Vector3.UP*(.675+sin(pitch)*6.23)+cam.basis.z*6.23
- say("水坝下的晴天　·　F3 坐标　R 返回车旁",4.)
+ say("水坝下的晴天　·　F5 预览彩虹　F3 坐标　R 返回车旁",4.5)
 
 func rain_trip():
  city_start(true,true,4)

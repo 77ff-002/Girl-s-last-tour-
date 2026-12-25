@@ -202,7 +202,13 @@ func play_clip(key:String,cues:Array=[],start_sec:float=0.)->bool:
   voice_player.stop()
   voice_player.stream=stream
   voice_player.play(clip_clock)
+ if key.to_lower().contains("rainbow"):
+  trigger_dam_rainbow(.4)
  return true
+
+func trigger_dam_rainbow(delay_sec:float=.35):
+ if h and h.city and h.city.places.size()>1 and h.city.places[1].dam_water:
+  h.city.places[1].dam_water.reveal_rainbow(delay_sec)
 
 func queue_bark(key:String,delay_sec:float=.22):
  pending_bark_key=key
@@ -276,6 +282,8 @@ func trigger_beat(beat:Dictionary):
   h.city.air.set_light(int(beat.light))
  if beat.has("voice"):
   play_clip(str(beat.voice),beat.get("cues",[]),float(beat.get("start_sec",0.)))
+ if bool(beat.get("dam_rainbow",false)):
+  trigger_dam_rainbow(float(beat.get("rainbow_delay",.35)))
  if beat.has("scenic"):
   _start_scenic(beat.scenic)
   var fx_st=str(beat.scenic.get("style",""))

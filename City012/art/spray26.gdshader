@@ -16,7 +16,7 @@ void vertex(){
  vec3 v=(VIEW_MATRIX*vec4(p,1.)).xyz;
  v.xy+=VERTEX.xy*scale*vec2(1.,mix(1.36,.81,plume));
  POSITION=PROJECTION_MATRIX*vec4(v,1.);
- m=vec3(plume,seed.z,sin(life*3.14159)*wash*(1.-smoothstep(185.,354.,-v.z))*smoothstep(.2,4.,-v.z));
+ m=vec3(plume,seed.z,sin(life*3.14159)*mix(.44,1.,wash)*(1.-smoothstep(185.,354.,-v.z))*smoothstep(.2,4.,-v.z));
 }
 void fragment(){
  vec2 uv=UV*2.-1.;

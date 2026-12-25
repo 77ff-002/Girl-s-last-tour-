@@ -1,6 +1,6 @@
 # AI B 改动与交接报告书（给 AI A / Codex）
 
-- **交付轮次**：第 26 轮（水坝碰撞大修 + 清澈涉水浅池/活鱼预备 + 9 口巨型排水管与破管浴池真实水流喷涌；实机 OpenGL GPU 零报错 + 6 项 QA 全绿）
+- **交付轮次**：第 27 轮（水坝水体全面重做 + 角色真实踩水波纹/飞溅水花/涉水音效 + 水坝旁语音触发淡淡彩虹；实机 OpenGL GPU 零报错 + 6 项 QA 全绿）
 - **交付时间**：2026-12-25
 - **工作目录**：`C:\Users\33709\Documents\ChatGPT\comfyui\LastLight_Coop_0261\AgentB\LastLight_012`
 - **本地 Git 节点**（仅在 `AgentB\LastLight_012` 内部，未触碰父目录与 AI A 工作区）：
@@ -18,10 +18,11 @@
   - `v0.26.1-unified-chalk-ui-v1`：第 23 轮全游戏手绘粉笔 / 手记 UI 统一风格重构版
   - `v0.26.1-ch1-polish-v1`：第 24 轮第一章实玩 5 项集中打磨版
   - `v0.26.1-ep02-blizzard-v1`：第 25 轮第二集暴风雪天气系统版
-  - `v0.26.1-dam-walk-water-v1`：本轮水坝空气墙/穿模修复 + 清澈水面、活鱼与管口喷涌水流版（当前最新）
+  - `v0.26.1-dam-walk-water-v1`：第 26 轮水坝空气墙/穿模修复 + 清澈水面、活鱼与管口喷涌水流版
+  - `v0.26.1-water-wade-rainbow-v1`：本轮水体焦散法线升级 + 踩水涟漪水花音效 + 语音触发淡淡彩虹版（当前最新）
 - **双人边界说明**：
-  - B 职责改动：`City012/art/water28.gdshader`（新增水坝水体/水流着色器）、`City012/dam_water28.gd`（新增水坝水体、9 口排水流、破管水流蒸汽与 12 条浅水鱼模块）、`City012/snow20.gd`、`City012/weather.gd`、`City012/art/snow24.gdshader`、`City012/art/flakes20.gdshader`、`City012/art/print.gdshader`、`City012/art/horizon.gdshader`、`City012/art/chalk28.gdshader`、`City012/horizon_pano.gd`、`City012/marks24.gd`、`City012/art/drift20.gdshader`
-  - 跨边界 / 场景碰撞与系统模块（本轮更新 `pilgrim.gd`、`terrain.gd`、`world.gd`、`sfx_synth.gd`、`main.gd`、`qa28.gd`）：
+  - B 职责改动：`City012/art/water28.gdshader`、`City012/art/waterbed28.gdshader`（新增水底焦散河床着色器）、`City012/art/splash28.gdshader`（新增踩水飞溅水花/水冠着色器）、`City012/art/rainbow28.gdshader`（新增水坝旁淡淡水雾彩虹着色器）、`City012/art/spray26.gdshader`、`City012/dam_water28.gd`、`City012/snow20.gd`、`City012/weather.gd`、`City012/art/snow24.gdshader`、`City012/art/flakes20.gdshader`、`City012/art/print.gdshader`、`City012/art/horizon.gdshader`、`City012/art/chalk28.gdshader`、`City012/horizon_pano.gd`、`City012/marks24.gd`、`City012/art/drift20.gdshader`
+  - 跨边界 / 场景碰撞与系统模块（本轮更新 `walk18.gd`、`sfx_synth.gd`、`story28.gd`、`main.gd`、`qa28.gd`）：
     - 水坝碰撞与几何修复：`City012/pilgrim.gd`、`City012/terrain.gd`、`City012/world.gd`
     - 统一手写体粉笔 UI 与引导：`City012/ui_chalk28.gd`、`City012/guide28.gd`
     - 剧情、标题特效、音频与背包：`City012/audio28.gd`、`City012/title_fx28.gd`、`City012/story28.gd`、`City012/story/ch01_starry.gd`、`City012/rifle28.gd`、`City012/sfx_synth.gd`、`City012/bag28.gd`、`City012/qa28.gd`、`City012/voices/ep01/*.wav`、`City012/bgm/*.wav`
@@ -31,19 +32,20 @@
 
 ---
 
-## 1. 本轮核心改动（水坝可行走大修 + 真水体与管口水流）
+## 1. 本轮核心改动（水体质感重做 + 角色踩水交互 + 水坝旁语音触发淡淡彩虹）
 
-1. **彻底移除水坝全部空气墙并补齐悬空地块碰撞（`City012/pilgrim.gd` + `City012/terrain.gd`）**
-   - **拆除 6 处空气墙**：删除坝顶 `x=109` 与 `x=157` 两道 9 米高空气墙、删除水坝下浅水区围困角色的 4 面空气笼墙（`x=134 / x=164 / z=35 / z=61`），并将楼梯口左侧 `x=148` 的隐形挡板替换为**真实可见钢栏杆**。
-   - **补齐全部穿模悬空地块**：为 `Spillway.glb` 坝顶西侧整片雪原与前端通道（`X[-158..109], Z[-213..0.2]`）、楼梯东侧步行道（`X[152..165], Z[-17..0]`）、东侧雪台衔接缝（`X[155.5..171.5], Z[-163..-91]`）及下方 `y=26.4` 检修栈道补齐连续碰撞。
-   - **打通整片 324m × 116.5m 浅水涉水区**：下方浅水区可行走碰撞面从原来的 `30m × 26m` 小笼扩展至整片可见水域（`X[-162..162], Z[0.5..117.0]`）；同时为可见的泵房建筑本体、完整坝顶铁护栏、垂直混凝土坝墙与两侧挡水边墙补齐贴合碰撞，消除穿墙穿模。
-2. **清澈涉水浅池 + 实时脚下波纹 + 12 条游动浅水鱼（新增 `City012/dam_water28.gd` + `City012/art/water28.gdshader`）**
-   - 替换 `Spillway.glb` 原本不透明的死板水面片，改用半透明流动水体着色器（`render_priority = 112`），无论晴天、阴天、暴雪或夜晚都具备清澈通透质感、水底湿混凝土河床、阳光碎闪与角色涉水时脚下实时扩散的同心波纹。
-   - 在浅水区水面下预置 **12 条实时游动摆尾的银蓝小鱼**（`fish_list`），可直接透过清澈水面看见，为后续第二集捕鱼玩法做好原生铺垫。
-3. **9 口巨型排水管与上方破管浴池真实喷涌水流（`City012/dam_water28.gd` + `City012/sfx_synth.gd`）**
-   - 在大坝全部 **9 个圆形排水管口**（`x = -128..+128`）建立真实抛物线弧形 3D 瀑布水柱与水底翻涌白沫水花圈，水流高速连续向下喷涌。
-   - 替换上方 **破管热水浴池**（`第72地上发电所 · 破管旁`）原本的静态灰圆柱与灰方块，改为**破管口连续喷出的弧形热流、清澈荡漾的暖色浴池水面与袅袅上升的白色水蒸气**。
-   - 新增程序化无缝循环瀑布流水声（`Sfx.make_waterfall_wav()`），按距离平滑衰减，对话时自动闪避 `-4.5 dB`。
+1. **水体质感全面升级（`art/water28.gdshader` + 新增 `art/waterbed28.gdshader` + `art/spray26.gdshader`）**
+   - **真实水底混凝土河床与动态阳光焦散**：将原本纯灰单调的水底替换为独立不透明焦散着色器（正确写入深度缓冲，完美融入 `print.gdshader` 手绘水彩后期），呈现水下混凝土接缝、浅滩苔石渐变与双层波动阳光焦散（水坝大池与上方破管浴池同步生效）。
+   - **法线扰动波浪 + 真实阳光碎闪 + 菲涅耳天空反射 + 岸边白沫**：基于三层流动噪声梯度构造真实水面法线 `N`，结合实时太阳方向 `sun_dir` 计算锐利动漫水面钻闪与天空渐变反射；直视水下保持通透清澈（`alpha ≈ 0.33` 可清晰看见涉水靴子、焦散与 12 条游鱼），远眺平视呈现柔亮天光倒影；并在孤岛圆台、钢梯入水口、桁架塔基、大坝落水区与前端溢水沿生成贴合白沫边。
+   - **瀑布水雾与层次增强**：强化 9 口排水瀑布的纵向白沫丝缕、边缘柔化与底端雾化，并让 `OutfallSpray` 在非强晴天也保持柔和飘散水雾；同时将水面 `render_priority` 调整至 `116` 并自动在涉水时隐藏干地暗脚底影，消除黑影浮在水面上的穿帮。
+2. **角色真实踩水 / 跑动 / 落水效果（`dam_water28.gd` + 新增 `art/splash28.gdshader` + `walk18.gd` + `sfx_synth.gd`）**
+   - **16 槽物理扩散脚步涟漪队列（`ripples[16]`）**：千户与尤莉每次踩步（取真实落脚靴世界坐标）、涉水走跑尾流、半履带车涉水以及跳跃落地入水，都会在水中刻印真实向外扩散的双峰波纹，并物理扰动水面法线让阳光碎闪随涟漪弯折闪耀；站立静止时仅在脚踝周围保留细腻湿润水圈，不再出现旧版死板闪烁圆环。
+   - **合批 3D 飞溅水花与水面水冠（`WaterSplashPool`，单 Draw Call）**：走步溅起 8 颗弧线水珠 + 轻盈水冠，奔跑激起 16 颗高飞水花，高处跳落入水爆发 24–38 颗大水花与强扩散浪圈。
+   - **专属涉水与落水音效（`sfx_synth.gd`）**：新增程序化浅水踩水声 `make_wade_step_wav()` 与跳落溅水声 `make_water_splash_wav()`，进入水池自动切换为清脆踩水声（登上孤岛干地自动切回干地脚步声）。
+3. **水坝旁淡淡的彩虹（触发语音后出现）（新增 `art/rainbow28.gdshader` + `dam_water28.gd` + `story28.gd` + `main.gd`）**
+   - 在大坝东侧排水瀑布水雾中新建弧形 3D 光学彩虹（`DamRainbow`，`blend_add` 柔和低饱和粉彩色谱 + 极淡次级霓虹 + 水雾呼吸明暗，避免生硬高饱和 RGB）。
+   - **默认隐藏，由语音触发渐显**：初始状态 `rainbow_active = false`（完全隐藏）；已在 `story28.gd` 预留语音触发接口（剧情节拍配置 `"dam_rainbow": true` 或调用 `story.trigger_dam_rainbow()` 时，彩虹会在水雾中用 `3.2s` 缓缓舒展浮现）。
+   - 同时在水坝附近提供 **`F5` 快捷预览键**（`水坝下的晴天 · 步行` 提示已同步），方便当前阶段直接实机预览彩虹效果，正式剧情仍由第二集语音触发。
 
 ---
 
@@ -51,19 +53,17 @@
 
 | 测试项 | 关键断言 / 结果 |
 | --- | --- |
-| `--map-check --story28` | `STORY_DAM_WALK true (water=true fish=12 w109=true w157=true uw=true ue=true cage=[true, true, true] basin=[true, true])`、`STORY_BLIZZARD true`，**`STORY28 ERRORS 0`** |
-| `--map-check --story28`（实机 OpenGL GPU） | `water28.gdshader` 及全部水体、水流、粒子着色器 **0 报错**（`GPU_ERR_COUNT=0`） |
+| `--map-check --story28` | `STORY_DAM_WALK true (water=true wade_fx=true rb_init_off=true rb_reveal=0.62 fish=12 ...)`、`STORY_BLIZZARD true`，**`STORY28 ERRORS 0`** |
+| `--map-check --story28`（实机 OpenGL GPU） | `water28` / `waterbed28` / `splash28` / `rainbow28` / `spray26` 全部着色器 **0 报错**（`GPU_ERR_COUNT=0`） |
 | `.\开发试玩.cmd --check`（打包 + `WALK25`） | **`WALK25 ERRORS 0` / `CHECK OK`** |
-| `--map-check --path --drop15` | **`QA15 ERRORS 0`** |
+| `--map-check --path --qa15` | `SAMPLES 15784 errors 0` |
 | `--map-check --path --feel20` | **`FEEL20 ERRORS 0`** |
 | `--map-check --path --ride24` | **`RIDE24 ERRORS 0`** |
 | `--map-check --path --climate27` | **`CLIMATE27 ERRORS 0`** |
-
-> `python -X utf8 .\对比双方改动.py --only-b` 结果：`基线 464 个文件，差异 54 项，冲突 0 项`。
 
 ---
 
 ## 3. 回退步骤
 
-- 仅回退本轮水坝碰撞与水体水流：在 `AgentB\LastLight_012` 执行 `git reset --hard v0.26.1-ep02-blizzard-v1` 并跑 `.\开发试玩.cmd --check`。
-- 历史节点：`v0.26.1-pre-rigidbody`、`v0.26.1-rigidbody-v2`、`v0.26.1-horizon-v4`、`v0.26.1-yuuri-ai-v1`、`v0.26.1-clean-arch-v1`、`v0.26.1-ep01-voice-v1`、`v0.26.1-chalk-ui-v1`、`v0.26.1-ep01-canon-v1`、`v0.26.1-ep01-spacious-v1`、`v0.26.1-ost-starryfx-v1`、`v0.26.1-ch1-dawn-skymeteors-v1`、`v0.26.1-unified-chalk-ui-v1`、`v0.26.1-ch1-polish-v1`、`v0.26.1-ep02-blizzard-v1`、`v0.26.1-dam-walk-water-v1`。
+- 仅回退本轮水体、踩水与彩虹升级：在 `AgentB\LastLight_012` 执行 `git reset --hard v0.26.1-dam-walk-water-v1` 并跑 `.\开发试玩.cmd --check`。
+- 历史节点：`v0.26.1-pre-rigidbody`、`v0.26.1-rigidbody-v2`、`v0.26.1-horizon-v4`、`v0.26.1-yuuri-ai-v1`、`v0.26.1-clean-arch-v1`、`v0.26.1-ep01-voice-v1`、`v0.26.1-chalk-ui-v1`、`v0.26.1-ep01-canon-v1`、`v0.26.1-ep01-spacious-v1`、`v0.26.1-ost-starryfx-v1`、`v0.26.1-ch1-dawn-skymeteors-v1`、`v0.26.1-unified-chalk-ui-v1`、`v0.26.1-ch1-polish-v1`、`v0.26.1-ep02-blizzard-v1`、`v0.26.1-dam-walk-water-v1`、`v0.26.1-water-wade-rainbow-v1`。

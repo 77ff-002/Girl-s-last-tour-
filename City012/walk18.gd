@@ -1,6 +1,7 @@
 extends RefCounted
 const Walker=preload("res://walker18.gd")
 const K=preload("res://kit17.gd")
+const Sfx=preload("res://sfx_synth.gd")
 var brain=preload("res://companion21.gd").new()
 var chito=Walker.new()
 var yuuri=Walker.new()
@@ -32,6 +33,8 @@ var hide_until_landed=false
 var basin_view=false
 var land_slow=0.
 var foot_sound
+var wade_sound
+var splash_sound
 var control_yuuri=false
 var swap_t=1.
 var swap_from=Vector3.ZERO
@@ -85,7 +88,20 @@ func setup(host):
   foot_sound.volume_db=h.audio.step.volume_db-7.
   foot_sound.pitch_scale=1.1
   parent.add_child(foot_sound)
+  wade_sound=AudioStreamPlayer.new()
+  wade_sound.stream=Sfx.make_wade_step_wav()
+  wade_sound.volume_db=-9.5
+  parent.add_child(wade_sound)
+  splash_sound=AudioStreamPlayer.new()
+  splash_sound.stream=Sfx.make_water_splash_wav()
+  splash_sound.volume_db=-7.
+  parent.add_child(splash_sound)
  parent.visible=false
+
+func _dam_water():
+ if h and h.city and h.city.places.size()>1:
+  return h.city.places[1].dam_water
+ return null
 
 func floor_at(p,up=.54,down=.56):
  return space.intersect_ray(PhysicsRayQueryParameters3D.create(p+Vector3.UP*up,p-Vector3.UP*down,1,[h.player.get_rid()]))
@@ -196,14 +212,24 @@ func recenter():
  h.zoom=0
 
 func on_land(impact_speed):
- active_walker().trigger_land(impact_speed)
+ var aw=active_walker()
+ aw.trigger_land(impact_speed)
  if impact_speed>9.5:
   land_slow=clampf((impact_speed-8.5)/12.,.12,.32)
+ var dw=_dam_water()
+ var in_w=dw!=null and dw.is_in_water(aw.root.position)
+ if in_w:
+  dw.on_footstep(aw.root.position,1.,true,impact_speed)
  if not h.silent_test:
-  var old_pitch=h.audio.step.pitch_scale
-  h.audio.step.pitch_scale=clampf(1.0-.03*impact_speed,.65,.96)
-  h.audio.step.play()
-  h.audio.step.pitch_scale=old_pitch
+  if in_w and splash_sound:
+   splash_sound.pitch_scale=clampf(1.08-.025*impact_speed,.76,1.12)
+   splash_sound.volume_db=lerpf(-10.5,-4.5,clampf(impact_speed/12.,0.,1.))
+   splash_sound.play()
+  else:
+   var old_pitch=h.audio.step.pitch_scale
+   h.audio.step.pitch_scale=clampf(1.0-.03*impact_speed,.65,.96)
+   h.audio.step.play()
+   h.audio.step.pitch_scale=old_pitch
 
 func motion(dir,fast,dt):
  if age<.84 or mounting.requested:
@@ -401,8 +427,30 @@ func update(dt):
  camera(p,dt)
  if mounting.exiting(self):mounting.exit_tick(self)
  mounting.wait_for_pair(self,dt)
- if not h.silent_test:
-  if chito.step:h.audio.step.play()
-  if yuuri.step:foot_sound.play()
+ var dw=_dam_water()
+ var c_in_w=dw!=null and dw.is_in_water(chito.root.position)
+ var y_in_w=dw!=null and dw.is_in_water(yuuri.root.position)
+ if c_in_w:chito.shade.visible=false
+ if y_in_w:yuuri.shade.visible=false
+ if chito.step:
+  if c_in_w:
+   var c_boot=chito.legs[chito.step_foot][2].global_position
+   dw.on_footstep(c_boot,chito.sprint,false)
+   if not h.silent_test and wade_sound:
+    wade_sound.pitch_scale=randf_range(.90,1.10)+chito.sprint*.10
+    wade_sound.volume_db=lerpf(-10.5,-6.2,chito.sprint)
+    wade_sound.play()
+  elif not h.silent_test:
+   h.audio.step.play()
+ if yuuri.step:
+  if y_in_w:
+   var y_boot=yuuri.legs[yuuri.step_foot][2].global_position
+   dw.on_footstep(y_boot,yuuri.sprint,false)
+   if not h.silent_test and wade_sound:
+    wade_sound.pitch_scale=randf_range(.96,1.16)+yuuri.sprint*.08
+    wade_sound.volume_db=lerpf(-13.,-8.8,yuuri.sprint)
+    wade_sound.play()
+  elif not h.silent_test:
+   foot_sound.play()
 
 

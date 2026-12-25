@@ -227,3 +227,57 @@ static func make_waterfall_wav()->AudioStreamWAV:
  s.loop_begin=0
  s.loop_end=n
  return s
+
+static func make_wade_step_wav()->AudioStreamWAV:
+ # Crisp ankle-deep shallow-water footstep: soft water displacement + sparkling splash droplets.
+ var s=AudioStreamWAV.new()
+ s.format=AudioStreamWAV.FORMAT_16_BITS
+ s.mix_rate=22050
+ var n=6615
+ var buf=PackedByteArray()
+ buf.resize(n*2)
+ var rng=RandomNumberGenerator.new()
+ rng.seed=7241
+ var lp_low=0.
+ var lp_mid=0.
+ var lp_hi=0.
+ for i in n:
+  var t=float(i)/22050.
+  var wn=rng.randf_range(-1.,1.)
+  lp_low=lerpf(lp_low,wn,.085)
+  lp_mid=lerpf(lp_mid,wn,.28)
+  lp_hi=lerpf(lp_hi,wn,.62)
+  var plunge=lp_low*smoothstep(0.,.012,t)*exp(-t*22.)*1.45
+  var slosh=(lp_hi-lp_mid)*smoothstep(.006,.032,t)*exp(-t*12.5)*(.72+.28*sin(t*95.))*.95
+  var bubble=sin(TAU*(310.+240.*t)*t)*smoothstep(.01,.04,t)*exp(-t*28.)*.16
+  var v=clampf((plunge+slosh+bubble)*.95,-1.,1.)
+  buf.encode_s16(i*2,int(v*21000.))
+ s.data=buf
+ return s
+
+static func make_water_splash_wav()->AudioStreamWAV:
+ # Bigger energetic splash for jumping/landing into the shallow sunlit basin.
+ var s=AudioStreamWAV.new()
+ s.format=AudioStreamWAV.FORMAT_16_BITS
+ s.mix_rate=22050
+ var n=12128
+ var buf=PackedByteArray()
+ buf.resize(n*2)
+ var rng=RandomNumberGenerator.new()
+ rng.seed=7299
+ var lp1=0.
+ var lp2=0.
+ var lp3=0.
+ for i in n:
+  var t=float(i)/22050.
+  var wn=rng.randf_range(-1.,1.)
+  lp1=lerpf(lp1,wn,.07)
+  lp2=lerpf(lp2,wn,.24)
+  lp3=lerpf(lp3,wn,.58)
+  var impact_thump=(lp1*1.7+sin(TAU*(145.-60.*minf(t*6.,1.))*t)*.28)*smoothstep(0.,.008,t)*exp(-t*13.)
+  var spray=(lp3-lp2)*smoothstep(.005,.045,t)*exp(-t*6.2)*(.75+.25*sin(t*72.+wn))*1.2
+  var droplets=(wn-lp3)*smoothstep(.04,.14,t)*exp(-t*5.4)*.32*maxf(0.,sin(t*130.))
+  var v=clampf((impact_thump+spray+droplets)*.92,-1.,1.)
+  buf.encode_s16(i*2,int(v*24500.))
+ s.data=buf
+ return s
