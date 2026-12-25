@@ -35,7 +35,7 @@ for p in sorted(src.rglob('*')):
     if any(part in SKIP_DIRS for part in p.relative_to(src).parts):
         continue
     rel = p.relative_to(src).as_posix()
-    if p.suffix in PACK_EXTS or (rel.startswith('memories/') and p.suffix == '.jpg') or (rel.startswith('voices/') and p.suffix in {'.wav', '.ogg'}):
+    if p.suffix in PACK_EXTS or (rel.startswith('memories/') and p.suffix == '.jpg') or ((rel.startswith('voices/') or rel.startswith('bgm/')) and p.suffix in {'.wav', '.ogg', '.mp3'}):
         files[rel] = (p.read_bytes(), 0)
         # Drop stale compiled/remapped entries from base.pck if we have raw .gd source on disk.
         if p.suffix == '.gd':

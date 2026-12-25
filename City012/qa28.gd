@@ -6,12 +6,15 @@ func run(h):
  h.city_start(true,false,0)
  for i in 12:await h.get_tree().physics_frame
 
- # 0. Verify real EP01 WAV loader (including newly sliced ep01_09a discovery & ep01_09b reveal clips)
+ # 0. Verify real EP01 WAV loader + original anime BGM tracks + legacy bells/wind silenced!
  var w1=h.story.resolve_voice("ep01_01")
  var w9a=h.story.resolve_voice("ep01_09a")
  var w9b=h.story.resolve_voice("ep01_09b")
- var wav_ok=w1!=null and w1.format==AudioStreamWAV.FORMAT_16_BITS and w1.mix_rate==44100 and w9a!=null and w9a.get_length()>4.5 and w9b!=null and w9b.get_length()>9.0
- print("STORY_WAV ",wav_ok," ep01_09a=",snappedf(w9a.get_length(),.01) if w9a else 0.,"s ep01_09b=",snappedf(w9b.get_length(),.01) if w9b else 0.,"s")
+ var bgm_s=h.story.bgm.resolve_bgm("bgm_starry")
+ var bgm_m=h.story.bgm.resolve_bgm("bgm_main")
+ var quiet_old=h.audio.bells.volume_db<=-75. and h.audio.wind.volume_db<=-75.
+ var wav_ok=w1!=null and w1.format==AudioStreamWAV.FORMAT_16_BITS and w1.mix_rate==44100 and w9a!=null and w9a.get_length()>4.5 and w9b!=null and w9b.get_length()>9.0 and bgm_s!=null and bgm_s.get_length()>30. and bgm_m!=null and bgm_m.get_length()>70. and quiet_old
+ print("STORY_WAV_BGM ",wav_ok," starry=",snappedf(bgm_s.get_length(),.1) if bgm_s else 0.,"s main=",snappedf(bgm_m.get_length(),.1) if bgm_m else 0.,"s quiet_old=",quiet_old)
  if not wav_ok:errs+=1
 
  # 01. Tunnel dark dialogue
@@ -34,15 +37,16 @@ func run(h):
  print("STORY_EXIT_NIGHT ",exit_ok," clip=",h.story.cur_clip_key)
  if not exit_ok:errs+=1
 
- # 03. Bridge-end Starry Sky scenic camera + "星  空" + ep01_03
+ # 03. Bridge-end Starry Sky scenic camera + original anime "星 空" vector font & meteors + ep01_03 + starry BGM!
  h.checkpoint=Vector3(400.,152.,1105.)
  h.last_yaw=atan2(32.9,11.1)
  h.reset()
  h.city.sync(h.checkpoint)
  for i in 120:await h.get_tree().physics_frame
  var cam_pitch=rad_to_deg(asin(clampf((-h.cam.global_basis.z).y,-1.,1.)))
- var t2=h.story.triggered.has("ep1_starry_sky") and h.story.is_scenic() and cam_pitch>20. and h.story.title_main.visible and h.story.cur_clip_key=="ep01_03"
- print("STORY_STARRY ",t2," cam_pitch=",snappedf(cam_pitch,.1)," clip=",h.story.cur_clip_key)
+ var fx_ok=h.story.title_fx.active and h.story.title_fx.style=="starry_anime" and h.story.title_fx.alpha>.4 and h.story.bgm.cur_key=="bgm_starry"
+ var t2=h.story.triggered.has("ep1_starry_sky") and h.story.is_scenic() and cam_pitch>20. and fx_ok and h.story.cur_clip_key=="ep01_03"
+ print("STORY_STARRY ",t2," cam_pitch=",snappedf(cam_pitch,.1)," fx_alpha=",snappedf(h.story.title_fx.alpha,.02)," bgm=",h.story.bgm.cur_key)
  if not t2:errs+=1
  h.story.skip_scenic()
  for i in 90:await h.get_tree().physics_frame
@@ -172,10 +176,10 @@ func run(h):
  if not spot_ok or not r_ui_ok:errs+=1
  var opened=h.story.handle_interact()
  var revealed_now=h.story.ration_node.visible and h.story.cur_clip_key=="ep01_09b"
- # Fast-forward chapter timer past 7.8s ("一、二、起！") to verify Chito lift & crate pack-away!
- h.story.chapter.update(7.4)
+ # Fast-forward chapter timer past 8.1s ("一、二、起！") to verify Chito lift & crate pack-away!
+ h.story.chapter.update(8.15)
  var lifted_ok=h.stroll.chito.pickup_t>=0.
- h.story.chapter.update(.6)
+ h.story.chapter.update(.65)
  var t3=opened and revealed_now and lifted_ok and not h.story.ration_node.visible and h.story.rations_count==2
  print("STORY_RATION_OPEN ",t3," clip=",h.story.cur_clip_key," lifted=",lifted_ok," count=",h.story.rations_count)
  if not t3:errs+=1

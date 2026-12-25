@@ -167,7 +167,8 @@ func _ready():
  for k in ["bells","rain","motor","wind"]:
   audio[k].volume_db=-80
   if not silent_test:audio[k].play()
- audio.bells.volume_db=-9
+ # Legacy synth bells disabled in favor of original anime BGM (audio28.gd).
+ audio.bells.volume_db=-80
  AudioServer.set_bus_mute(0,muted)
  style.setup(cam,env)
  set_style(monochrome)
@@ -236,7 +237,8 @@ func load_city():
  bag=preload("res://bag28.gd").new()
  bag.setup(self)
  audio.rain.volume_db=-80
- audio.wind.volume_db=-4
+ # Legacy constant wind hiss disabled so original anime BGM & voices stay crisp.
+ audio.wind.volume_db=-80
 
 # Compatibility shim for legacy callers/QA scripts.
 func load_area(i=-1,_extra=false):
@@ -891,8 +893,10 @@ func _process(dt):
      head.rotation.x+=gl*.075
      riders.pose(j,elapsed,rudder)
  flash.color.a=move_toward(flash.color.a,0.,dt*3.)
- audio.motor.volume_db=(-15.+minf(abs(speed),10.)) if driving and state=="play" and not flying else -80.
- audio.motor.pitch_scale=.77+abs(speed)*.059
+ # Keep engine completely silent when stopped/walking and ultra-soft when cruising so anime BGM shines.
+ var spd_m=absf(speed)
+ audio.motor.volume_db=(-35.+minf(spd_m*.55,6.5)) if driving and state=="play" and not flying and spd_m>.75 else -80.
+ audio.motor.pitch_scale=.74+spd_m*.042
  style.screen.set_shader_parameter("sun_radius",0.)
  if state!="play" or not city:return
  timer-=dt

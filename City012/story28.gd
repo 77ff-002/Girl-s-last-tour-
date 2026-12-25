@@ -7,6 +7,8 @@ const Sfx=preload("res://sfx_synth.gd")
 const Rifle=preload("res://rifle28.gd")
 const Ch01=preload("res://story/ch01_starry.gd")
 const Guide=preload("res://guide28.gd")
+const TitleFx=preload("res://title_fx28.gd")
+const BgmMgr=preload("res://audio28.gd")
 
 var h
 var root
@@ -17,6 +19,8 @@ var manual_sky_override=false
 var rifle
 var chapter
 var guide
+var title_fx
+var bgm
 
 # Timecode-synced real voice playback + subtitle cues (driven by WAV playback position).
 var voice_cache={}
@@ -93,6 +97,10 @@ func setup(host):
  chapter.setup(h,self,root)
  guide=Guide.new()
  guide.setup(h,self,root)
+ title_fx=TitleFx.new()
+ title_fx.setup(h)
+ bgm=BgmMgr.new()
+ bgm.setup(h,root)
 
 func play_pick():
  if sfx_pick and not h.silent_test:
@@ -131,6 +139,7 @@ func field():
  skip_lbl.visible=false
 
  if guide:guide.field()
+ if title_fx:title_fx.field()
  if rifle:rifle.field()
 
 func _load_wav(path:String)->AudioStreamWAV:
@@ -265,6 +274,8 @@ func trigger_beat(beat:Dictionary):
   play_clip(str(beat.voice),beat.get("cues",[]),float(beat.get("start_sec",0.)))
  if beat.has("scenic"):
   _start_scenic(beat.scenic)
+  if title_fx and str(beat.scenic.get("style",""))!="":
+   title_fx.begin(str(beat.scenic.style),float(beat.scenic.get("dur",7.6)))
 
 func _check_triggers():
  if disabled or h.flying or h.state!="play" or scenic!=null or not chapter:return
@@ -341,9 +352,12 @@ func _tick_subtitles(dt:float):
     pending_bark_key=""
  if clip_playing:
   if voice_player and not h.silent_test and voice_player.playing:
-   var vpos=voice_player.get_playback_position()
-   if vpos>.001:clip_clock=vpos
-   else:clip_clock+=dt
+   var raw_pos=voice_player.get_playback_position()
+   if raw_pos>.001:
+    var ear_pos=raw_pos+AudioServer.get_time_since_last_mix()-AudioServer.get_output_latency()
+    clip_clock=maxf(0.,ear_pos)
+   else:
+    clip_clock+=dt
   else:
    clip_clock+=dt
    if clip_clock>=cur_clip_dur or (voice_player and not h.silent_test and not voice_player.playing and clip_clock>.4):
@@ -385,20 +399,29 @@ func _tick_scenic(dt:float):
   if h.driving and h.gear:
    h.speed=move_toward(h.speed,0.,dt*9.5)
   var t_alpha=smoothstep(.85,1.85,scenic_t)*(1.-smoothstep(dur-ease_out-.6,dur-ease_out+.2,scenic_t))
-  var title_txt=str(scenic.get("title",""))
-  if is_instance_valid(title_main) and title_txt!="":
-   title_main.text=title_txt
-   title_main.visible=t_alpha>.005
-   title_main.modulate.a=t_alpha
-   title_line.visible=t_alpha>.005
-   title_line.modulate.a=t_alpha*.85
-   title_sub.text=str(scenic.get("sub",""))
-   title_sub.visible=t_alpha>.005 and title_sub.text!=""
-   title_sub.modulate.a=t_alpha*.88
+  var fx_style=str(scenic.get("style",""))
+  if fx_style!="" and title_fx:
+   title_fx.update(scenic_t,t_alpha)
+   if is_instance_valid(title_main):
+    title_main.visible=false
+    title_line.visible=false
+    title_sub.visible=false
+  else:
+   var title_txt=str(scenic.get("title",""))
+   if is_instance_valid(title_main) and title_txt!="":
+    title_main.text=title_txt
+    title_main.visible=t_alpha>.005
+    title_main.modulate.a=t_alpha
+    title_line.visible=t_alpha>.005
+    title_line.modulate.a=t_alpha*.85
+    title_sub.text=str(scenic.get("sub",""))
+    title_sub.visible=t_alpha>.005 and title_sub.text!=""
+    title_sub.modulate.a=t_alpha*.88
   if is_instance_valid(skip_lbl):
    skip_lbl.visible=scenic_t>.8 and scenic_t<dur-ease_out
   if scenic_t>=dur:
    scenic=null
+   if title_fx:title_fx.stop()
    if is_instance_valid(title_main):
     title_main.visible=false
     title_line.visible=false
@@ -436,5 +459,6 @@ func update(dt:float):
  _check_triggers()
  _tick_scenic(dt)
  _tick_subtitles(dt)
+ if bgm:bgm.update(dt,self)
  if guide:guide.update(dt)
  if rifle:rifle.update_ui()
