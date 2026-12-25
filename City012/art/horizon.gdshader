@@ -67,6 +67,38 @@ void sky(){
  float r=distance(dir,normalize(sun_dir));
  sky+=(sun_strength<0.?dusk:sun_strength)*(vec3(1.,.41,.14)*exp(-r*9.)+vec3(2.,1.51,1.23)*(1.-smoothstep(.019,.020,r)));
 
+ // 1b. Anime Starry Sky & Milky Way band (active in NIGHT mode!)
+ if(night>.01 && dir.y>.01){
+  float star_vis=night*(1.-smoothstep(.35,.85,haze))*smoothstep(.02,.20,dir.y);
+  // Subtle diagonal Milky Way river across the zenith
+  vec3 mw_dir=normalize(vec3(.55,.68,-.48));
+  float mw_band=exp(-pow(dot(dir,mw_dir)*4.6,2.));
+  vec2 mw_uv=dir.xz/(dir.y+.42)*vec2(.65,.65);
+  float mw_cloud=texture(paper,mw_uv+vec2(.12,.34)).r*texture(paper,mw_uv*2.3-vec2(.41,.18)).g;
+  sky+=vec3(.13,.19,.30)*mw_band*(.35+1.15*mw_cloud)*star_vis;
+  // Two crisp star layers (fine star dust + bright twinkling stars) via spherical grid hashing
+  vec2 sph=vec2(atan(dir.x,dir.z)*180./PI,asin(clamp(dir.y,-1.,1.))*180./PI);
+  for(int layer=0;layer<2;layer++){
+   float scale=layer==0?1.35:0.55;
+   vec2 g=sph*scale;
+   vec2 id=floor(g);
+   vec2 f=fract(g)-.5;
+   float h1=fract(sin(dot(id,vec2(127.1,311.7)+float(layer)*53.3))*43758.5453);
+   float h2=fract(sin(dot(id,vec2(269.5,183.3)+float(layer)*19.7))*24634.6345);
+   float h3=fract(sin(dot(id,vec2(419.2,371.9)+float(layer)*91.1))*19283.4712);
+   vec2 jitter=(vec2(h1,h2)-.5)*.68;
+   float dist_s=length(f-jitter);
+   float thresh=layer==0?.82:.935;
+   float present=step(thresh,h3);
+   float rad=layer==0?.065:.095;
+   float core=exp(-pow(dist_s/rad,2.2));
+   float twink=.72+.28*sin(wind*38.+h1*62.8+h2*31.4);
+   vec3 tint=mix(vec3(.78,.88,1.),vec3(1.,.92,.76),h2);
+   float amp=(layer==0?.95:1.65)*(.45+.75*mw_band);
+   sky+=tint*present*core*twink*amp*star_vis;
+  }
+ }
+
  // 2. Clean Serene Anime Daylight Sky (Image 2 & 3: smooth rich cerulean blue -> glowing milky pale horizon!)
  if(wash>.001){
   vec2 plane=dir.xz/(h+.32);

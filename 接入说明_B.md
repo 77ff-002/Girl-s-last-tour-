@@ -1,59 +1,72 @@
 # AI B 改动与交接报告书（给 AI A / Codex）
 
-- **交付轮次**：第 14 轮（远景升级 v4：按玩家“减密留白”反馈完成《少终》苍凉寂寥感重构 —— `4096×512` 纤细尺度 + 5 座稀缺极远巨构 + 大面积空雾留白，与现有 3D 远景建筑无缝融为一体）
-- **交付时间**：2026-12-24
+- **交付轮次**：第 11 轮（正式启动剧情系统 + 人物动作演出首版：数据驱动区域触发与语音预留位、强制景物仰望运镜与大字标题卡「星 空」、程序化星夜与银河、弯腰捡起干粮动画、38 式步枪双手瞄准/开枪后坐力与物理打罐子）
+- **交付时间**：2026-12-25
 - **工作目录**：`C:\Users\33709\Documents\ChatGPT\comfyui\LastLight_Coop_0261\AgentB\LastLight_012`
 - **本地 Git 节点**（仅在 `AgentB\LastLight_012` 内部，未触碰父目录与 AI A 工作区）：
   - `v0.26.1-pre-rigidbody`：刚体改造前的第 8 轮干净状态
   - `v0.26.1-rigidbody-v2`：第 10 轮刚体精修版
-  - `v0.26.1-horizon-v1` / `v2` / `v3`：前三轮远景迭代存档
-  - `v0.26.1-horizon-v4`：本轮稀疏留白苍凉感 4K 全景远景版（当前最新）
+  - `v0.26.1-story-v1`：本轮剧情与动作系统首版
 - **双人边界说明**：
-  - **本轮改动 100% 属于 B 职责域（天空/天气/后处理/远景）**：`City012/weather.gd`、`City012/art/horizon.gdshader`、`City012/art/print.gdshader`
-  - 既有 B 职责改动：`City012/snow20.gd`、`City012/marks24.gd`、`City012/art/drift20.gdshader`
-  - 既有跨边界改动（均按用户指令）：`City012/running_gear.gd`、`City012/main.gd`、`City012/walk18.gd`、`City012/bearing19.gd`、`City012/walker18.gd`
-  - **关键保护**：原版手感核心 `City012/control20.gd` **全程未改动（与 0.26.1 基线 0 差异）**。
+  - B 职责改动：`City012/snow20.gd`、`City012/marks24.gd`、`City012/art/drift20.gdshader`、`City012/art/horizon.gdshader`
+  - 新增剧情模块：`City012/story28.gd`（已在 `Tools/testpack.py` 打包清单注册）
+  - 跨边界改动（均按用户指令）：`City012/running_gear.gd`、`City012/main.gd`、`City012/walk18.gd`、`City012/walker18.gd`、`City012/riders.gd`、`City012/bearing19.gd`、`Tools/testpack.py`
+  - **关键保护**：原版手感核心 `City012/control20.gd` **全程未改动（0 差异）**。
 
 ---
 
-## 1. 本轮核心升级（“减密留白”——还原《少女终末旅行》的苍凉寂寥与巨物尺度）
+## 1. 本轮新增：剧情演出与角色动作系统（无外挂语音即可完整跑通，已预留语音自动加载位）
 
-采纳用户关键判断（上一版远景铺得过满过密，挤压了天空与孤独感），在 `City012/weather.gd` 与 `City012/art/horizon.gdshader` 中做减法与精细化升级：
-
-1. **大幅减密与大面积空旷留白（`4096×512` 3 层 RG8 Mipmap 全景）**
-   - **极远景第 3 层（`36 km`）**：从 11 座满铺砍至全 360° 仅留 **5 座稀缺巨型退台都市远影**，相互隔开 60°–90° 的大片宁静天空与空雾，顶部引入漂浮云丝噪点柔和消融进天色，彻底告别硬方角贴片感，且低海拔（水坝）轻柔安静、高海拔（雪原/观景台）更具巨物压迫感。
-   - **远景第 2 层（`18 km`）**：留出约 50% 开阔雾海间隙，仅在错落孤岛区呈现柔和雾蓝（`35%` 对比度）的工业剪影，与第 3 层和第 1 层之间各以宽阔的流动亮雾带隔开。
-   - **近远景第 1 层（`9 km`）**：横向精度提升至 `4096px`，建筑收细为修长纤细的工业废墟、1px 精细交叉桁架与细烟囱吊机，压低整体视高（`y_top=0.122`），将 75% 画面还给干净平静的蔚蓝晴空与辽阔水面，实机与 `layers.citybin` 原生 3D 远景楼群浑然一体、难辨边界。
-2. **地平线 0px 无缝雾海消融与 3D 视差**
-   - 保持 `print.gdshader` 远海雾带无缝衔接与 3 层真 3D 圆柱视差、全天候（晴/阴/暮/夜/层间红隙/浓雾暴雪）自适应配色。
+1. **数据驱动剧情导演模块（新增 `City012/story28.gd`）**
+   - **区域触发 + 字幕/语音接口（`BEATS`）**：驶过/走过指定世界坐标与半径自动触发剧情台词、底部电影字幕与角色开口动画（已预留 `user://voices/<id>.ogg|.wav` 与 `res://voices/<id>.ogg|.wav` 自动读取，后续接好 F 盘拷入音频即可无缝发声）。
+   - **强制景物运镜 + 超大字标题卡（以「星 空」为例）**：
+     - 驶出第一层出口桁桥进入雪原（`Vector3(412, 152, 1106)`）自动切入星夜，车辆平稳减速停稳，相机平滑推至低机位仰拍视角（实测 `cam_pitch = +31.4°`）将双人仰望背影与璀璨星空框进画面；
+     - 屏幕中央渐显大号电影标题卡 **`星  空`**（配淡金分隔线与副标，淡入→停顿→淡出，支持按 **`Space`** 随时提前跳过并丝滑交还视角）。
+   - **程序化星夜与银河（`City012/art/horizon.gdshader`）**：在 `night > 0.01` 时于高空渲染双层闪烁星点与斜贯天顶的淡雅银河带（白昼与夕阳画面完全不变）。
+2. **角色实时动作与物品交互（`City012/walker18.gd`、`City012/riders.gd`、`City012/story28.gd`）**
+   - **仰望星空姿态**：无论在半履带车上（`riders.gd`）还是步行（`walker18.gd`），「星空」演出期间千户与尤莉双人同步抬头仰望夜空。
+   - **弯腰拾取干粮动作（按 `F`）**：雪原亮灯营地（`Vector3(382, 152, 1108)`）摆放真实 3D 干粮模型（`props/Rations.glb`）；步行靠近显示 `F  捡起干粮`，按下后千户转身面向干粮 → 下蹲弯腰 → 右手伸向地面抓住 3D 干粮 → 起身端起查看 → 收入背包，同时尤莉开心挥手并触发对白。
+   - **38 式步枪双手瞄准、开枪后坐力与物理打罐子（步行按 `Q` 切换或按住 `右键` 举枪，`左键` 开枪）**：
+     - 步行状态下随时可举起程序化建模的 **38 式步枪（`Arisaka38`）**：千户转入侧身抵肩射击站姿、右手握枪颈扳机、左手前伸托护木、头部贴腮瞄准，并平滑切入右肩过肩瞄准视角与中心准星（瞄准罐子时准星变金）；
+     - 左键开枪触发枪口火光、枪身与双手同步后坐力动画与合成枪声；
+     - 营地对面补给箱上摆有 **5 个物理铁罐子（`props/TinCup.glb`）**，击中后发出清脆金属“叮”响、火花闪现并按真实抛物线弹飞翻滚（5 个全中触发剧情祝贺，靠近营地箱按 `F` 可一键重新摆好罐子反复试玩）。
+3. **快速试玩入口（`City012/main.gd`）**
+   - `快捷传送选点` 新增 **`剧情演示：星空与靶场`** 按钮，一键直达桁桥出口前方（`Vector3(440, 152, 1122)`），往前开几秒即可完整体验「星空」运镜+大字 → 雪地捡干粮 → 举枪打罐子；也可直接从标题按 `Enter` 从地下隧道起点一路开出来体验。
 
 ---
 
-## 2. 修改文件清单（相对 `AgentB\LastLight_012`）
+## 2. 既有干净改动汇总（第 1–10 轮保留）
 
-- **B 默认职责（6 项）**：`City012/weather.gd`、`City012/art/horizon.gdshader`、`City012/art/print.gdshader`、`City012/snow20.gd`、`City012/marks24.gd`、`City012/art/drift20.gdshader`
-- **A 职责 / 共享文件（5 项，前轮按用户指令）**：`City012/running_gear.gd`、`City012/main.gd`、`City012/walk18.gd`、`City012/bearing19.gd`、`City012/walker18.gd`
+1. **240 Hz 6-DOF 刚体 + 7 点射线悬架半履带车（`running_gear.gd`、`main.gd`、`walk18.gd`）**：修正防倾杆方向防误翻车、无棱角圆胶囊碰撞、14 cm 越野坡道悬架行程与坡道驻车，保留 `control20.gd` 原版平地手感。
+2. **体积雪与多层雪地印迹（`snow20.gd`、`marks24.gd`、`art/drift20.gdshader`）**：修复晴间云雪地消失、车底黑框、锯齿雪墙与斜坡条纹，支持多层城市印迹压缩重载。
+3. **底层瘦身、步态差异与步行跳跃（`main.gd`、`bearing19.gd`、`walk18.gd`、`walker18.gd`）**：去老单关与常驻 HUD，保留 `F3`/`F4` 坐标；拉开千户与尤莉步态差异并补齐 `Space` 跳跃。
+
+---
+
+## 3. 修改 / 新增文件清单（相对 `AgentB\LastLight_012`）
+
+- **B 默认职责（4 项）**：`City012/snow20.gd`、`City012/marks24.gd`、`City012/art/drift20.gdshader`、`City012/art/horizon.gdshader`
+- **B 新增模块（1 项）**：`City012/story28.gd`
+- **A 职责 / 共享文件（7 项，按用户指令）**：`City012/main.gd`、`City012/running_gear.gd`、`City012/walk18.gd`、`City012/walker18.gd`、`City012/riders.gd`、`City012/bearing19.gd`、`Tools/testpack.py`
 - **确认未改（0 差异）**：`City012/control20.gd`
 - **交付文档**：`接入说明_B.md`
 
-> `python -X utf8 .\对比双方改动.py --only-b` 结果：`基线 464 个文件，差异 11 项，冲突 0 项。`
-
 ---
 
-## 3. 全套验证结果（0 报错 + 实机出图审片通过）
+## 4. 全套验证实测结果（0 报错）
 
-| 测试项 | 结果 |
+| 测试项 | 实测结果 |
 | --- | --- |
-| `.\开发试玩.cmd --check`（含 `WALK25`） | **`WALK25 ERRORS 0` / `CHECK OK`** |
-| `--map-check --path --climate27` | **`CLIMATE27 ERRORS 0`** |
+| `--map-check --story28`（隧道触发 / 「星空」运镜+大字+抬头+跳过 / 捡干粮动作 / 38式举枪打罐子物理飞出） | **`STORY28 ERRORS 0`**（`cam_pitch=31.4°`, `alpha=1.0`, `gaze=1.0`, `hand_prop=true`, `rifle=true`, `muzzle=true`, `can_moved=5.06m`） |
+| `.\开发试玩.cmd --check`（`WALK25`） | **`WALK25 ERRORS 0` / `CHECK OK`** |
 | `--map-check --path --drop15` | **`QA15 ERRORS 0`** |
 | `--map-check --path --feel20` | **`FEEL20 ERRORS 0`** |
 | `--map-check --path --ride24` | **`RIDE24 ERRORS 0`** |
-| 实机 1280×720 渲染审片（水坝外海 + 高层雪地观景台） | 空旷留白与孤寂巨构氛围极佳，与原生 3D 远楼自然融合，无硬地平线 |
-| `python -X utf8 .\对比双方改动.py --only-b` | **`差异 11 项，冲突 0 项`** |
+| `--map-check --path --climate27` | **`CLIMATE27 ERRORS 0`** |
 
 ---
 
-## 4. 回退步骤
+## 5. 回退步骤
 
-- 随时在 `AgentB\LastLight_012` 执行 `git reset --hard <tag>`（如 `v0.26.1-horizon-v3` / `v0.26.1-rigidbody-v2` / `v0.26.1-pre-rigidbody`）并跑 `.\开发试玩.cmd --check`。
+- 回退至第 10 轮纯刚体版：在 `AgentB\LastLight_012` 执行 `git reset --hard v0.26.1-rigidbody-v2` 并跑 `.\开发试玩.cmd --check`。
+- 回退至第 8 轮刚体改造前：执行 `git reset --hard v0.26.1-pre-rigidbody` 并跑 `.\开发试玩.cmd --check`。

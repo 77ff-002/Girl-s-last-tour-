@@ -50,6 +50,21 @@ var speech=0.
 var stand=1.
 var watch=0.
 var interest_pitch=0.
+# Story & action animation state (0 when inactive -> zero impact on GAIT25!).
+var aim_w=0.
+var aim_pitch=0.
+var aim_yaw=0.
+var recoil=0.
+var muzzle_t=0.
+var pickup_t=-1.
+var pickup_yaw=0.
+var sky_gaze=0.
+var cheer_t=0.
+var rifle_node
+var flash_node
+var hand_ration
+var _grip_r=Vector3.ZERO
+var _grip_l=Vector3.ZERO
 
 func build(parent,second):
  yu=second
@@ -93,6 +108,70 @@ func build(parent,second):
  mat.render_priority=115
  shade.material_override=mat
  root.add_child(shade)
+ if not yu:
+  _build_action_props()
+
+func _build_action_props():
+ # Stylized Type 38 Rifle (wood stock + dark steel barrel/receiver/bolt + muzzle flash).
+ rifle_node=Node3D.new()
+ rifle_node.name="Arisaka38"
+ body.add_child(rifle_node)
+ var wood=StandardMaterial3D.new()
+ wood.albedo_color=Color("6e472b")
+ wood.roughness=.86
+ var metal=StandardMaterial3D.new()
+ metal.albedo_color=Color("262d32")
+ metal.roughness=.55
+ metal.metallic=.42
+ for row in [
+  [Vector3(.036,.072,.30),Vector3(0.,-.012,-.16),wood],
+  [Vector3(.034,.048,.58),Vector3(0.,.006,.24),wood],
+  [Vector3(.028,.034,.18),Vector3(0.,.030,.05),metal],
+  [Vector3(.018,.018,.78),Vector3(0.,.032,.46),metal],
+  [Vector3(.052,.014,.014),Vector3(-.024,.032,.04),metal],
+  [Vector3(.008,.024,.014),Vector3(0.,.046,.82),metal],
+ ]:
+  var m=MeshInstance3D.new()
+  var b=BoxMesh.new()
+  b.size=row[0]
+  m.mesh=b
+  m.position=row[1]
+  m.material_override=row[2]
+  rifle_node.add_child(m)
+ flash_node=MeshInstance3D.new()
+ var fm=SphereMesh.new()
+ fm.radius=.068
+ fm.height=.22
+ flash_node.mesh=fm
+ flash_node.position=Vector3(0.,.032,.92)
+ flash_node.rotation.x=PI*.5
+ var fmat=StandardMaterial3D.new()
+ fmat.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+ fmat.albedo_color=Color(1.,.90,.55)
+ fmat.emission_enabled=true
+ fmat.emission=Color(1.,.78,.32)
+ fmat.emission_energy_multiplier=4.5
+ flash_node.material_override=fmat
+ flash_node.visible=false
+ rifle_node.add_child(flash_node)
+ rifle_node.visible=false
+ # Physical 3D ration prop attached to right hand during pickup animation!
+ hand_ration=load("res://props/Rations.glb").instantiate()
+ hand_ration.scale=Vector3.ONE*.85
+ hand_ration.position=Vector3(0.,-.04,.06)
+ hand_ration.visible=false
+ arms[0][2].add_child(hand_ration)
+
+func trigger_pickup(yaw_rad):
+ pickup_t=0.
+ pickup_yaw=yaw_rad
+
+func trigger_fire():
+ recoil=1.
+ muzzle_t=.065
+
+func trigger_cheer(dur=2.0):
+ cheer_t=maxf(cheer_t,dur)
 
 func reset(p,yaw):
  motion=preload("res://motion22.gd").new()
@@ -128,6 +207,18 @@ func reset(p,yaw):
  stand=1.
  watch=0.
  interest_pitch=0.
+ aim_w=0.
+ aim_pitch=0.
+ aim_yaw=yaw
+ recoil=0.
+ muzzle_t=0.
+ pickup_t=-1.
+ pickup_yaw=yaw
+ sky_gaze=0.
+ cheer_t=0.
+ if rifle_node:rifle_node.visible=false
+ if flash_node:flash_node.visible=false
+ if hand_ration:hand_ration.visible=false
  floor_heights.fill(0.)
  slope.fill(0.)
 
@@ -286,11 +377,43 @@ func arm(j,t,adjust):
   hand=hand.lerp(Vector3(s*(.061+.009*cos(t*9.)),.417+.017*sin(t*7.+j),.254),warm)
  hand=motion.pose_hand(j,hand)
  var custom=maxf(motion.cuff,maxf(motion.hat,motion.laugh) if j==1 else motion.reply)
+ var action_ik=0.
+ if not yu and pickup_t>=0.:
+  var bend_w=smoothstep(0.,.36,pickup_t)*(1.-smoothstep(.54,.96,pickup_t))
+  var hold_w=smoothstep(.46,.80,pickup_t)*(1.-smoothstep(1.12,1.42,pickup_t))
+  var stow_w=smoothstep(1.06,1.26,pickup_t)*(1.-smoothstep(1.30,1.46,pickup_t))
+  var pk_w=maxf(bend_w,maxf(hold_w,stow_w))
+  if pk_w>.001:
+   var target_h=hand
+   if j==0:
+    var reach_dn=Vector3(-.08,-.10,.34)
+    var lift_up=Vector3(-.05,.35,.32)
+    var pack_pt=Vector3(-.18,.15,-.04)
+    target_h=hand.lerp(reach_dn,bend_w).lerp(lift_up,hold_w).lerp(pack_pt,stow_w)
+   else:
+    var brace_l=Vector3(.16,.07,.22)
+    var cup_l=Vector3(.08,.31,.29)
+    target_h=hand.lerp(brace_l,bend_w*.85).lerp(cup_l,hold_w*.9)
+   hand=hand.lerp(target_h,clampf(pk_w,0.,1.))
+   action_ik=maxf(action_ik,pk_w)
+ if not yu and aim_w>.01:
+  var pivot_sh=Vector3(-.08,.41,.05)
+  var kick=recoil*.058
+  var aim_rot=Basis(Vector3.RIGHT,-aim_pitch-recoil*.14)
+  var local_r=pivot_sh+aim_rot*(Vector3(-.065,.025,.165-kick))
+  var local_l=pivot_sh+aim_rot*(Vector3(-.005,.010,.465-kick))
+  _grip_r=local_r
+  _grip_l=local_l
+  hand=hand.lerp(local_r if j==0 else local_l,aim_w)
+  action_ik=maxf(action_ik,aim_w)
  if (yu and j==1) or not yu:
   var v=hand-shoulder
-  var pole=Vector3(s*(.64 if yu else .55),-1.,-.26).slide(v.normalized()).normalized()
+  var pole_dir=Vector3(s*(.64 if yu else .55),-1.,-.26)
+  if not yu and aim_w>.05:
+   pole_dir=Vector3(-.45,-.85,-.18) if j==0 else Vector3(.18,-1.,-.10)
+  var pole=pole_dir.slide(v.normalized()).normalized()
   var bent=shoulder+v*.5+pole*sqrt(maxf(.0004,.239*.239-v.length_squared()*.25))
-  elbow=elbow.lerp(bent,maxf(custom,maxf(warm,maxf(wave_back,parcel))))
+  elbow=elbow.lerp(bent,maxf(action_ik,maxf(custom,maxf(warm,maxf(wave_back,parcel)))))
  link(a[0],shoulder,elbow,.221,true)
  link(a[1],elbow,hand,.219,true)
  a[2].position=hand
@@ -300,9 +423,26 @@ func arm(j,t,adjust):
   a[2].rotation.x=lerp_angle(a[2].rotation.x,-1.74 if yu else -2.44,warm)
   a[2].rotation.x=lerp_angle(a[2].rotation.x,-2.94,wave_back)
   a[2].rotation.x=lerp_angle(a[2].rotation.x,-.42,parcel)
+ if not yu and aim_w>.01:
+  a[2].rotation.x=lerp_angle(a[2].rotation.x,-1.55-aim_pitch,aim_w)
+  a[2].rotation.y=lerp_angle(a[2].rotation.y,0.,aim_w)
  if custom>.0:
   a[2].rotation.x=lerp_angle(a[2].rotation.x,-1.81 if motion.cuff>0. else -2.69,custom)
   a[2].rotation.z=lerpf(a[2].rotation.z,-.38*s,custom)
+ if not yu and j==1 and rifle_node:
+  rifle_node.visible=aim_w>.12
+  if rifle_node.visible:
+   var rdir=(_grip_l-_grip_r).normalized()
+   var r_up=Vector3.UP.slide(rdir).normalized()
+   var r_right=r_up.cross(rdir).normalized()
+   rifle_node.transform=Transform3D(Basis(r_right,r_up,rdir),_grip_r+rdir*.06)
+   if flash_node:
+    flash_node.visible=muzzle_t>0.
+    if flash_node.visible:
+     var sc=.75+muzzle_t*8.
+     flash_node.scale=Vector3(sc,sc,sc*1.3)
+ if not yu and j==0 and hand_ration:
+  hand_ration.visible=pickup_t>=.40 and pickup_t<=1.24
  if not yu:
   var hair=locks[j]
   hair.position.x=s*.119+.075*sin(head.rotation.y)
@@ -320,12 +460,26 @@ func tick(scene,p,buddy,dt,t,grounded):
  var speed=d.length()/maxf(dt,.0001)
  root.position=p
  var smooth=1.-exp(-dt*12.)
+ if pickup_t>=0.:
+  pickup_t+=dt
+  if pickup_t>1.48:pickup_t=-1.
+ recoil=move_toward(recoil,0.,dt*6.2)
+ muzzle_t=maxf(0.,muzzle_t-dt)
+ cheer_t=maxf(0.,cheer_t-dt)
+ var st=scene.h.story
+ sky_gaze=lerpf(sky_gaze,st.sky_gaze if st else 0.,1.-exp(-dt*5.))
  var inspecting=yu and scene.h.journey and scene.h.journey.wait>0.
  var joint_look=scene.brain.watching and not yu and speed<.18
  var looking=(yu or joint_look) and scene.brain.gaze!=null
  watch=move_toward(watch,1. if looking else 0.,dt*4.5)
  point=move_toward(point,1. if inspecting or (yu and scene.brain.pointing) else 0.,dt*4.)
- if looking and speed<.18 and yu:
+ if not yu and pickup_t>=0.:
+  root.rotation.y=rotate_toward(root.rotation.y,pickup_yaw,dt*10.)
+  turn=lerpf(turn,0.,smooth)
+ elif not yu and aim_w>.15:
+  root.rotation.y=rotate_toward(root.rotation.y,aim_yaw,dt*18.)
+  turn=lerpf(turn,0.,smooth)
+ elif looking and speed<.18 and yu:
   var toward=scene.brain.gaze-p
   root.rotation.y=rotate_toward(root.rotation.y,atan2(toward.x,toward.z),dt*4.35)
   turn=lerpf(turn,0.,smooth)
@@ -394,12 +548,13 @@ func tick(scene,p,buddy,dt,t,grounded):
  var start=6.91 if yu else 3.1
  var pose=smoothstep(start,start+.93,cycle)*(1.-smoothstep(start+2.4,start+3.36,cycle))
  warm=move_toward(warm,pose*freeze if relaxed else 0.,dt*4.2)
- var greeting=1. if yu and scene.brain.wave else 0.
+ var greeting=1. if yu and (scene.brain.wave or cheer_t>0.) else 0.
  if inspecting:
   var left=scene.h.journey.wait
   greeting=smoothstep(2.7,3.37,left)*(1.-smoothstep(4.38,4.98,left))
  wave_back=move_toward(wave_back,greeting,dt*5.)
  speech=scene.h.city.trip.speaking(1 if yu else 0)
+ if st:speech=maxf(speech,st.speaking(1 if yu else 0))
  var beat=phase*TAU
  var idle=1.-blend
  var breathe=sin(t*(1.99 if yu else 2.38)+(1.35 if yu else 0.))
@@ -413,18 +568,19 @@ func tick(scene,p,buddy,dt,t,grounded):
  var walk_bob=(-.026 if yu else -.019)*cos(beat*2.-.31)-(.008 if yu else .004)*sin(beat*2.)
  var run_bob=(-.058 if yu else -.046)*cos(support)+(.012 if yu else .009)*sin(support*2.)
  var bob=lerpf(walk_bob,run_bob,sprint)*blend
- var height=(.857 if yu else .807)+.002*breathe+bob-(.032 if yu else .028)*blend-(.038 if yu else .044)*sprint+.035*jump_kick-land_crouch*(.09+.13*land_power)-.035*landing*(1.-land_crouch)
+ var pk_crouch=smoothstep(0.,.36,pickup_t)*(1.-smoothstep(.54,.96,pickup_t)) if not yu and pickup_t>=0. else 0.
+ var height=(.857 if yu else .807)+.002*breathe+bob-(.032 if yu else .028)*blend-(.038 if yu else .044)*sprint+.035*jump_kick-land_crouch*(.09+.13*land_power)-.035*landing*(1.-land_crouch)-pk_crouch*.24
  var transfer=sin(beat+.11+.56*sprint)*blend
  var lat_shift=(.046-.014*sprint) if yu else (.027-.014*sprint)
- var hip=Vector3(.02*sway-lat_shift*transfer,height,.006*stand+.025*land_crouch*land_power)
+ var hip=Vector3(.02*sway-lat_shift*transfer,height,.006*stand+.025*land_crouch*land_power+.06*pk_crouch)
  # Subtle neck counter-poise while running keeps head naturally upright without rigid stiffness.
  head.position=Vector3(0,(.643 if yu else .618)-.23*bob,-.006-.014*sprint)
  body.position=hip
- var trunk=-.012+.006*breathe+lean+freeze*.006+warm*(.02 if yu else .078)-.07*jump_kick+.08*air*clampf(-vy/11.,0.,1.)+land_crouch*(.11+.20*land_power)+landing*.06*(1.-land_crouch)
+ var trunk=-.012+.006*breathe+lean+freeze*.006+warm*(.02 if yu else .078)-.07*jump_kick+.08*air*clampf(-vy/11.,0.,1.)+land_crouch*(.11+.20*land_power)+landing*.06*(1.-land_crouch)+pk_crouch*.56+aim_w*.07
  trunk+=blend*((.018 if yu else .028)+(.052 if yu else .062)*sprint+(.018 if yu else .014)*sin(support-.31))
  var twist=(.135+.095*sprint) if yu else (.095+.082*sprint)
  var roll_body=(.056+.028*sprint) if yu else (.028+.022*sprint)
- body.rotation=Vector3(trunk,-twist*cos(beat-.24)*blend+.03*sway,
+ body.rotation=Vector3(trunk,-twist*cos(beat-.24)*blend+.03*sway+(aim_w*.26 if not yu else 0.),
    -.032*sway+roll_body*transfer-(.105 if yu else .084)*turn)
  bag.scale=Vector3.ONE
  hem.scale.y=1.
@@ -464,12 +620,19 @@ func tick(scene,p,buddy,dt,t,grounded):
  head.rotation=Vector3(-.84*body.rotation.x+.012*breathe-.026+(.022 if yu else .016)*blend*sin(support-.35)+adjust*(-.24 if yu else .11),
    glance-body.rotation.y*(.54 if yu else .68),.046*sway+(.052 if yu else .032)*sin(t*1.35)+.071*check-(.042 if yu else .020)*transfer)
  head.rotation.x+=interest_pitch+warm*(-.36 if yu else .31)+.056*speech+.22*air*clampf(-vy/11.,0.,1.)+.18*land_crouch*land_power
+ if sky_gaze>.01:
+  head.rotation.x=lerpf(head.rotation.x,-.50,sky_gaze)
+  head.rotation.y=lerpf(head.rotation.y,0.,sky_gaze)
+ if not yu and aim_w>.01:
+  head.rotation.x=lerpf(head.rotation.x,-aim_pitch*.80+.05-recoil*.06,aim_w)
+  head.rotation.y=lerpf(head.rotation.y,-.24,aim_w)
+  head.rotation.z=lerpf(head.rotation.z,-.11,aim_w)
  head.rotation.y*=1.-.78*warm
  motion.expression(self,local)
  face.set_shader_parameter("day",K.light_state)
  face.set_shader_parameter("light_dir",K.sun_dir)
  face.set_shader_parameter("lid",(1.-motion.blink)*smoothstep(.029,.091,absf(fposmod(t+(1.77 if yu else 0.),4.33)-3.71+.24*sin(t*.91))))
- face.set_shader_parameter("smile",maxf(motion.smile,.35*check+(.44*adjust if yu else 0.)))
+ face.set_shader_parameter("smile",maxf(motion.smile,.35*check+(.44*adjust if yu else 0.)+(.55 if yu and cheer_t>0. else 0.)+.28*sky_gaze))
  face.set_shader_parameter("say",maxf(motion.mouth,maxf(speech,.47*adjust if yu else .0)))
  var hit=scene.floor_at(p,.41,.35) if grounded else {}
  shade.visible=not hit.is_empty()

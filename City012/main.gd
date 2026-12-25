@@ -34,6 +34,7 @@ var muted=false
 var hud=true
 var bearing=preload("res://bearing19.gd").new()
 var journey
+var story
 var stroll
 var driving=false
 var hold=false
@@ -183,6 +184,7 @@ func unload_world():
   stroll.stop()
   stroll=null
  journey=null
+ story=null
  if city and city.fade and city.fade.is_valid():city.fade.kill()
  if city:city.trip.c=null
  city=null
@@ -227,6 +229,8 @@ func load_city():
  riders.build(bike)
  city=preload("res://city.gd").new()
  city.init(self)
+ story=preload("res://story28.gd").new()
+ story.setup(self)
  audio.rain.volume_db=-80
  audio.wind.volume_db=-4
 
@@ -293,6 +297,7 @@ func day_trips():
  for j in TRIPS.size():
   var row=TRIPS[j]
   button("%02d     "%(j+1)+row[0],157+384*(j%3),222+92*floori(j/3.),358,city_start.bind(true,true,j),j==0)
+ button("剧情演示：星空与靶场",157,644,384,story_demo,true)
  button("水坝下的晴天    ·    步行",586,644,384,basin_trip)
  button("返回    Esc",1010,644,272,home)
 
@@ -357,6 +362,7 @@ func field():
   city.trip.field()
   bearing.field(self)
   if journey:journey.field()
+  if story:story.field()
  ui.visible=hud
 
 func say(s,t=2.4):
@@ -559,12 +565,21 @@ func fly_step(dt):
 func _input(e):
  if state!="play" or not city:return
  if city.trip.climb!="":return
- if e is InputEventMouseButton and e.pressed:
-  if e.button_index==MOUSE_BUTTON_LEFT:Input.mouse_mode=Input.MOUSE_MODE_CAPTURED
-  if e.button_index==MOUSE_BUTTON_WHEEL_UP:zoom=min(zoom+5,43)
-  if e.button_index==MOUSE_BUTTON_WHEEL_DOWN:zoom=max(0,zoom-5)
+ if e is InputEventMouseButton:
+  if e.button_index==MOUSE_BUTTON_RIGHT and not flying and not driving and story:
+   story.set_hold_aim(e.pressed)
+  if e.pressed:
+   if e.button_index==MOUSE_BUTTON_LEFT:
+    if Input.mouse_mode==Input.MOUSE_MODE_CAPTURED and story and story.is_aiming():
+     story.fire()
+    else:
+     Input.mouse_mode=Input.MOUSE_MODE_CAPTURED
+   if e.button_index==MOUSE_BUTTON_WHEEL_UP:zoom=min(zoom+5,43)
+   if e.button_index==MOUSE_BUTTON_WHEEL_DOWN:zoom=max(0,zoom-5)
  if e is InputEventMouseMotion:
-  var m=e.screen_relative*(.00245*(1.-zoom*.013))
+  if story and story.is_scenic():return
+  var sens=.00245*(1.-zoom*.013)*(.55 if story and story.is_aiming() else 1.)
+  var m=e.screen_relative*sens
   if flying:
    if Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT):orbit-=m.x
    else:fly_yaw-=m.x
@@ -620,11 +635,15 @@ func _unhandled_input(e):
    elif state=="play":menu()
    return
   if state!="play" or not city:return
+  if story and story.is_scenic():
+   if k==KEY_SPACE:story.skip_scenic()
+   return
   if stroll and stroll.active and stroll.mounting.boarding and k not in [KEY_H,KEY_C,KEY_G,KEY_R,KEY_L]:return
   if city.pilot.active and k in [KEY_W,KEY_A,KEY_S,KEY_D,KEY_CTRL,KEY_E,KEY_F,KEY_R,KEY_G] and not city.lifting:
    city.pilot.stop(self,"已切换为手动驾驶")
   if city.trip.climb!="" and k!=KEY_H:return
   if air_time>.1 and k==KEY_F and not flying:return
+  if k==KEY_F and story and story.handle_interact():return
   if k==KEY_R and gear and gear.overturned and not flying:
    gear.start_righting(self)
    return
@@ -641,7 +660,7 @@ func _unhandled_input(e):
    KEY_L:lamp=not lamp
    KEY_SPACE:
     if not driving:
-     if not stroll or not stroll.active or (stroll.age>=.84 and not stroll.mounting.requested and not stroll.mounting.boarding):
+     if not stroll or not stroll.active or (stroll.age>=.84 and not stroll.mounting.requested and not stroll.mounting.boarding and stroll.chito.pickup_t<0.):
       jump_buffer=.13
    KEY_K:
     if stroll and stroll.active:
@@ -656,10 +675,13 @@ func _unhandled_input(e):
      zoom=0.
      say(["跟随视角","履带近景　 /　 鼠标环顾","前叉近景　 /　 鼠标环顾","千户　 /　 Q 回正","尤莉　 /　 Q 回正","同行　 /　 Q 回正"][detail_view],1.5)
    KEY_Q:
-    look=0.
-    detail_view=0
-    if driving:pitch=-.16
-    if stroll and stroll.active:stroll.recenter()
+    if stroll and stroll.active and story:
+     story.toggle_aim()
+    else:
+     look=0.
+     detail_view=0
+     if driving:pitch=-.16
+     if stroll and stroll.active:stroll.recenter()
    KEY_E:use_car()
 
 # Local +Z points from the rear tracks towards the front wheel.
@@ -686,10 +708,15 @@ func _physics_process(dt):
  var throttle=float(Input.is_key_pressed(KEY_W))-float(Input.is_key_pressed(KEY_S))
  var steering=float(Input.is_key_pressed(KEY_A))-float(Input.is_key_pressed(KEY_D))
  var fast=Input.is_key_pressed(KEY_SHIFT)
+ var in_scenic=story!=null and story.is_scenic()
+ if in_scenic:
+  throttle=0.
+  steering=0.
+  fast=false
  var dir=Vector3.ZERO
  if driving and gear:
   # Real 240 Hz 6-DOF Rigid-Body + 7-Point Raycast Suspension Kettenkrad!
-  var braking=Input.is_key_pressed(KEY_CTRL)
+  var braking=Input.is_key_pressed(KEY_CTRL) or in_scenic
   var manual=braking or throttle!=0. or steering!=0.
   if manual and not gear.overturned:
    if city.pilot.active:city.pilot.stop(self,"已切换为手动驾驶")
@@ -736,7 +763,11 @@ func _physics_process(dt):
  else:
   if stroll and stroll.active:
    if journey and journey.poor():fast=false
-   dir=stroll.motion((-player.basis.z*throttle-player.basis.x*steering).normalized(),fast,dt)
+   if story and story.is_aiming():fast=false
+   var move_in=(-player.basis.z*throttle-player.basis.x*steering).normalized()
+   if stroll.chito.pickup_t>=0.:move_in=Vector3.ZERO
+   dir=stroll.motion(move_in,fast,dt)
+   if story and story.is_aiming():dir*=.45
   else:
    dir=(-player.basis.z*throttle-player.basis.x*steering).normalized()*(7. if fast else 3.7)
   var airborne=air_time>0.
@@ -822,6 +853,9 @@ func _physics_process(dt):
  light.visible=lamp
  light.position=(player.position+Vector3.UP*.53-player.basis.z*1.55) if driving else pivot-player.basis.z*.24
  light.rotation=Vector3(-.25+(grade if driving else 0.),player.rotation.y,0)
+ if story:
+  story.update(dt)
+  story.apply_camera(dt)
 
 func _process(dt):
  if state=="concert":
@@ -939,7 +973,18 @@ func city_start(fresh=false,short_trip=false,selection=11,trek=false):
  if short_trip and selection==9:
   city.air.preview_sunset()
 
+func story_demo():
+ city_start(true,false,0)
+ checkpoint=Vector3(440.,152.,1122.)
+ last_yaw=atan2(28.,16.)
+ reset()
+ city.sync(checkpoint)
+ say("向前驶出桁桥触发「星空」镜头，前方亮灯处可捡干粮与打罐子",4.5)
+
 func package_check():
+ if "--story28" in OS.get_cmdline_user_args():
+  await _verify_story28()
+  return
  if "--path" in OS.get_cmdline_user_args():
   await preload("res://qa12.gd").new().run(self)
   return
@@ -968,4 +1013,71 @@ func package_check():
  reset()
  for j in 40:await get_tree().physics_frame
  print("WATER ",player.position," ",player.is_on_floor())
+ leave()
+
+func _verify_story28():
+ var errs=0
+ city_start(true,false,0)
+ for i in 12:await get_tree().physics_frame
+ # 1. Tunnel dialogue trigger
+ checkpoint=Vector3(716.,152.,1120.)
+ last_yaw=PI*.5
+ reset()
+ city.sync(checkpoint)
+ for i in 20:await get_tree().physics_frame
+ var t1=story.triggered.has("ep1_tunnel") and story.cur_speaker>=0
+ print("STORY_TUNNEL ",t1," speaker=",story.cur_speaker)
+ if not t1:errs+=1
+ # 2. Starry Sky scenic camera + NIGHT sky + giant "星  空" title card + head gaze + Space skip
+ checkpoint=Vector3(412.,152.,1106.)
+ last_yaw=atan2(28.,16.)
+ reset()
+ city.sync(checkpoint)
+ for i in 120:await get_tree().physics_frame
+ var cam_pitch=rad_to_deg(asin(clampf((-cam.global_basis.z).y,-1.,1.)))
+ var t2=story.triggered.has("ep1_starry_sky") and story.is_scenic() and city.air.manual==2 and cam_pitch>20. and story.title_main.visible and story.title_main.modulate.a>.4 and story.sky_gaze>.5
+ print("STORY_STARRY ",t2," cam_pitch=",snappedf(cam_pitch,.1)," title=",story.title_main.text," alpha=",snappedf(story.title_main.modulate.a,.02)," gaze=",snappedf(story.sky_gaze,.02))
+ if not t2:errs+=1
+ story.skip_scenic()
+ for i in 90:await get_tree().physics_frame
+ var t2_end=not story.is_scenic() and not story.title_main.visible
+ print("STORY_STARRY_EXIT ",t2_end)
+ if not t2_end:errs+=1
+ # 3. Dismount at snowfield camp & pick up Ration with bend-down animation!
+ checkpoint=Vector3(382.,152.,1111.)
+ last_yaw=0.
+ reset()
+ city.sync(checkpoint)
+ for i in 15:await get_tree().physics_frame
+ use_car()
+ for i in 75:await get_tree().physics_frame
+ player.position=story.ration_pos+Vector3(0.,.92,.85)
+ for i in 5:await get_tree().physics_frame
+ var picked=story.handle_interact()
+ var hand_seen=false
+ for i in 45:
+  await get_tree().physics_frame
+  if stroll.chito.hand_ration and stroll.chito.hand_ration.visible:hand_seen=true
+ var t3=picked and story.rations_count==1 and hand_seen and not story.ration_node.visible
+ print("STORY_RATION ",t3," count=",story.rations_count," hand_prop=",hand_seen)
+ if not t3:errs+=1
+ for i in 60:await get_tree().physics_frame
+ # 4. Raise Type 38 Rifle, aim crosshair directly at tin can #2, fire & verify physical ballistic launch!
+ story.toggle_aim()
+ for i in 25:await get_tree().physics_frame
+ var can_p=story.cans[2].node.global_position+Vector3(0.,.11,0.)
+ for step in 4:
+  var to_can=(can_p-cam.global_position).normalized()
+  player.rotation.y=atan2(-to_can.x,-to_can.z)
+  pitch=asin(clampf(to_can.y,-.9,.9))
+  for i in 4:await get_tree().physics_frame
+ var can_home=story.cans[2].node.position
+ var fired=story.fire()
+ var muzzle_ok=stroll.chito.muzzle_t>0. and stroll.chito.recoil>.5
+ for i in 25:await get_tree().physics_frame
+ var moved=story.cans[2].node.position.distance_to(can_home)
+ var t4=fired and muzzle_ok and stroll.chito.rifle_node.visible and story.cans_hit==1 and moved>.5
+ print("STORY_SHOOT ",t4," rifle=",stroll.chito.rifle_node.visible," muzzle=",muzzle_ok," hits=",story.cans_hit," can_moved=",snappedf(moved,.02))
+ if not t4:errs+=1
+ print("STORY28 ERRORS ",errs)
  leave()

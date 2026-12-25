@@ -148,6 +148,7 @@ func animate(t,driving,speed,steer,h=null):
    row[0].rotation.x=nod*(1. if i else -.78)
    row[0].rotation.z+=roll*(.013 if i else -.014)
    voice=h.city.trip.speaking(i)
+   if h.story:voice=maxf(voice,h.story.speaking(i))
    var glance=sin(t*.72+i*1.88)
    var pause=1.-smoothstep(.08,1.5,absf(speed))
    var peek=smoothstep(.34,.85,glance)*pause
@@ -159,6 +160,11 @@ func animate(t,driving,speed,steer,h=null):
     row[1].rotation.x+=.19*peek
     row[1].rotation.y+=steer*.075
    row[1].rotation.x+=.056*voice-.48*row[0].rotation.x
+   if h.story and h.story.sky_gaze>.01:
+    var sg=h.story.sky_gaze
+    row[1].rotation.x=lerpf(row[1].rotation.x,-.46-.06*i,sg)
+    row[1].rotation.y=lerpf(row[1].rotation.y,.12*(1. if i else -1.),sg)
+    smile=maxf(smile,.32*sg)
    row[1].rotation.z=.033*sin(t*1.17+i)-row[0].rotation.z*.42
    blink=minf(blink,smoothstep(.032,.096,absf(fposmod(t+i*2.11,11.37)-1.79)))
   else:
