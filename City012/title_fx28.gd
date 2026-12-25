@@ -13,12 +13,16 @@ var t=0.
 var alpha=0.
 var dur=12.5
 
-# Chapter finale dawn white-flash state.
+# Chapter finale dawn white-flash & reusable soft scene transition fade state.
 var dawn_active=false
 var dawn_t=0.
 var dawn_alpha=0.
 var dawn_swapped=false
 var dawn_on_peak:Callable
+var dawn_col=Color(1.,.992,.965,1.)
+var dawn_rise=1.15
+var dawn_hold=1.50
+var dawn_end=3.65
 
 const DAWN_RISE=1.15
 const DAWN_HOLD=1.50
@@ -68,11 +72,18 @@ func update(scenic_t:float,title_alpha:float):
   canvas.queue_redraw()
 
 func begin_dawn_flash(on_peak:Callable):
+ begin_transition(Color(1.,.992,.965,1.),DAWN_RISE,DAWN_HOLD,DAWN_END,on_peak)
+
+func begin_transition(col:Color,rise_s:float,hold_s:float,end_s:float,on_peak:Callable):
  dawn_active=true
  dawn_t=0.
  dawn_alpha=0.
  dawn_swapped=false
  dawn_on_peak=on_peak
+ dawn_col=col
+ dawn_rise=maxf(.05,rise_s)
+ dawn_hold=maxf(dawn_rise,hold_s)
+ dawn_end=maxf(dawn_hold+.05,end_s)
  if is_instance_valid(canvas):
   canvas.visible=true
   canvas.queue_redraw()
@@ -80,19 +91,19 @@ func begin_dawn_flash(on_peak:Callable):
 func tick_dawn(dt:float):
  if not dawn_active:return
  dawn_t+=dt
- if dawn_t<DAWN_RISE:
-  var u=dawn_t/DAWN_RISE
+ if dawn_t<dawn_rise:
+  var u=dawn_t/dawn_rise
   dawn_alpha=smoothstep(0.,1.,u)
- elif dawn_t<DAWN_HOLD:
+ elif dawn_t<dawn_hold:
   dawn_alpha=1.
   if not dawn_swapped:
    dawn_swapped=true
    if dawn_on_peak.is_valid():dawn_on_peak.call()
- elif dawn_t<DAWN_END:
+ elif dawn_t<dawn_end:
   if not dawn_swapped:
    dawn_swapped=true
    if dawn_on_peak.is_valid():dawn_on_peak.call()
-  var u=(dawn_t-DAWN_HOLD)/(DAWN_END-DAWN_HOLD)
+  var u=(dawn_t-dawn_hold)/(dawn_end-dawn_hold)
   dawn_alpha=1.-smoothstep(0.,1.,u)
  else:
   if not dawn_swapped:
@@ -160,6 +171,6 @@ func _draw_fx(ctrl:Control):
   _draw_glyph_xing(ctrl,Vector2(x0,y0),sz,alpha)
   _draw_glyph_kong(ctrl,Vector2(x0+sz+gap,y0),sz,alpha)
 
- # 2. Full-screen warm-white dawn flash (闪白) for Chapter 1 night -> daytime transition!
+ # 2. Full-screen dawn white-flash or soft scene fade (bath steam / overnight rest).
  if dawn_active and dawn_alpha>.003:
-  ctrl.draw_rect(Rect2(Vector2.ZERO,vp),Color(1.,.992,.965,dawn_alpha),true)
+  ctrl.draw_rect(Rect2(Vector2.ZERO,vp),Color(dawn_col.r,dawn_col.g,dawn_col.b,dawn_alpha),true)

@@ -307,7 +307,7 @@ func day_trips():
   var row=TRIPS[j]
   button("%02d     "%(j+1)+row[0],157+384*(j%3),222+92*floori(j/3.),358,city_start.bind(true,true,j),j==0)
  button("剧情演示：星空与靶场",157,644,310,story_demo,true)
- button("暴风雪演示：驶向发电所",487,644,310,blizzard_demo,true)
+ button("第二集剧情：泡澡与水坝",487,644,310,blizzard_demo,true)
  button("水坝下的晴天 · 步行",817,644,240,basin_trip)
  button("返回    Esc",1077,644,205,home)
 
@@ -592,7 +592,7 @@ func _input(e):
    if e.button_index==MOUSE_BUTTON_WHEEL_UP:zoom=min(zoom+5,43)
    if e.button_index==MOUSE_BUTTON_WHEEL_DOWN:zoom=max(0,zoom-5)
  if e is InputEventMouseMotion:
-  if story and story.is_scenic():return
+  if story and (story.is_scenic() or story.is_in_vignette()):return
   var aim_s=lerpf(1.,.44,story.aim_blend) if story else 1.
   var sens=.00245*(1.-zoom*.013)*aim_s
   var m=e.screen_relative*sens
@@ -667,6 +667,10 @@ func _unhandled_input(e):
   if story and story.is_scenic():
    if k==KEY_SPACE:story.skip_scenic()
    return
+  if story and story.is_in_vignette():
+   if k==KEY_F:story.vignette_action()
+   elif k in [KEY_SPACE,KEY_E]:story.vignette_exit()
+   return
   if stroll and stroll.active and stroll.mounting.boarding and k not in [KEY_H,KEY_C,KEY_G,KEY_R,KEY_L]:return
   if city.pilot.active and k in [KEY_W,KEY_A,KEY_S,KEY_D,KEY_CTRL,KEY_E,KEY_F,KEY_R,KEY_G] and not city.lifting:
    city.pilot.stop(self,"已切换为手动驾驶")
@@ -739,7 +743,7 @@ func _physics_process(dt):
  var throttle=float(Input.is_key_pressed(KEY_W))-float(Input.is_key_pressed(KEY_S))
  var steering=float(Input.is_key_pressed(KEY_A))-float(Input.is_key_pressed(KEY_D))
  var fast=Input.is_key_pressed(KEY_SHIFT)
- var in_scenic=story!=null and story.is_scenic()
+ var in_scenic=story!=null and (story.is_scenic() or story.is_in_vignette())
  if in_scenic:
   throttle=0.
   steering=0.
@@ -1025,8 +1029,8 @@ func story_demo():
 
 func blizzard_demo():
  city_start(true,true,1)
- # Spawn on the snowy approach road heading toward Layer 1 Power Plant in Episode 2 Blizzard!
- checkpoint=Vector3(-196.,152.1,1146.)
+ # Launch directly into Episode 2 V1 ("暴风雪 -> 第72地上发电所 -> 泡澡 -> 仓库篝火 -> 水坝 -> 彩虹 -> 浅水鱼")!
+ checkpoint=Vector3(-18.,152.1,1149.)
  last_yaw=PI*.5
  city.goal=1
  city.chosen=true
@@ -1034,14 +1038,16 @@ func blizzard_demo():
  reset()
  city.sync(checkpoint)
  city.navigate(checkpoint)
- if story:story.manual_sky_override=true
+ if story:
+  story.manual_sky_override=true
+  if story.chapter:story.chapter.chapter_done=true
  city.air.set_light(0)
  city.air.set_weather(city.air.Weather.BLIZZARD)
- city.air.frost=1.
- city.air.blizzard=1.
+ city.air.frost=.85
+ city.air.blizzard=.85
  city.air.update(1.5,checkpoint,1,false,0.)
  lamp=true
- say("第二集暴风雪 · 前方左转进入第 72 地上发电所避风（按 Y 切换天气 / L 开关车灯）",4.5)
+ say("第二集试玩 · 穿越暴风雪前往第 72 地上发电所（按 Z 粉笔引路）",4.5)
 
 func package_check():
  if "--story28" in OS.get_cmdline_user_args():

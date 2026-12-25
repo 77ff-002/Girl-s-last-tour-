@@ -281,3 +281,46 @@ static func make_water_splash_wav()->AudioStreamWAV:
   buf.encode_s16(i*2,int(v*24500.))
  s.data=buf
  return s
+
+static func make_campfire_wav()->AudioStreamWAV:
+ # Seamless 3.5s cozy crackling warehouse campfire (soft warm flame rumble + crisp dry wood pops).
+ var s=AudioStreamWAV.new()
+ s.format=AudioStreamWAV.FORMAT_16_BITS
+ s.mix_rate=22050
+ var dur=3.5
+ var n=int(dur*22050.)
+ var pad=6615
+ var tot=n+pad
+ var raw_f=PackedFloat32Array()
+ raw_f.resize(tot)
+ var rng=RandomNumberGenerator.new()
+ rng.seed=7255
+ var lp1=0.
+ var lp2=0.
+ var crack_env=0.
+ var crack_freq=1800.
+ for i in tot:
+  var t=float(i)/22050.
+  var wn=rng.randf_range(-1.,1.)
+  lp1=lerpf(lp1,wn,.055)
+  lp2=lerpf(lp2,lp1,.045)
+  var flutter=.78+.22*sin(TAU*2.0*t)+.14*sin(TAU*5.1*t+.9)
+  var rumble=lp2*2.2*flutter
+  if rng.randf()<.00085:
+   crack_env=rng.randf_range(.45,1.0)
+   crack_freq=rng.randf_range(1400.,3400.)
+  crack_env*=exp(-1./(22050.*.011))
+  var crack=(wn*.65+sin(TAU*crack_freq*t)*.35)*crack_env*.75
+  raw_f[i]=clampf(rumble+crack,-1.,1.)
+ var buf=PackedByteArray()
+ buf.resize(n*2)
+ for i in n:
+  var v=raw_f[i]
+  if i<pad:
+   v=lerpf(raw_f[n+i],v,float(i)/float(pad))
+  buf.encode_s16(i*2,int(clampf(v,-1.,1.)*14500.))
+ s.data=buf
+ s.loop_mode=AudioStreamWAV.LOOP_FORWARD
+ s.loop_begin=0
+ s.loop_end=n
+ return s

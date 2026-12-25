@@ -6,6 +6,7 @@ extends RefCounted
 const Sfx=preload("res://sfx_synth.gd")
 const Rifle=preload("res://rifle28.gd")
 const Ch01=preload("res://story/ch01_starry.gd")
+const Ch02=preload("res://story/ch02_bath.gd")
 const Guide=preload("res://guide28.gd")
 const TitleFx=preload("res://title_fx28.gd")
 const BgmMgr=preload("res://audio28.gd")
@@ -19,6 +20,8 @@ var manual_sky_override=false
 
 var rifle
 var chapter
+var ch02
+var chapters=[]
 var guide
 var title_fx
 var bgm
@@ -97,6 +100,9 @@ func setup(host):
  rifle.setup(h,self,root)
  chapter=Ch01.new()
  chapter.setup(h,self,root)
+ ch02=Ch02.new()
+ ch02.setup(h,self,root)
+ chapters=[chapter,ch02]
  guide=Guide.new()
  guide.setup(h,self,root)
  title_fx=TitleFx.new()
@@ -142,6 +148,7 @@ func field():
  h.ui.add_child(skip_pill)
 
  if guide:guide.field()
+ if ch02:ch02.field()
  if title_fx:title_fx.field()
  if rifle:rifle.field()
 
@@ -182,7 +189,7 @@ func _load_wav(path:String)->AudioStreamWAV:
 
 func resolve_voice(key:String)->AudioStreamWAV:
  if key=="":return null
- for base_dir in ["res://voices/ep01/","user://voices/ep01/","user://voices/"]:
+ for base_dir in ["res://voices/ep01/","res://voices/ep02/","user://voices/ep01/","user://voices/ep02/","user://voices/"]:
   var p=base_dir+key+".wav"
   if FileAccess.file_exists(p):
    return _load_wav(p)
@@ -229,6 +236,18 @@ func speaking(idx:int)->float:
 
 func is_scenic()->bool:
  return scenic!=null
+
+func is_in_vignette()->bool:
+ return ch02!=null and ch02.is_in_vignette()
+
+func vignette_action():
+ if ch02:ch02.vignette_action()
+
+func vignette_exit():
+ if ch02:ch02.vignette_exit()
+
+func start_scenic(cfg:Dictionary):
+ _start_scenic(cfg)
 
 func is_aiming()->bool:
  return rifle!=null and rifle.is_aiming()
@@ -282,6 +301,8 @@ func trigger_beat(beat:Dictionary):
   h.city.air.set_light(int(beat.light))
  if beat.has("voice"):
   play_clip(str(beat.voice),beat.get("cues",[]),float(beat.get("start_sec",0.)))
+ if ch02:
+  ch02.on_beat_triggered(beat)
  if bool(beat.get("dam_rainbow",false)):
   trigger_dam_rainbow(float(beat.get("rainbow_delay",.35)))
  if beat.has("scenic"):
@@ -295,19 +316,21 @@ func trigger_beat(beat:Dictionary):
     h.style.sky_mat.set_shader_parameter("meteor_t",0.)
 
 func _check_triggers():
- if disabled or h.flying or h.state!="play" or scenic!=null or not chapter:return
+ if disabled or h.flying or h.state!="play" or scenic!=null or is_in_vignette():return
  var p=h.player.position
- for beat in chapter.get_beats():
-  var id=str(beat.id)
-  if triggered.has(id):continue
-  if beat.has("skip_if") and triggered.has(str(beat.skip_if)):continue
-  if beat.has("requires") and not triggered.has(str(beat.requires)):continue
-  if bool(beat.get("wait_quiet",false)) and clip_playing:continue
-  var bp:Vector3=beat.pos
-  if absf(p.y-bp.y)>14.:continue
-  if Vector2(p.x-bp.x,p.z-bp.z).length()<=float(beat.radius):
-   trigger_beat(beat)
-   return
+ for ch in chapters:
+  if not ch:continue
+  for beat in ch.get_beats():
+   var id=str(beat.id)
+   if triggered.has(id):continue
+   if beat.has("skip_if") and triggered.has(str(beat.skip_if)):continue
+   if beat.has("requires") and not triggered.has(str(beat.requires)):continue
+   if bool(beat.get("wait_quiet",false)) and clip_playing:continue
+   var bp:Vector3=beat.pos
+   if absf(p.y-bp.y)>14.:continue
+   if Vector2(p.x-bp.x,p.z-bp.z).length()<=float(beat.radius):
+    trigger_beat(beat)
+    return
 
 func return_rifle_to_bike():
  if rifle:rifle.return_to_bike()
@@ -336,6 +359,9 @@ func trigger_route_guide()->bool:
 
 func handle_interact()->bool:
  if disabled or scenic!=null:return false
+ if is_in_vignette():
+  vignette_action()
+  return true
  if chapter and chapter.pickup_fuel():
   if guide:guide.pulse("fuel")
   return true
@@ -344,6 +370,8 @@ func handle_interact()->bool:
   return true
  if chapter and chapter.pickup_ration():
   if guide:guide.pulse("ration")
+  return true
+ if ch02 and ch02.handle_interact():
   return true
  if rifle and rifle.can_return():
   if guide:guide.pulse("bike")
@@ -480,7 +508,10 @@ func apply_camera(dt:float):
   h.cam.global_transform=Transform3D(Basis(q0.slerp(q1,w)),base_xf.origin.lerp(goal_xf.origin,w))
   h.cam.fov=lerpf(scenic_start_fov if scenic_t<ease_in else h.cam.fov,56.,w)
   return
- # 2. Over-the-shoulder aiming camera delegated to rifle28.gd.
+ # 2. Episode 2 cozy interactive vignettes (Pipe Bath & Warehouse Campfire).
+ if ch02 and ch02.apply_camera(dt):
+  return
+ # 3. Over-the-shoulder aiming camera delegated to rifle28.gd.
  if rifle:rifle.apply_camera(dt)
 
 func update(dt:float):
@@ -488,6 +519,7 @@ func update(dt:float):
  if rifle:rifle.update(dt)
  apply_chapter_sky(false)
  if chapter:chapter.update(dt)
+ if ch02:ch02.update(dt)
  _check_triggers()
  _tick_scenic(dt)
  if title_fx:title_fx.tick_dawn(dt)

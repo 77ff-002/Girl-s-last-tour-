@@ -282,5 +282,72 @@ func run(h):
  print("STORY_DAM_WALK ",dam_ok," water=",water_ok," wade_fx=",fx_water_ok," rb_init_off=",rb_hidden_init," rb_reveal=",snappedf(dw.rainbow_reveal,.02) if dw else 0.," fish=",dw.fish_list.size() if dw else 0," w109=",no_wall_109," w157=",no_wall_157," uw=",upper_west_floor," ue=",upper_east_stair," cage=",[no_cage_w,no_cage_n,no_cage_s]," basin=",[basin_west,basin_near_falls])
  if not dam_ok or not water_ok or not fx_water_ok:errs+=1
 
+ # Verify Episode 2 V1 full flow: 12 curated WAVs -> Blizzard road -> Pipe Bath -> Warehouse Campfire (Morning Clear) -> Dam -> Rainbow -> Fish Pickup!
+ var ep2_wavs_ok=true
+ for ei in range(1,13):
+  var ew=h.story.resolve_voice("ep02_%02d"%ei)
+  if ew==null or ew.get_length()<2.5:ep2_wavs_ok=false
+ var ch2=h.story.ch02
+ if dw:dw.hide_rainbow()
+ h.story.clip_playing=false
+ h.checkpoint=Vector3(-44.,152.1,1148.)
+ h.last_yaw=PI*.5
+ h.reset()
+ h.city.sync(h.checkpoint)
+ for i in 18:await h.get_tree().physics_frame
+ var ep2_bliz_beat=h.story.triggered.has("ep2_blizzard_start") and h.story.cur_clip_key=="ep02_01" and h.city.air.preset==h.city.air.Weather.BLIZZARD
+ # Pipe Bath interactive vignette test
+ h.story.clip_playing=false
+ h.checkpoint=Vector3(-272.,152.1,1209.)
+ h.last_yaw=-PI*.5
+ h.reset()
+ h.city.sync(h.checkpoint)
+ for i in 20:await h.get_tree().physics_frame
+ h.use_car()
+ for i in 75:await h.get_tree().physics_frame
+ h.player.position=Vector3(-271.2,152.92,1209.)
+ for i in 15:await h.get_tree().physics_frame
+ var hot_ok=h.story.triggered.has("ep2_hot_water")
+ var bath_enter=h.story.handle_interact()
+ h.story.title_fx.tick_dawn(.55)
+ h.story.title_fx.tick_dawn(.60)
+ for i in 10:await h.get_tree().physics_frame
+ var bath_active=ch2.scene_mode=="bath" and not h.stroll.chito.helmet.visible
+ h.story.vignette_action()
+ h.story.vignette_exit()
+ h.story.title_fx.tick_dawn(.55)
+ h.story.title_fx.tick_dawn(.60)
+ var bath_ok=hot_ok and bath_enter and bath_active and ch2.bath_done and ch2.scene_mode=="" and h.stroll.chito.helmet.visible
+ # Warehouse Campfire interactive vignette -> stoke book -> rest to sunny morning!
+ h.player.position=Vector3(-271.2,152.92,1255.)
+ for i in 15:await h.get_tree().physics_frame
+ var camp_enter=h.story.handle_interact()
+ h.story.title_fx.tick_dawn(.60)
+ h.story.title_fx.tick_dawn(.60)
+ for i in 10:await h.get_tree().physics_frame
+ var camp_active=ch2.scene_mode=="camp"
+ h.story.vignette_action()
+ var stoked_ok=ch2.camp_stoke_count==1
+ h.story.vignette_exit()
+ h.story.title_fx.tick_dawn(1.3)
+ h.story.title_fx.tick_dawn(1.4)
+ var camp_ok=camp_enter and camp_active and stoked_ok and ch2.camp_done and ch2.scene_mode=="" and h.city.air.preset==h.city.air.Weather.CLEAR
+ # Shallow water Rainbow Talk (ep02_11) -> Rainbow bloom + Story Fish Pickup (ep02_12 -> bag "fish")!
+ h.story.clip_playing=false
+ h.story.triggered["ep2_water_blue"]=true
+ h.story.triggered["ep2_water_watch"]=true
+ h.player.position=ch2.RAINBOW_SPOT_POS+Vector3(0.,.92,0.)
+ for i in 20:await h.get_tree().physics_frame
+ var rb_beat_ok=h.story.triggered.has("ep2_rainbow_talk") and h.story.cur_clip_key=="ep02_11" and dw.rainbow_active
+ h.story.clip_playing=false
+ h.player.position=ch2.STORY_FISH_POS+Vector3(.6,.92,.4)
+ for i in 15:await h.get_tree().physics_frame
+ var fish_pick=h.story.handle_interact()
+ for i in 30:await h.get_tree().physics_frame
+ var fish_ok=fish_pick and ch2.fish_picked and h.story.cur_clip_key=="ep02_12" and h.bag.count_of("fish")==1
+ var ep2_all_ok=ep2_wavs_ok and ep2_bliz_beat and bath_ok and camp_ok and rb_beat_ok and fish_ok
+ print("STORY_EP02 ",ep2_all_ok," wavs12=",ep2_wavs_ok," bliz=",ep2_bliz_beat," bath=",bath_ok," camp=",camp_ok," rb=",rb_beat_ok," fish=",fish_ok)
+ if not ep2_all_ok:errs+=1
+
  print("STORY28 ERRORS ",errs)
  h.leave()

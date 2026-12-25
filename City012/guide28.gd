@@ -111,6 +111,34 @@ func _ground_y(p:Vector3,fallback_y:float)->float:
 func _resolve_goal()->Dictionary:
  var p=h.player.position
  var ch=dir_ref.chapter if dir_ref else null
+ var ch2=dir_ref.ch02 if dir_ref else null
+ # Episode 2 route guide (active once Chapter 1 finishes OR when west of x < 50 heading into 第 72 地上发电所 & Dam!).
+ if ch2 and p.y<270. and ((ch and ch.chapter_done) or p.x<50.):
+  if not ch2.ep2_done:
+   if not dir_ref.triggered.has("ep2_blizzard_start") and p.x>-40.:
+    return {"pos":Vector3(-44.,152.,1148.),"label":"风雪前路","direct":false}
+   if not dir_ref.triggered.has("ep2_find_shelter") and p.z<1185.:
+    return {"pos":Vector3(-262.,152.,1154.),"label":"第 72 地上发电所入口","direct":false}
+   if not dir_ref.triggered.has("ep2_hot_water") and p.z<1220.:
+    return {"pos":Vector3(-272.,152.,1205.),"label":"破管热水","direct":p.distance_to(Vector3(-272.,152.,1205.))<45.}
+   if not ch2.bath_done and p.z<1235.:
+    return {"pos":ch2.BATH_POS,"label":"破管热水浴","direct":p.distance_to(ch2.BATH_POS)<45.}
+   if not ch2.camp_done and p.z<1310.:
+    return {"pos":ch2.CAMP_POS,"label":"仓库篝火 · 避风过夜","direct":p.distance_to(ch2.CAMP_POS)<65.}
+   if not dir_ref.triggered.has("ep2_dam_arrive") and p.y>140.:
+    return {"pos":Vector3(-272.,152.,1368.),"label":"水坝高台","direct":p.distance_to(Vector3(-272.,152.,1368.))<130.}
+   if not dir_ref.triggered.has("ep2_dam_pool") and p.y>140.:
+    return {"pos":ch2.DAM_EDGE_POS,"label":"坝顶护栏","direct":true}
+   if not dir_ref.triggered.has("ep2_dam_stairs") and p.y>140.:
+    return {"pos":ch2.STAIRS_TOP_POS,"label":"下行钢梯","direct":true}
+   if p.y>132.:
+    return {"pos":ch2.BASIN_ENTRY_POS,"label":"顺钢梯走下浅水区","direct":true}
+   if not dir_ref.triggered.has("ep2_water_blue"):
+    return {"pos":ch2.BASIN_ENTRY_POS,"label":"走进浅水","direct":true}
+   if not dir_ref.triggered.has("ep2_rainbow_talk"):
+    return {"pos":ch2.RAINBOW_SPOT_POS,"label":"浅水区 · 水坝彩虹","direct":true}
+   if not ch2.fish_picked:
+    return {"pos":ch2.STORY_FISH_POS,"label":"捞起水里的鱼","direct":true}
  # Chapter 1 spacious exploration order across all 3 open yards -> shooting range -> airplane -> west road.
  if ch and p.y<270. and h.city and not h.city.chosen:
   if not dir_ref.triggered.has("ep1_tunnel") and p.x>708.:
@@ -385,7 +413,7 @@ func _build_route_mesh(pts:Array,beacon_pts:Array=[]):
 
 func _collect_interactables()->Dictionary:
  var want={}
- if not h or h.state!="play" or h.flying or (dir_ref and dir_ref.is_scenic()):
+ if not h or h.state!="play" or h.flying or (dir_ref and (dir_ref.is_scenic() or dir_ref.is_in_vignette())):
   return want
  if dir_ref and dir_ref.rifle and dir_ref.rifle.aiming:
   return want
@@ -422,6 +450,18 @@ func _collect_interactables()->Dictionary:
  # 3. Shooting range tin-can reset crate.
  if ch and ch.can_reset_cans():
   want["cans"]={"pos":ch.can_prompt_pos+Vector3(0.,.86,0.),"items":[{"key":"F","label":"重摆罐子"}],"seed":5.1}
+
+ # 3b. Episode 2 setpiece interactables: Pipe Bath, Warehouse Campfire, Shallow-Water Fish!
+ var ch2=dir_ref.ch02 if dir_ref else null
+ if ch2:
+  if ch2.can_enter_bath():
+   want["bath"]={"pos":ch2.BATH_POS+Vector3(0.,.52,0.),"items":[{"key":"F","label":"泡个热水澡"}],"seed":6.1}
+  if ch2.can_enter_camp():
+   want["campfire"]={"pos":ch2.CAMP_POS+Vector3(0.,.62,0.),"items":[{"key":"F","label":"围火取暖"}],"seed":6.7}
+  if ch2.can_pickup_story_fish():
+   want["fish"]={"pos":ch2.STORY_FISH_POS+Vector3(0.,.46,0.),"items":[{"key":"F","label":"捞起水里的鱼"}],"seed":7.9}
+  elif ch2.can_catch_live_fish():
+   want["fish"]={"pos":ch2.live_fish_prompt_pos()+Vector3(0.,.46,0.),"items":[{"key":"F","label":"徒手抓鱼"}],"seed":7.9}
 
  # 4. Relay Tower elevator lift.
  if h.city and h.city.near_lift and h.driving:

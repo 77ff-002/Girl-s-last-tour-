@@ -402,6 +402,7 @@ func camera(p,dt):
    partner.root.visible=false
 
 func update(dt):
+ if h.story and h.story.is_in_vignette():return
  if age==0.:h.riders.animate(h.elapsed,false,0.,0.)
  age+=dt
  parent.visible=true

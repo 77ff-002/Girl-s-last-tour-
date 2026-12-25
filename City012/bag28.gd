@@ -98,6 +98,15 @@ const CATALOG={
   "action":"",
   "desc":"铅笔写满日期与简笔画的随身笔记，记录着走过的层数、星空和每一顿饭。",
  },
+ "fish":{
+  "name":"浅水鱼",
+  "cat":"关键",
+  "badge":Color("70a8be"),
+  "usable":false,
+  "droppable":false,
+  "action":"",
+  "desc":"在水坝下的清澈浅池里捞起的银蓝色小鱼。据说以前的大海里，生活着数不清的这种生物。",
+ },
 }
 
 var h
