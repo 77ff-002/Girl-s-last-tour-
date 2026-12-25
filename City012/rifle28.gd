@@ -4,6 +4,7 @@ extends RefCounted
 # critically damped recoil spring, tracers/sparks/brass shell physics, reload, and aiming HUD.
 
 const Sfx=preload("res://sfx_synth.gd")
+const UiChalk=preload("res://ui_chalk28.gd")
 const MAG_CAP=5
 
 var h
@@ -40,10 +41,15 @@ var tracer_t=0.
 var shells=[]
 
 var aim_ui
-var aim_parts=[]
-var hit_marks=[]
-var aim_tip
-var ammo_lbl
+var aim_clock=0.
+var aim_boil=0
+var aim_on_target=false
+var aim_gap=10.
+
+class ChalkAimCanvas extends Control:
+ var rifle
+ func _draw():
+  if rifle:rifle._draw_aim_ui(self)
 
 func setup(host,story_dir,root_node):
  h=host
@@ -115,64 +121,16 @@ func _build_vfx():
   shells.append({"node":sh,"vel":Vector3.ZERO,"avel":Vector3.ZERO,"t":0.,"floor_y":0.})
 
 func field():
- # Minimalist dynamic aiming crosshair + diagonal X hit-marker + compact mag readout.
- aim_ui=Control.new()
+ # Unified hand-drawn chalk aiming crosshair, hit-marker, and double-loop chalk ammo oval.
+ if is_instance_valid(aim_ui):
+  aim_ui.queue_free()
+ aim_ui=ChalkAimCanvas.new()
+ aim_ui.name="ChalkAimHud"
+ aim_ui.rifle=self
+ aim_ui.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
  aim_ui.mouse_filter=Control.MOUSE_FILTER_IGNORE
- aim_ui.size=Vector2(1440,810)
  aim_ui.visible=false
  h.ui.add_child(aim_ui)
- aim_parts.clear()
- hit_marks.clear()
- var cx=720.
- var cy=405.
- for rect in [
-  Rect2(cx-2.,cy-2.,4.,4.),
-  Rect2(cx-19.,cy-1.,11.,2.),
-  Rect2(cx+8.,cy-1.,11.,2.),
-  Rect2(cx-1.,cy-19.,2.,11.),
-  Rect2(cx-1.,cy+8.,2.,11.),
- ]:
-  var r=ColorRect.new()
-  r.position=rect.position
-  r.size=rect.size
-  r.color=Color(.96,.98,1.,.9)
-  r.mouse_filter=Control.MOUSE_FILTER_IGNORE
-  aim_ui.add_child(r)
-  aim_parts.append(r)
- for diag in [[-10.,-10.,45.],[10.,-10.,-45.],[-10.,10.,-45.],[10.,10.,45.]]:
-  var hm=ColorRect.new()
-  hm.size=Vector2(10.,2.5)
-  hm.pivot_offset=Vector2(5.,1.25)
-  hm.position=Vector2(cx+diag[0]-5.,cy+diag[1]-1.25)
-  hm.rotation_degrees=diag[2]
-  hm.color=Color(1.,.84,.36,0.)
-  hm.mouse_filter=Control.MOUSE_FILTER_IGNORE
-  aim_ui.add_child(hm)
-  hit_marks.append(hm)
- ammo_lbl=Label.new()
- ammo_lbl.position=Vector2(1140,708)
- ammo_lbl.size.x=260
- ammo_lbl.text="5 / 15"
- ammo_lbl.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT
- ammo_lbl.add_theme_font_override("font",h.font)
- ammo_lbl.add_theme_font_size_override("font_size",28)
- ammo_lbl.add_theme_color_override("font_color",h.PAPER)
- ammo_lbl.add_theme_constant_override("outline_size",5)
- ammo_lbl.add_theme_color_override("font_outline_color",Color(.02,.04,.06,.82))
- ammo_lbl.mouse_filter=Control.MOUSE_FILTER_IGNORE
- aim_ui.add_child(ammo_lbl)
- aim_tip=Label.new()
- aim_tip.position=Vector2(920,752)
- aim_tip.size.x=480
- aim_tip.text="左键 开枪   ·   R 换弹   ·   Q / 右键 收枪"
- aim_tip.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT
- aim_tip.add_theme_font_override("font",h.font)
- aim_tip.add_theme_font_size_override("font_size",17)
- aim_tip.add_theme_color_override("font_color",Color(.92,.95,.98,.82))
- aim_tip.add_theme_constant_override("outline_size",4)
- aim_tip.add_theme_color_override("font_outline_color",Color(.02,.04,.06,.75))
- aim_tip.mouse_filter=Control.MOUSE_FILTER_IGNORE
- aim_ui.add_child(aim_tip)
 
 func is_aiming()->bool:
  return aim_blend>.02
@@ -445,25 +403,77 @@ func update_ui():
  var show_aim=(aim_blend>.22 or reload_t>=0.) and armed and h.state=="play" and not dir_ref.is_scenic()
  aim_ui.visible=show_aim
  if not show_aim:return
- var on_target=dir_ref.chapter!=null and not dir_ref.chapter.find_aim_can(h.cam.global_position,-h.cam.global_basis.z.normalized()).is_empty()
- var col=Color(1.,.82,.35,1.) if (on_target or hit_flash>0.) else Color(.95,.98,1.,.88)
+ aim_clock=h.elapsed
+ aim_boil=int(floor(aim_clock*UiChalk.BOIL_FPS))
+ aim_on_target=dir_ref.chapter!=null and not dir_ref.chapter.find_aim_can(h.cam.global_position,-h.cam.global_basis.z.normalized()).is_empty()
  var move_sp=h.stroll.velocity.length() if h.stroll else 0.
- var gap=8.+clampf(move_sp*2.2,0.,8.)+bloom*15.+(1.-aim_blend)*14.
- var cx=720.
- var cy=405.
- if aim_parts.size()==5:
-  aim_parts[0].color=col
-  aim_parts[1].position=Vector2(cx-gap-11.,cy-1.)
-  aim_parts[2].position=Vector2(cx+gap,cy-1.)
-  aim_parts[3].position=Vector2(cx-1.,cy-gap-11.)
-  aim_parts[4].position=Vector2(cx-1.,cy+gap)
-  for r in aim_parts:
-   r.color=col
-   r.visible=aim_blend>.25
+ aim_gap=9.+clampf(move_sp*2.2,0.,8.)+bloom*16.+(1.-aim_blend)*14.
+ aim_ui.queue_redraw()
+
+func _draw_aim_ui(ctrl:Control):
+ var vp=ctrl.size
+ if vp.x<10.:vp=Vector2(1440.,810.)
+ var cx=vp.x*.5
+ var cy=vp.y*.5
+ var col=UiChalk.CHALK_WARM if (aim_on_target or hit_flash>0.) else UiChalk.CHALK_WHITE
+
+ # 1. Hand-drawn chalk 4-tick aiming reticle & fine center dot.
+ if aim_blend>.25:
+  var ra=smoothstep(.25,.65,aim_blend)
+  var tick_l=13.
+  var segs=[
+   [Vector2(cx-aim_gap-tick_l,cy),Vector2(cx-aim_gap,cy),1.1],
+   [Vector2(cx+aim_gap,cy),Vector2(cx+aim_gap+tick_l,cy),2.3],
+   [Vector2(cx,cy-aim_gap-tick_l),Vector2(cx,cy-aim_gap),3.7],
+   [Vector2(cx,cy+aim_gap),Vector2(cx,cy+aim_gap+tick_l),5.1],
+  ]
+  for s in segs:
+   var pts=UiChalk.make_sketch_line(s[0],s[1],4,.75,aim_boil,s[2])
+   UiChalk.draw_chalk_stroke(ctrl,pts,1.75,ra*.92,.22,aim_boil,s[2],col)
+  ctrl.draw_circle(Vector2(cx,cy),2.1,Color(col.r,col.g,col.b,ra*.95))
+  if aim_on_target:
+   var lock_ov=UiChalk.make_sketch_oval(Vector2(cx,cy),aim_gap+5.,aim_gap+5.,0.,aim_boil,8.9,0)
+   UiChalk.draw_chalk_stroke(ctrl,lock_ov,1.15,ra*.52,.18,aim_boil,8.9,UiChalk.CHALK_WARM)
+
+ # 2. Hand-drawn diagonal X chalk hit-marker when a can is hit.
  var hm_a=clampf(hit_marker_t/.20,0.,1.)
- for hm in hit_marks:
-  hm.color=Color(1.,.84,.36,hm_a)
- if is_instance_valid(ammo_lbl):
-  var reserve=h.bag.count_of("ammo") if h.bag else 0
-  ammo_lbl.text="换弹中…" if reload_t>=0. else "%d / %d"%[mag,reserve]
-  ammo_lbl.add_theme_color_override("font_color",Color(1.,.55,.45,1.) if mag==0 and reload_t<0. else h.PAPER)
+ if hm_a>.02:
+  var d0=6.5
+  var d1=16.5+(1.-hm_a)*4.
+  for sgn in [Vector2(-1,-1),Vector2(1,-1),Vector2(-1,1),Vector2(1,1)]:
+   var hp=UiChalk.make_sketch_line(Vector2(cx,cy)+sgn*d0,Vector2(cx,cy)+sgn*d1,3,.6,aim_boil,14.+sgn.x*3.+sgn.y)
+   UiChalk.draw_chalk_stroke(ctrl,hp,2.1,hm_a,.28,aim_boil,14.,UiChalk.CHALK_WARM)
+
+ # 3. Bottom-right hand-drawn double-loop chalk Ammo Oval + 5 visual cartridge ticks + key hint.
+ var oc=Vector2(vp.x-132.,vp.y-92.)
+ var rx=84.
+ var ry=27.
+ var reserve=h.bag.count_of("ammo") if h.bag else 0
+ var ammo_col=UiChalk.CHALK_WARN if (mag==0 and reload_t<0.) else (UiChalk.CHALK_WARM if reload_t>=0. else UiChalk.CHALK_WHITE)
+ UiChalk.draw_soft_wash(ctrl,oc,rx+30.,ry+28.,Color(.020,.042,.062,.52),5)
+ var l1=UiChalk.make_sketch_oval(oc,rx,ry,-.045,aim_boil,21.3,0)
+ var l2=UiChalk.make_sketch_oval(oc+Vector2(1.5,-1.2),rx*1.05,ry*1.07,-.07,aim_boil,33.7,1)
+ UiChalk.draw_chalk_stroke(ctrl,l1,1.85,.88,.20,aim_boil,21.3,ammo_col)
+ UiChalk.draw_chalk_stroke(ctrl,l2,1.15,.48,.12,aim_boil,33.7,ammo_col)
+ if reload_t>=0.:
+  var rprog=1.-clampf(reload_t/1.42,0.,1.)
+  UiChalk.draw_chalk_stroke(ctrl,UiChalk.slice_polyline(l1,rprog),2.6,.95,.32,aim_boil,41.,UiChalk.CHALK_WARM)
+
+ var ammo_txt="换弹中…" if reload_t>=0. else "%d  /  %d"%[mag,reserve]
+ var asz=25 if reload_t<0. else 20
+ var aw=h.font.get_string_size(ammo_txt,HORIZONTAL_ALIGNMENT_LEFT,-1,asz).x
+ var asc=h.font.get_ascent(asz)
+ var dsc=h.font.get_descent(asz)
+ UiChalk.draw_chalk_text(ctrl,h.font,Vector2(oc.x-aw*.5,oc.y+(asc-dsc)*.5-1.),ammo_txt,asz,.96,ammo_col)
+
+ # 5 tiny chalk cartridge ticks directly beneath the oval.
+ for bi in MAG_CAP:
+  var bx=oc.x+(float(bi)-2.)*16.
+  var by=oc.y+35.
+  var filled=bi<mag
+  var bp=UiChalk.make_sketch_line(Vector2(bx,by-5.),Vector2(bx,by+5.),3,.35,aim_boil,50.+float(bi))
+  UiChalk.draw_chalk_stroke(ctrl,bp,2.5 if filled else 1.1,.92 if filled else .26,.22 if filled else .04,aim_boil,50.+float(bi),UiChalk.CHALK_WARM if filled else UiChalk.CHALK_MUTE)
+
+ var tip_s="左键 开枪  ·  R 换弹  ·  Q/右键 收枪"
+ var tw=h.font.get_string_size(tip_s,HORIZONTAL_ALIGNMENT_LEFT,-1,16).x
+ UiChalk.draw_chalk_text(ctrl,h.font,Vector2(vp.x-tw-44.,vp.y-26.),tip_s,16,.84,UiChalk.CHALK_MUTE)

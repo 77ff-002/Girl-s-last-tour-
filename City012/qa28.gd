@@ -17,14 +17,15 @@ func run(h):
  print("STORY_WAV_BGM ",wav_ok," starry=",snappedf(bgm_s.get_length(),.1) if bgm_s else 0.,"s main=",snappedf(bgm_m.get_length(),.1) if bgm_m else 0.,"s quiet_old=",quiet_old)
  if not wav_ok:errs+=1
 
- # 01. Tunnel dark dialogue
+ # 01. Tunnel dark dialogue (verify unified ChalkSubtitle rendering + active animation!)
  h.checkpoint=Vector3(722.,152.,1120.)
  h.last_yaw=PI*.5
  h.reset()
  h.city.sync(h.checkpoint)
  for i in 90:await h.get_tree().physics_frame
- var tun_ok=h.story.triggered.has("ep1_tunnel") and h.story.cur_clip_key=="ep01_01" and h.story.sub_lbl.visible
- print("STORY_TUNNEL ",tun_ok," clip=",h.story.cur_clip_key," sub=",h.story.cur_text)
+ var sub_v=h.story.sub_view
+ var tun_ok=h.story.triggered.has("ep1_tunnel") and h.story.cur_clip_key=="ep01_01" and sub_v!=null and sub_v.visible and sub_v.fade_a>.5 and sub_v.shown_text!="" and h.toast!=null
+ print("STORY_TUNNEL ",tun_ok," clip=",h.story.cur_clip_key," sub=",h.story.cur_text," sub_a=",snappedf(sub_v.fade_a,.02) if sub_v else 0.)
  if not tun_ok:errs+=1
 
  # 02. Tunnel exit + persistent starry night sky

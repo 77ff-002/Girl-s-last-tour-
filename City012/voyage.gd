@@ -1,5 +1,6 @@
 extends RefCounted
 # Optional conversations, continuous ladder movement, album and projection.
+const UiChalk=preload("res://ui_chalk28.gd")
 const LINES=[
  ["灯关了还能看见路吗？","等一会儿。眼睛也要慢慢习惯黑。","那就把车也停一下吧。"],
  ["这么多水，够洗多少次澡啊。","先把手套脱了。","已经湿透了。"],
@@ -35,8 +36,9 @@ var delay=0.
 var alternate=0
 var mode=0
 var rain_song=false
-var caption
-var backdrop
+var sub_view
+var caption:
+ get:return sub_view
 var short_trip=false
 var sound
 var tracks=MultiMesh.new()
@@ -110,11 +112,11 @@ func ding(semi):
  sound.pitch_scale=pow(2.,semi/12.)
  if not h.silent_test:sound.play()
 func field():
- backdrop=h.panel(381,595,678,56,Color(.027,.064,.082,.83))
- caption=h.txt("",381,606,21,h.PAPER,678)
- caption.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
- backdrop.visible=false
- caption.visible=false
+ sub_view=UiChalk.ChalkSubtitle.new()
+ sub_view.name="ChalkVoyageSubtitle"
+ sub_view.chalk_font=h.font
+ sub_view.center_y=632.
+ h.ui.add_child(sub_view)
 func speak(words):
  lines=words.duplicate()
  delay=0.
@@ -181,7 +183,7 @@ func action():
   return true
  return false
 func speaking(i):
- if not is_instance_valid(caption) or not caption.visible or delay<.94 or (mode+1)%2!=i:return 0.
+ if not is_instance_valid(sub_view) or not sub_view.active or delay<.94 or (mode+1)%2!=i:return 0.
  var t=3.75-delay
  return smoothstep(0.,.17,t)*(1.-smoothstep(2.16,2.81,t))*(.19+.48*absf(sin(11.8*t)+.29*sin(t*23.5)))*(.45+.55*smoothstep(-.27,.37,cos(t*6.8)))
 
@@ -190,13 +192,17 @@ func tick(dt):
  press_snow()
  delay-=dt
  if delay<=0:
-  backdrop.visible=not lines.is_empty()
-  caption.visible=backdrop.visible
-  if caption.visible:
-   caption.text=("尤莉　   " if mode%2==0 else "千户　   ")+lines.pop_front()
-   caption.add_theme_color_override("font_color",h.GOLD if mode%2==0 else h.PAPER)
+  if not lines.is_empty():
+   var who="尤莉" if mode%2==0 else "千户"
+   var col=UiChalk.CHALK_WARM if mode%2==0 else UiChalk.CHALK_WHITE
+   var line=str(lines.pop_front())
+   if is_instance_valid(sub_view):sub_view.set_line(who,col,line,true)
    delay=3.75
    mode+=1
+  elif is_instance_valid(sub_view):
+   sub_view.set_line("",UiChalk.CHALK_WHITE,"",false)
+ if is_instance_valid(sub_view):
+  sub_view.tick(dt)
  if climb=="":return false
  var top=climb in ["up","out"]
  var outside=climb in ["up","down"]

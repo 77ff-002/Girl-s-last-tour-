@@ -9,6 +9,7 @@ extends RefCounted
 const CHALK_SHADER=preload("res://art/chalk28.gdshader")
 const PAPER_TEX=preload("res://art/paper.png")
 const Sfx=preload("res://sfx_synth.gd")
+const UiChalk=preload("res://ui_chalk28.gd")
 
 const ROUTE_DRAW_DUR=1.95
 const ROUTE_HOLD_END=4.65
@@ -49,9 +50,7 @@ func setup(host,story_dir,root_node):
  h=host
  dir_ref=story_dir
  root=root_node
- chalk_font=SystemFont.new()
- chalk_font.font_names=PackedStringArray(["KaiTi","STKaiti","FangSong","YouYuan","Microsoft YaHei UI","Noto Sans CJK SC","SimHei"])
- chalk_font.subpixel_positioning=TextServer.SUBPIXEL_POSITIONING_AUTO
+ chalk_font=UiChalk.make_chalk_font()
 
  route_mat=ShaderMaterial.new()
  route_mat.shader=CHALK_SHADER
@@ -449,74 +448,22 @@ func update(dt:float):
  if is_instance_valid(canvas):
   canvas.queue_redraw()
 
-# ---------- Custom 2D Chalk Drawing Helpers ----------
+# ---------- Custom 2D Chalk Drawing Helpers (delegated to shared ui_chalk28.gd) ----------
 
 func _hash1(x:float)->float:
- return fposmod(sin(x*12.9898+78.233)*43758.5453,1.)*2.-1.
+ return UiChalk.hash1(x)
 
 func _draw_chalk_stroke(ctrl:Control,pts:PackedVector2Array,width:float,alpha:float,glow_alpha:float,boil_seed:float):
- if pts.size()<2 or alpha<=.008:return
- # 1. Soft dark backing shadow for effortless legibility on bright white snow.
- var sh_pts=PackedVector2Array()
- sh_pts.resize(pts.size())
- for i in pts.size():
-  sh_pts[i]=pts[i]+Vector2(1.4,2.0)
- ctrl.draw_polyline(sh_pts,Color(.04,.08,.12,alpha*.34),width+2.2,true)
- # 2. Soft frosted white chalk aura glow.
- ctrl.draw_polyline(pts,Color(.90,.96,1.,alpha*glow_alpha),width+4.6,true)
- # 3. Primary powdery chalk line.
- ctrl.draw_polyline(pts,Color(.97,.985,1.,alpha*.92),width,true)
- # 4. Subtle rough chalk tooth / pastel dry-brush micro-dots along the stroke.
- var step=maxi(2,int(pts.size()/11))
- for i in range(1,pts.size()-1,step):
-  var jx=_hash1(boil_seed+float(i)*3.7+float(boil_idx)*1.3)*1.6
-  var jy=_hash1(boil_seed+float(i)*7.1-float(boil_idx)*2.1)*1.6
-  ctrl.draw_circle(pts[i]+Vector2(jx,jy),width*.42,Color(1.,1.,1.,alpha*.42))
+ UiChalk.draw_chalk_stroke(ctrl,pts,width,alpha,glow_alpha,boil_idx,boil_seed)
 
 func _slice_polyline(pts:PackedVector2Array,frac:float)->PackedVector2Array:
- var f=clampf(frac,0.,1.)
- if f<=.001 or pts.size()<2:return PackedVector2Array()
- if f>=.999:return pts
- var total=float(pts.size()-1)*f
- var whole=int(floor(total))
- var rem=total-float(whole)
- var out=PackedVector2Array()
- for i in range(mini(whole+1,pts.size())):
-  out.append(pts[i])
- if whole+1<pts.size() and rem>.001:
-  out.append(pts[whole].lerp(pts[whole+1],rem))
- return out
+ return UiChalk.slice_polyline(pts,frac)
 
 func _make_sketch_oval(center:Vector2,rx:float,ry:float,tilt:float,seed:float,loop_idx:int)->PackedVector2Array:
- var n=44
- var pts=PackedVector2Array()
- var a0=-.35 if loop_idx==0 else .62
- var span=TAU+(0.34 if loop_idx==0 else .22)
- var ct=cos(tilt)
- var st=sin(tilt)
- var b_s=float(boil_idx)
- for i in n:
-  var u=float(i)/float(n-1)
-  var a=a0+u*span
-  # Natural hand-drawn ellipse wobble + gentle 4.5 FPS boil.
-  var wob_r=1.+sin(a*2.+seed)*.032+cos(a*3.-seed*1.7)*.022+_hash1(seed+float(i)*2.3+b_s*1.9+float(loop_idx)*17.)*.012
-  var lx=cos(a)*rx*wob_r
-  var ly=sin(a)*ry*wob_r
-  # Slight open overlap at the chalk finish tail.
-  if u>.90:
-   ly+=(u-.90)*16.*(1. if loop_idx==0 else -.8)
-  var gx=lx*ct-ly*st
-  var gy=lx*st+ly*ct
-  pts.append(center+Vector2(gx,gy))
- return pts
+ return UiChalk.make_sketch_oval(center,rx,ry,tilt,boil_idx,seed,loop_idx)
 
 func _draw_chalk_text(ctrl:Control,pos:Vector2,text:String,sz:int,alpha:float,col:Color=Color(.97,.985,1.,1.)):
- if alpha<=.01 or text=="":return
- # Soft dark charcoal readability outline + airy chalk halo + crisp chalk lettering.
- for off in [Vector2(-1.4,1.2),Vector2(1.4,1.4),Vector2(0.,2.2)]:
-  ctrl.draw_string(chalk_font,pos+off,text,HORIZONTAL_ALIGNMENT_LEFT,-1,sz,Color(.04,.08,.12,alpha*.42))
- ctrl.draw_string(chalk_font,pos+Vector2(0.,-.6),text,HORIZONTAL_ALIGNMENT_LEFT,-1,sz,Color(.88,.96,1.,alpha*.28))
- ctrl.draw_string(chalk_font,pos,text,HORIZONTAL_ALIGNMENT_LEFT,-1,sz,Color(col.r,col.g,col.b,alpha))
+ UiChalk.draw_chalk_text(ctrl,chalk_font,pos,text,sz,alpha,col)
 
 func _draw_overlay(ctrl:Control):
  if not h or h.state!="play" or not h.cam:return

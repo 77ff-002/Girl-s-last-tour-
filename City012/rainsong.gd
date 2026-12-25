@@ -6,6 +6,7 @@ const HEIGHT=[.286,.349,.349,.24,.32,.204]
 const LENGTH=130.
 const STEP=60./116.
 const CORE=preload("res://riders.gd")
+const UiChalk=preload("res://ui_chalk28.gd")
 var h
 var actor=CORE.new()
 var rig
@@ -342,9 +343,12 @@ func titles():
   bar.position=Vector2(0,y)
   bar.size=Vector2(1440,48)
   overlay.add_child(bar)
- controls=label(765,18,Color("bcd0d4"))
- caption=label(678,24,Color("f6eee0"))
- phrase=label(99,29,Color("ebf5f6"))
+ controls=label(765,18,UiChalk.CHALK_MUTE)
+ caption=UiChalk.ChalkSubtitle.new()
+ caption.chalk_font=h.font
+ caption.center_y=696.
+ overlay.add_child(caption)
+ phrase=label(99,34,UiChalk.CHALK_WHITE)
  veil=ColorRect.new()
  overlay.add_child(veil)
  veil.size=Vector2(1440,810)
@@ -434,19 +438,23 @@ func show_at(t):
     actor.expression(i,1.,.65,.15+.54*absf(sin(t*14.)))
   actor.pose(i,t,0.)
  camera_at(t)
- caption.text=""
- if t>3.75 and t<6.78:caption.text="尤莉　　小千，刚才那一声，是雨吗？"
- elif t>7.18 and t<10.14:caption.text="千户　　嗯。落在你的头盔上了。"
- elif t>10.9 and t<14.2:caption.text="尤莉　　那，把这些也摆出来吧。"
- elif t>19.4 and t<22.7:caption.text="千户　　咦……每一个，声音都不一样。"
- elif t>23.35 and t<26.6:caption.text="尤莉　　嘘。再听一会儿。"
- elif t>124.3 and t<128.:caption.text="千户　　雨停了。"
- phrase.text="雨 滴 之 歌" if t>29. and t<34.5 else ""
+ var cap_spk=""
+ var cap_txt=""
+ if t>3.75 and t<6.78:cap_spk="尤莉";cap_txt="小千，刚才那一声，是雨吗？"
+ elif t>7.18 and t<10.14:cap_spk="千户";cap_txt="嗯。落在你的头盔上了。"
+ elif t>10.9 and t<14.2:cap_spk="尤莉";cap_txt="那，把这些也摆出来吧。"
+ elif t>19.4 and t<22.7:cap_spk="千户";cap_txt="咦……每一个，声音都不一样。"
+ elif t>23.35 and t<26.6:cap_spk="尤莉";cap_txt="嘘。再听一会儿。"
+ elif t>124.3 and t<128.:cap_spk="千户";cap_txt="雨停了。"
+ if is_instance_valid(caption):
+  var cap_col=UiChalk.CHALK_WARM if cap_spk=="尤莉" else UiChalk.CHALK_WHITE
+  caption.set_line(cap_spk,cap_col,cap_txt,not hidden and cap_txt!="")
+  caption.tick(1./60.)
+ phrase.text="雨  滴  之  歌" if t>29. and t<34.5 else ""
  phrase.modulate.a=smoothstep(29.,30.,t)*(1.-smoothstep(33.,34.5,t))
  controls.text="空格  继续        R  从头听        Esc  离开" if paused else "1 – 6  轻敲器皿        Tab  切换镜头        空格  暂停        H  隐藏        R  重听        Esc  离开"
  if h.muted:controls.text="已静音    M  恢复声音      ·      "+controls.text
  controls.visible=not hidden and (paused or t<6. or (t>21.5 and t<25.5) or h.muted or t>122. or t<film_time)
- caption.visible=not hidden
  phrase.visible=not hidden
  veil.color.a=maxf(1.-smoothstep(0.,1.3,t),smoothstep(128.,130.,t))
 

@@ -1,6 +1,7 @@
 extends Node3D
 const WORLD=preload("res://world.gd")
 const BIKE=preload("res://kit17.gd")
+const UiChalk=preload("res://ui_chalk28.gd")
 const NOTES=["熄掉车灯，才发现头顶还有星星。","水声很响。坐在这里，不说话也很好。","一路都看得见的那座塔，现在就在脚下。","水面晃了一下，天花板也跟着动了。","杯子、锅和铁皮屋顶，今天一起开了场音乐会。","跑道到了尽头，天空还很远。","把最后一块留着，明天早晨就有值得期待的事。","绕了这么久，总算比刚才高了一点。","玻璃的另一边，也有谁在看我们吧。","我们等了一会儿，最后还是决定自己走。","只要往旁边挪两步，太阳又从柱子后面出来了。","风经过这里的时候，终于有了形状。","雪地里多了两道车辙。还要再走一段吗？"]
 const TRIPS=[
  ["机房尽头的星空",0,0,.12,"沿着管线走，看到夜空时留意下方的断桥。"],
@@ -18,10 +19,10 @@ const TRIPS=[
 var SAVE="user://preferences11.json"
 var folder="user://photos"
 const TREK="user://journey19.json"
-const GOLD=Color("f6cf90")
-const PAPER=Color("f4f1e4")
-const MUTE=Color("abc2c6")
-const INK=Color("101d25")
+const GOLD=Color("fde6ae")
+const PAPER=Color("f6f9fc")
+const MUTE=Color("b6ced7")
+const INK=Color("0e1a22")
 const GRAVITY=9.81
 const FALL_LIMIT=58.
 const JUMP_SPEED=7.2
@@ -120,7 +121,7 @@ func _ready():
   folder="user://qa/photos"
   package_check.call_deferred()
  silent_test=DisplayServer.get_name()=="headless"
- font.font_names=PackedStringArray(["Microsoft YaHei UI","Microsoft YaHei","Noto Sans CJK SC","SimHei"])
+ font=UiChalk.make_chalk_font()
  var pref_path="user://travel_v1.json" if not FileAccess.file_exists(SAVE) and not "--map-check" in OS.get_cmdline_user_args() else SAVE
  if FileAccess.file_exists(pref_path) and not silent_test:
   var obj=JSON.parse_string(FileAccess.get_file_as_string(pref_path))
@@ -316,12 +317,23 @@ func clean():
  ui.visible=true
 
 func panel(x,y,w,h,c):
- var n=ColorRect.new()
+ # Full-screen backdrops become Chito's charcoal sketchbook paper; smaller rectangles become hand-drawn chalk frames/strokes.
+ if x<=0 and y<=0 and w>=1440 and h>=810:
+  var bg=UiChalk.ChalkBackdrop.new()
+  bg.bg_col=c
+  ui.add_child(bg)
+  return bg
+ var n=UiChalk.ChalkPanel.new()
  ui.add_child(n)
  n.position=Vector2(x,y)
  n.size=Vector2(w,h)
- n.color=c
- n.mouse_filter=Control.MOUSE_FILTER_IGNORE
+ n.fill_col=c
+ n.seed_v=fposmod(float(x)*.13+float(y)*.29+float(w)*.07,53.)+1.7
+ if h<=5 or w<=5:
+  n.is_rule_line=true
+ else:
+  n.border_col=UiChalk.CHALK_WARM if c.r>.75 and c.g>.65 else UiChalk.CHALK_WHITE
+  n.border_alpha=.50 if c.a>.4 else .28
  return n
 
 func txt(s,x,y,sz=20,col=PAPER,w=1050):
@@ -333,38 +345,29 @@ func txt(s,x,y,sz=20,col=PAPER,w=1050):
  n.add_theme_font_override("font",font)
  n.add_theme_font_size_override("font_size",sz)
  n.add_theme_color_override("font_color",col)
- n.add_theme_color_override("font_outline_color",Color(0,0,0,.39))
- n.add_theme_constant_override("outline_size",3)
+ n.add_theme_color_override("font_outline_color",Color(.025,.055,.082,.62))
+ n.add_theme_constant_override("outline_size",4)
  n.mouse_filter=Control.MOUSE_FILTER_IGNORE
  return n
 
 func button(s,x,y,w,action,primary=false):
- var n=Button.new()
+ var n=UiChalk.ChalkButton.new()
  ui.add_child(n)
  n.position=Vector2(x,y)
- n.size=Vector2(w,55)
- n.text=s
- n.focus_mode=Control.FOCUS_NONE
- n.add_theme_font_override("font",font)
- n.add_theme_font_size_override("font_size",20)
- for k in ["normal","hover","pressed"]:
-  var st=StyleBoxFlat.new()
-  st.bg_color=(GOLD if primary else Color("263841")) if k=="normal" else Color("dae6dc")
-  st.set_corner_radius_all(4)
-  n.add_theme_stylebox_override(k,st)
-  n.add_theme_color_override("font_"+("color" if k=="normal" else k+"_color"),INK if primary or k!="normal" else PAPER)
+ n.size=Vector2(w,54)
+ n.configure(s,font,21,primary,false,fposmod(float(x)*.17+float(y)*.31,61.)+1.3)
  n.pressed.connect(action)
  return n
 
-# Clean dev viewport: no permanent gameplay HUD, keep transient toast and F3/F4 coordinates.
+# Clean dev viewport: no permanent gameplay HUD, keep animated chalk toast and F3/F4 coordinates.
 func field():
  clean()
  state="play"
  Input.mouse_mode=Input.MOUSE_MODE_CAPTURED
- toast=txt("",120,42,20,GOLD,1200)
- toast.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
- toast.add_theme_constant_override("outline_size",6)
- toast.add_theme_color_override("font_outline_color",Color(.03,.06,.08,.8))
+ toast=UiChalk.ChalkToast.new()
+ toast.name="ChalkToast"
+ toast.chalk_font=font
+ ui.add_child(toast)
  if city:
   city.trip.field()
   bearing.field(self)
@@ -900,7 +903,9 @@ func _process(dt):
  style.screen.set_shader_parameter("sun_radius",0.)
  if state!="play" or not city:return
  timer-=dt
- if toast:toast.text=message if timer>0. else ""
+ if is_instance_valid(toast):
+  toast.text=message if timer>0. else ""
+  toast.tick(dt)
  bearing.tick(self,dt)
  if journey:journey.hud()
 

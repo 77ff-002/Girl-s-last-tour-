@@ -1,9 +1,47 @@
 extends RefCounted
 # Modular Backpack & Item System (N key to toggle, Esc to close).
-# Designed for Girls' Last Tour story items, rations, water, fuel, ammo & Yuuri's Type 38 rifle.
+# Styled as Chito's Hand-Drawn Chalk Field Sketchbook matching the unified chalk UI system.
 
+const UiChalk=preload("res://ui_chalk28.gd")
 const MAX_SLOTS=12
 const CATS=["全部","补给","装备","关键"]
+
+class ChalkGauge extends Control:
+ var label_s:String=""
+ var val:float=0.
+ var col:Color=UiChalk.CHALK_WARM
+ var chalk_font:Font
+ var seed_v:float=3.7
+ var boil_idx:int=0
+ var clock:float=0.
+
+ func _ready():
+  mouse_filter=Control.MOUSE_FILTER_IGNORE
+
+ func _process(dt:float):
+  clock+=dt
+  var nb=int(floor(clock*UiChalk.BOIL_FPS))
+  if nb!=boil_idx:
+   boil_idx=nb
+   queue_redraw()
+
+ func _draw():
+  if chalk_font==null:return
+  var w=size.x
+  UiChalk.draw_chalk_text(self,chalk_font,Vector2(0.,16.),label_s,16,.92,UiChalk.CHALK_MUTE)
+  var pct_s="%d%%"%roundi(val)
+  var pw=chalk_font.get_string_size(pct_s,HORIZONTAL_ALIGNMENT_LEFT,-1,16).x
+  UiChalk.draw_chalk_text(self,chalk_font,Vector2(w-pw,16.),pct_s,16,.95,col)
+  var bar_r=Rect2(Vector2(0.,26.),Vector2(w,12.))
+  draw_rect(bar_r,Color(.04,.07,.09,.75),true)
+  var fw=w*clampf(val/100.,0.,1.)
+  if fw>2.:
+   draw_rect(Rect2(Vector2(1.5,27.5),Vector2(maxf(0.,fw-3.),9.)),Color(col.r,col.g,col.b,.72),true)
+   var hx=6.
+   while hx<fw-3.:
+    draw_line(Vector2(hx,36.),Vector2(hx+5.,28.),Color(1.,1.,1.,.26),1.1,true)
+    hx+=9.
+  UiChalk.draw_chalk_box(self,bar_r,1.25,.66,.12,boil_idx,seed_v,UiChalk.CHALK_WHITE,2.5,false)
 
 const CATALOG={
  "ration":{
@@ -225,40 +263,32 @@ func _set_cat(idx:int):
 
 func _render():
  h.clean()
- # Translucent slate-ink full backdrop
- h.panel(0,0,1440,810,Color(.018,.042,.060,.86))
- # Main pack frame
- h.panel(120,66,1200,678,Color(.040,.074,.096,.95))
- h.panel(120,66,1200,3,h.GOLD)
+ # Full-screen sketchbook charcoal backdrop with hand-drawn double-line chalk page frame.
+ var bg=UiChalk.ChalkBackdrop.new()
+ bg.bg_col=Color(.020,.042,.058,.88)
+ bg.frame_rect=Rect2(114.,60.,1212.,690.)
+ h.ui.add_child(bg)
 
- # Header
- h.txt("行囊  /  BACKPACK",156,88,36,h.PAPER,520)
- h.txt("容量  %d / %d"%[items.size(),MAX_SLOTS],1040,100,19,h.MUTE,240).horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT
+ # Header + hand-sketched wavy chalk divider
+ h.txt("行囊  ·  随身补给手记",154,84,36,UiChalk.CHALK_WHITE,560)
+ h.txt("容量  %d / %d"%[items.size(),MAX_SLOTS],1040,98,19,UiChalk.CHALK_MUTE,240).horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT
+ h.panel(154,132,1132,2,UiChalk.CHALK_WARM)
 
- # Category filter tabs
+ # Category filter tabs as hand-drawn double-loop chalk ovals (matching Image 1's floating callouts!)
  for ci in CATS.size():
   var active_tab=ci==cat_filter
-  var tb=Button.new()
+  var tb=UiChalk.ChalkButton.new()
   h.ui.add_child(tb)
-  tb.position=Vector2(156+ci*116,148)
-  tb.size=Vector2(104,36)
-  tb.text=CATS[ci]
-  tb.focus_mode=Control.FOCUS_NONE
-  tb.add_theme_font_override("font",h.font)
-  tb.add_theme_font_size_override("font_size",17)
-  for k in ["normal","hover","pressed"]:
-   var st=StyleBoxFlat.new()
-   st.bg_color=(h.GOLD if active_tab else Color("1d303b")) if k=="normal" else Color("d6e3da")
-   st.set_corner_radius_all(3)
-   tb.add_theme_stylebox_override(k,st)
-   tb.add_theme_color_override("font_"+("color" if k=="normal" else k+"_color"),h.INK if active_tab or k!="normal" else h.PAPER)
+  tb.position=Vector2(154+ci*118,146)
+  tb.size=Vector2(106,38)
+  tb.configure(CATS[ci],h.font,18,active_tab,true,11.+float(ci)*5.3)
   tb.pressed.connect(_set_cat.bind(ci))
 
- # Left Panel: 4x3 Item Grid
+ # Left Panel: 4x3 Sketchbook Item Grid
  var list=_filtered_items()
  if selected_id=="" and not list.is_empty():selected_id=list[0].id
- var gx0=156
- var gy0=204
+ var gx0=154
+ var gy0=202
  var cw=156
  var ch=126
  var gap=14
@@ -271,23 +301,16 @@ func _render():
    var it=list[idx]
    var def=CATALOG[it.id]
    var is_sel=it.id==selected_id
-   if is_sel:
-    h.panel(x-2,y-2,cw+4,ch+4,h.GOLD)
-   var b=Button.new()
+   var b=UiChalk.ChalkButton.new()
    h.ui.add_child(b)
    b.position=Vector2(x,y)
    b.size=Vector2(cw,ch)
-   b.focus_mode=Control.FOCUS_NONE
-   for k in ["normal","hover","pressed"]:
-    var st=StyleBoxFlat.new()
-    st.bg_color=Color("1c313d") if is_sel else (Color("13242e") if k=="normal" else Color("233a47"))
-    st.set_corner_radius_all(4)
-    b.add_theme_stylebox_override(k,st)
+   b.configure("",h.font,19,is_sel,false,23.+float(idx)*3.7)
    b.pressed.connect(_select.bind(it.id))
-   # Category color strip + title + quantity
-   h.panel(x+10,y+12,6,24,def.badge)
-   h.txt(def.cat,x+24,y+13,14,h.MUTE,90)
-   var title_l=h.txt(def.name,x+12,y+46,19,h.PAPER,cw-24)
+   # Chalk category strip + title + quantity
+   h.panel(x+12,y+14,4,22,def.badge)
+   h.txt(def.cat,x+24,y+13,15,UiChalk.CHALK_MUTE,90)
+   var title_l=h.txt(def.name,x+14,y+46,20,UiChalk.CHALK_WARM if is_sel else UiChalk.CHALK_WHITE,cw-28)
    title_l.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
    var qty_txt=""
    if it.id=="rifle":
@@ -295,19 +318,22 @@ func _render():
     qty_txt="尤莉持握" if armed else "车架收纳"
    else:
     qty_txt="× %d"%it.qty
-   var ql=h.txt(qty_txt,x+12,y+92,16,h.GOLD if is_sel else h.MUTE,cw-24)
+   var ql=h.txt(qty_txt,x+14,y+90,17,UiChalk.CHALK_WARM if is_sel else UiChalk.CHALK_MUTE,cw-28)
    ql.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT
   else:
-   h.panel(x,y,cw,ch,Color(.025,.050,.068,.75))
+   var empty_p=h.panel(x,y,cw,ch,Color(.022,.044,.060,.36))
+   empty_p.border_alpha=.16
 
- # Right Panel: Selected Item Inspector & Actions
+ # Right Panel: Selected Item Inspector & Chalk Actions
  var rx=856
- h.panel(rx,204,428,406,Color(.028,.055,.074,.92))
+ var insp=h.panel(rx,202,430,408,Color(.024,.048,.066,.68))
+ insp.double_border=true
+ insp.border_alpha=.64
  if selected_id!="" and CATALOG.has(selected_id) and count_of(selected_id)>0:
   var def=CATALOG[selected_id]
   var qty=count_of(selected_id)
-  h.panel(rx+24,228,8,34,def.badge)
-  h.txt(def.name,rx+42,226,28,h.PAPER,350)
+  h.panel(rx+24,226,4,32,def.badge)
+  h.txt(def.name,rx+40,224,29,UiChalk.CHALK_WHITE,350)
   var meta=def.cat
   if selected_id=="rifle":
    var armed=h.story!=null and h.story.yuuri_armed
@@ -315,9 +341,9 @@ func _render():
    meta+="   ·   "+("尤莉持握中（弹仓 %d / 5）"%mag if armed else "固定在半履带车后架（弹仓 %d / 5）"%mag)
   else:
    meta+="   ·   持有 %d"%qty
-  h.txt(meta,rx+24,274,16,h.GOLD,380)
-  h.panel(rx+24,306,380,1,Color(.45,.56,.62,.35))
-  var desc_l=h.txt(def.desc,rx+24,324,18,Color(.88,.92,.95,.94),380)
+  h.txt(meta,rx+24,272,17,UiChalk.CHALK_WARM,380)
+  h.panel(rx+24,306,380,2,UiChalk.CHALK_MUTE)
+  var desc_l=h.txt(def.desc,rx+24,324,19,Color(.92,.95,.98,.94),380)
   desc_l.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 
   if def.usable:
@@ -329,34 +355,32 @@ func _render():
     if consume_item(selected_id,1):_render()
    ,false)
  else:
-  h.txt("该分类下暂无物品",rx+24,360,20,h.MUTE,380).horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+  h.txt("该分类下暂无物品",rx+24,360,21,UiChalk.CHALK_MUTE,380).horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
 
- # Bottom Traveler Status Strip (inside backpack only — gameplay stays HUD-free!)
- var sy=632
- h.panel(156,sy,1128,84,Color(.025,.052,.070,.9))
- _draw_bar("饱食度",hunger,180,sy+18,220,Color("d8a75e"))
- _draw_bar("水分",thirst,430,sy+18,220,Color("6ca8c4"))
- _draw_bar("车载油量",fuel_pct,680,sy+18,220,Color("c97b59"))
+ # Bottom Traveler Status Strip (hand-sketched hatched chalk gauges — gameplay stays HUD-free!)
+ var sy=630
+ var strip=h.panel(154,sy,1132,88,Color(.022,.046,.064,.62))
+ strip.border_alpha=.45
+ _draw_bar("饱食度",hunger,180,sy+20,216,UiChalk.CHALK_WARM,1.3)
+ _draw_bar("水分",thirst,426,sy+20,216,UiChalk.CHALK_COOL,4.7)
+ _draw_bar("车载油量",fuel_pct,672,sy+20,216,Color("e89e78"),8.1)
  var ammo_now=count_of("ammo")
  var mag_now=h.story.mag if h.story else 5
- h.txt("步枪弹药   %d / %d"%[mag_now,ammo_now],936,sy+18,17,h.GOLD,220)
- var close_b=Button.new()
+ h.txt("步枪弹药   %d / %d"%[mag_now,ammo_now],920,sy+24,19,UiChalk.CHALK_WARM,210)
+ var close_b=UiChalk.ChalkButton.new()
  h.ui.add_child(close_b)
- close_b.position=Vector2(1148,sy+18)
- close_b.size=Vector2(116,46)
- close_b.text="关闭  N"
- close_b.focus_mode=Control.FOCUS_NONE
- close_b.add_theme_font_override("font",h.font)
- close_b.add_theme_font_size_override("font_size",17)
- for k in ["normal","hover","pressed"]:
-  var st=StyleBoxFlat.new()
-  st.bg_color=Color("263841") if k=="normal" else Color("dae6dc")
-  st.set_corner_radius_all(4)
-  close_b.add_theme_stylebox_override(k,st)
-  close_b.add_theme_color_override("font_"+("color" if k=="normal" else k+"_color"),h.PAPER if k=="normal" else h.INK)
+ close_b.position=Vector2(1144,sy+20)
+ close_b.size=Vector2(122,46)
+ close_b.configure("关闭  N",h.font,19,false,true,47.3)
  close_b.pressed.connect(close)
 
-func _draw_bar(label:String,val:float,x:int,y:int,w:int,col:Color):
- h.txt(label+"   %d%%"%roundi(val),x,y,15,h.MUTE,w)
- h.panel(x,y+28,w,10,Color(.12,.18,.22,1.))
- h.panel(x,y+28,int(round(float(w)*clampf(val/100.,0.,1.))),10,col)
+func _draw_bar(label:String,val:float,x:int,y:int,w:int,col:Color,s_seed:float=3.7):
+ var g=ChalkGauge.new()
+ g.position=Vector2(x,y)
+ g.size=Vector2(w,44)
+ g.label_s=label
+ g.val=val
+ g.col=col
+ g.chalk_font=h.font
+ g.seed_v=s_seed
+ h.ui.add_child(g)

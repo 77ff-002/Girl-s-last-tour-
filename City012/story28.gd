@@ -9,6 +9,7 @@ const Ch01=preload("res://story/ch01_starry.gd")
 const Guide=preload("res://guide28.gd")
 const TitleFx=preload("res://title_fx28.gd")
 const BgmMgr=preload("res://audio28.gd")
+const UiChalk=preload("res://ui_chalk28.gd")
 
 var h
 var root
@@ -46,13 +47,14 @@ var scenic_cam_pos=Vector3.ZERO
 var scenic_look_pt=Vector3.ZERO
 var sky_gaze=0.
 
-# UI nodes (created inside field(), cleanly independent of removed permanent HUD).
-var sub_bg
-var sub_lbl
+# UI nodes (unified hand-drawn chalk subtitle ribbon + scenic title + skip pill).
+var sub_view
+var sub_lbl:
+ get:return sub_view
 var title_main
 var title_sub
 var title_line
-var skip_lbl
+var skip_pill
 
 # Compatibility read-only properties forwarding cleanly to rifle28.gd & active chapter.
 var yuuri_armed:bool:
@@ -111,15 +113,14 @@ func apply_chapter_sky(instant:bool=false):
  chapter.apply_sky(instant)
 
 func field():
- # Subtitle bar (bottom center, clean cinema styling).
- sub_bg=h.panel(290,692,860,64,Color(.02,.045,.065,.76))
- sub_lbl=h.txt("",306,708,22,h.PAPER,828)
- sub_lbl.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
- sub_lbl.add_theme_constant_override("outline_size",4)
- sub_bg.visible=false
- sub_lbl.visible=false
+ # Unified hand-drawn chalk subtitle ribbon (zero dark box, double-loop speaker oval, progressive stroke).
+ sub_view=UiChalk.ChalkSubtitle.new()
+ sub_view.name="ChalkStorySubtitle"
+ sub_view.chalk_font=h.font
+ sub_view.center_y=718.
+ h.ui.add_child(sub_view)
 
- # Giant Scenic Title Card (e.g. "星  空").
+ # Fallback Scenic Title Card for future chapters (Chapter 1 uses custom anime title_fx28.gd).
  title_main=h.txt("",0,248,118,Color(.97,.98,1.,1.),1440)
  title_main.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
  title_main.add_theme_constant_override("outline_size",12)
@@ -134,9 +135,11 @@ func field():
  title_sub.add_theme_constant_override("outline_size",4)
  title_sub.modulate.a=0.
  title_sub.visible=false
- skip_lbl=h.txt("Space  跳过镜头",1160,758,16,Color(.82,.88,.92,.72),240)
- skip_lbl.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT
- skip_lbl.visible=false
+
+ skip_pill=UiChalk.ChalkSkipPill.new()
+ skip_pill.name="ChalkSkipPill"
+ skip_pill.chalk_font=h.font
+ h.ui.add_child(skip_pill)
 
  if guide:guide.field()
  if title_fx:title_fx.field()
@@ -384,14 +387,12 @@ func _tick_subtitles(dt:float):
     break
  cur_speaker=spk
  cur_text=txt
- if is_instance_valid(sub_bg) and is_instance_valid(sub_lbl):
+ if is_instance_valid(sub_view):
   var show_sub=txt!="" and h.state=="play"
-  sub_bg.visible=show_sub
-  sub_lbl.visible=show_sub
-  if show_sub:
-   var who="尤莉" if spk==1 else "千户"
-   sub_lbl.text=who+"   "+txt
-   sub_lbl.add_theme_color_override("font_color",h.GOLD if spk==1 else h.PAPER)
+  var who="尤莉" if spk==1 else "千户"
+  var col=UiChalk.CHALK_WARM if spk==1 else UiChalk.CHALK_WHITE
+  sub_view.set_line(who,col,txt,show_sub)
+  sub_view.tick(dt)
 
 func begin_dawn_transition():
  if not title_fx or not chapter:return
@@ -436,8 +437,8 @@ func _tick_scenic(dt:float):
     title_sub.text=str(scenic.get("sub",""))
     title_sub.visible=t_alpha>.005 and title_sub.text!=""
     title_sub.modulate.a=t_alpha*.88
-  if is_instance_valid(skip_lbl):
-   skip_lbl.visible=scenic_t>1.0 and scenic_t<dur-ease_out
+  if is_instance_valid(skip_pill):
+   skip_pill.set_active(scenic_t>1.0 and scenic_t<dur-ease_out)
   if scenic_t>=dur:
    scenic=null
    if title_fx:title_fx.stop()
@@ -447,7 +448,9 @@ func _tick_scenic(dt:float):
     title_main.visible=false
     title_line.visible=false
     title_sub.visible=false
-   if is_instance_valid(skip_lbl):skip_lbl.visible=false
+   if is_instance_valid(skip_pill):skip_pill.set_active(false)
+ if is_instance_valid(skip_pill):
+  skip_pill.tick(dt)
  sky_gaze=lerpf(sky_gaze,want_gaze,1.-exp(-dt*4.5))
 
 func apply_camera(dt:float):
