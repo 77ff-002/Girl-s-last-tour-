@@ -1,38 +1,51 @@
 extends RefCounted
-# Chapter 01 ("星空 / Starry Sky") story data & Layer 1 snowfield camp setpiece:
-# starry sky chapter rule, Episode 1 scenic trigger, ration pickup, and 5 shootable tin cans.
-# Future chapters (ch02_*.gd, ch03_*.gd) follow this exact plugin contract.
+# Chapter 01 ("星空 / 战争" — Episode 1 canon sequence):
+# 01 Tunnel dark -> 02 Tunnel exit -> 03 Bridge-end Starry Sky scenic ->
+# 04/05 Snowfield tin-can shooting range -> 06 Weapons graveyard ->
+# 07 Real giant bomber airplane wreck scenic -> 08 War & food talk ->
+# 09 Military ration cache discovery right outside the airplane wreck!
 
-const CAMP_POS=Vector3(382.,152.,1108.)
-const RANGE_POS=Vector3(382.,152.,1099.2)
+const RANGE_CAMP_POS=Vector3(376.,152.,1105.)
+const RANGE_POS=Vector3(376.,152.,1096.2)
+# Exact world coordinates of the real 63.6m x 42.7m bomber airplane model on Layer 1 snowfield:
+const AIRPLANE_LOOK_POS=Vector3(248.,156.2,1154.)
+const AIRPLANE_SUPPLY_POS=Vector3(252.,152.,1131.5)
 
 const RATION_VOICE="ep01_09"
 const RATION_CUES=[
- [0.8,3.0,1,"咦，小千，这边这个呢？"],
- [3.8,4.9,0,"嗯？是什么？"],
- [9.7,12.3,0,"是军用口粮吗？"],
- [14.4,15.7,1,"哇啊！"],
- [16.1,17.5,1,"箱子里装满了！"],
- [17.7,18.8,0,"嗯！"],
- [19.2,22.4,0,"一、二、起！"],
+ [0.7,2.7,1,"咦，小千，这边这个呢？"],
+ [2.9,4.6,0,"嗯？是什么呀？"],
+ [9.6,10.7,0,"嗯……"],
+ [11.3,12.5,1,"嗯？！"],
+ [13.8,15.5,0,"是军用口粮吗？"],
+ [15.7,17.1,1,"哇啊——！"],
+ [17.2,18.5,1,"好多啊！"],
+ [18.6,19.7,0,"嗯！"],
+ [20.6,22.3,0,"一、二、起！"],
 ]
 const EXPLORE_VOICE="ep01_05"
 const EXPLORE_CUES=[
- [1.0,2.5,1,"命中！"],
- [3.2,5.2,1,"小千不来试试吗？"],
- [5.4,7.3,0,"不，我就算了。"],
- [8.0,9.8,1,"确实，你枪法挺烂的嘛。"],
- [10.1,11.6,0,"要你多嘴！"],
- [11.8,14.0,1,"小千不要带武器吗？"],
- [14.1,15.9,0,"要那种东西干嘛，不需要。"],
- [16.1,19.3,1,"嗯嗯嗯……"],
- [21.1,23.1,1,"这里可遍地都是啊。"],
- [23.3,25.2,0,"大多数都是破烂垃圾吧。"],
- [25.6,26.6,0,"不过嘛……"],
- [26.8,29.1,0,"再多探索一下也好。"],
+ [1.0,2.2,1,"命中！"],
+ [3.1,5.0,1,"小千也来打打看吗？"],
+ [5.2,7.2,0,"不，我就算了。"],
+ [7.8,9.7,1,"毕竟你枪法烂透了嘛。"],
+ [9.9,11.4,0,"要你多嘴！"],
+ [11.6,13.9,1,"小千不要带武器吗？"],
+ [14.0,15.8,0,"要那种东西干嘛，不需要。"],
+ [20.8,23.0,1,"明明这里到处都是啊。"],
+ [23.1,25.0,0,"大多数都是垃圾吧。"],
+ [25.3,29.0,0,"不过嘛……再多探索一下也好。"],
+]
+const WAR_CUES=[
+ [2.0,2.7,1,"嗯？"],
+ [3.6,8.5,0,"比如说有三个人，可食物只有两人份的时候……"],
+ [8.6,11.8,0,"就只能拿起武器来争夺了啊。"],
+ [12.0,14.8,0,"想必古今都是一样的。"],
+ [16.1,17.8,1,"哦——"],
 ]
 
 const BEATS=[
+ # 01. Underground dark pipe tunnel
  {
   "id":"ep1_tunnel",
   "pos":Vector3(722.,152.,1120.),
@@ -40,36 +53,44 @@ const BEATS=[
   "voice":"ep01_01",
   "cues":[
    [1.0,3.8,1,"黑……黑……好黑……"],
-   [4.4,5.8,1,"好——黑——啊——"],
-   [8.0,11.4,0,"吵死了。"],
-   [12.1,13.4,1,"抱歉嘛。"],
-   [14.0,15.2,0,"算了。"],
-   [16.5,17.5,1,"哦——"],
+   [4.4,5.6,1,"好——黑——啊——"],
+   [8.0,11.3,0,"吵死了。"],
+   [12.1,13.3,1,"抱歉嘛。"],
+   [14.0,15.1,0,"算了。"],
+   [16.4,17.5,1,"哦——"],
   ],
  },
+ # 02. Emerging from the tunnel mouth onto the open-air exit truss bridge
  {
   "id":"ep1_exit_tunnel",
-  "pos":Vector3(518.,154.5,1166.),
-  "radius":16.,
+  "pos":Vector3(500.,154.,1165.),
+  "radius":18.,
   "voice":"ep01_02",
   "cues":[
-   [5.8,7.6,1,"就在那儿！"],
-   [28.5,31.4,1,"嗯——"],
+   [5.6,7.6,1,"哇啊——"],
+   [16.3,18.0,1,"好厉害！"],
+   [18.2,20.5,1,"好亮啊，小千！"],
+   [20.6,21.5,0,"嗯。"],
+   [28.1,30.1,0,"原来是夜晚啊。"],
+   [30.2,31.8,1,"嗯——"],
   ],
  },
+ # 03. Bridge end: first full view of the starry sky over the Layer 1 snowfield
  {
   "id":"ep1_starry_sky",
   "pos":Vector3(400.,152.,1105.),
-  "radius":12.,
+  "radius":13.,
   "voice":"ep01_03",
   "cues":[
-   [0.8,2.3,1,"真亮啊……"],
-   [2.5,4.6,1,"我都不知道原来夜晚这么明亮啊。"],
+   [0.7,4.6,1,"我都不知道，原来夜晚这么明亮啊。"],
    [5.6,8.5,0,"因为一直都在漆黑的地下洞里啊。"],
-   [8.7,10.8,0,"眼睛变得对光线更敏感了。"],
-   [11.0,15.0,1,"那等太阳升起来后会变成什么样啊？"],
-   [16.1,17.2,0,"会被晒死吧。"],
-   [17.3,21.4,1,"呜哇——！"],
+   [8.6,10.6,0,"眼睛变得对光线更敏感了。"],
+   [11.0,14.9,1,"那等太阳升起来后会变成什么样啊？"],
+   [16.0,17.2,0,"会被晒死。"],
+   [17.3,20.4,1,"呜哇啊啊啊——！"],
+   [20.4,21.4,0,"吵死了！"],
+   [21.5,22.3,1,"哦。"],
+   [28.0,30.5,1,"哈啊——"],
   ],
   "scenic":{
    "title":"星  空",
@@ -82,58 +103,93 @@ const BEATS=[
    "look_pitch_deg":32.,
   },
  },
+ # 05 fallback: if player skips the tin-can range and drives straight west, pick up the weapon-exploration talk cleanly
+ {
+  "id":"ep1_explore_talk",
+  "pos":Vector3(350.,152.3,1106.),
+  "radius":16.,
+  "wait_quiet":true,
+  "voice":EXPLORE_VOICE,
+  "start_sec":11.5,
+  "cues":EXPLORE_CUES,
+ },
+ # 06. Snowfield military ruins & tank/artillery graveyard
  {
   "id":"ep1_weapons_field",
-  "pos":Vector3(315.,153.,1118.),
+  "pos":Vector3(320.,153.1,1119.),
   "radius":18.,
+  "wait_quiet":true,
   "voice":"ep01_06",
   "cues":[
-   [0.8,2.2,1,"机关枪。"],
-   [4.0,5.2,1,"炮弹。"],
-   [6.4,7.5,1,"坦克。"],
-   [7.7,8.6,1,"嗯？"],
-   [19.6,21.8,1,"你说坦克好不好吃啊？"],
-   [22.0,23.4,0,"你咬一口试试看嘛。"],
-   [25.6,31.2,0,"啊……简直是武器的墓场啊。"],
+   [0.7,2.2,1,"机关枪。"],
+   [3.8,5.2,1,"炮弹。"],
+   [6.2,7.5,1,"坦克！"],
+   [7.6,8.4,0,"嗯？"],
+   [18.6,21.7,1,"呐，你说坦克好不好吃啊？"],
+   [21.8,23.4,0,"你咬一口试试看嘛。"],
+   [25.3,26.8,1,"啊————"],
+   [26.8,28.8,0,"你真要咬啊！"],
+   [28.8,31.2,1,"啊——唔！"],
   ],
  },
+ # 07. Approaching the real giant bomber airplane wreck on the snowfield
  {
   "id":"ep1_airplane",
-  "pos":Vector3(215.,152.,1090.),
-  "radius":18.,
+  "pos":Vector3(272.,152.3,1122.),
+  "radius":19.,
   "voice":"ep01_07",
   "cues":[
-   [0.8,1.5,1,"啊……"],
-   [4.3,5.2,1,"好厉害！"],
-   [5.3,6.5,1,"是飞机啊！"],
-   [7.0,8.6,1,"哇啊……"],
-   [12.1,13.6,1,"它飞过吗？"],
-   [13.7,15.1,0,"曾经飞过吧。"],
-   [15.7,17.0,1,"我也好想飞飞看啊。"],
-   [17.1,17.8,0,"不可能吧。"],
+   [0.6,1.5,1,"啊……"],
+   [4.0,5.1,1,"好厉害！"],
+   [5.2,6.5,1,"是飞机啊！"],
+   [6.8,8.5,1,"哇啊——"],
+   [12.0,13.6,1,"它飞过吗？"],
+   [13.7,15.1,0,"从前飞过吧。"],
+   [15.6,17.0,1,"我也好想飞飞看啊。"],
+   [17.0,17.8,0,"不可能吧。"],
    [17.9,19.4,1,"小千肯定也想飞吧？"],
-   [19.5,20.2,0,"一点也不。"],
-   [20.3,22.0,1,"这也是武器吗？"],
+   [19.5,21.1,0,"不，一点也不。"],
   ],
+  "scenic":{
+   "title":"飞  机",
+   "sub":"EPISODE 01  ·  THE BOMBER",
+   "dur":6.8,
+   "target_pos":AIRPLANE_LOOK_POS,
+   "cam_back":5.4,
+   "cam_side":2.1,
+   "cam_height":1.55,
+   "drift_up":1.1,
+  },
  },
+ # 08. War & food conversation right outside the bomber airplane (waits for 07 to finish cleanly)
  {
   "id":"ep1_food_war",
-  "pos":Vector3(110.,152.,1066.),
-  "radius":18.,
+  "pos":AIRPLANE_SUPPLY_POS,
+  "radius":26.,
+  "requires":"ep1_airplane",
+  "wait_quiet":true,
   "voice":"ep01_08",
-  "cues":[
-   [3.8,8.6,0,"比如说有三个人，可食物只有两人份的时候……"],
-   [8.9,11.5,0,"不就只能拿起武器来争夺了吗。"],
-   [12.8,14.8,0,"想必古今都是一样的。"],
-   [16.4,17.8,1,"真复杂啊。"],
-  ],
+  "cues":WAR_CUES,
+ },
+ # 08 road fallback: if player loots the rations right away and drives west, play 08 cleanly down the snow road
+ {
+  "id":"ep1_food_war_road",
+  "skip_if":"ep1_food_war",
+  "also_mark":"ep1_food_war",
+  "pos":Vector3(210.,152.,1084.),
+  "radius":22.,
+  "requires":"ep1_airplane",
+  "wait_quiet":true,
+  "voice":"ep01_08",
+  "cues":WAR_CUES,
  },
 ]
 
 var h
 var dir_ref
 var root
-var camp_built=false
+var range_built=false
+var supply_built=false
 var ration_node=null
 var ration_pos=Vector3.ZERO
 var ration_taken=false
@@ -176,12 +232,13 @@ func _ground_y(p:Vector3)->float:
  var hit=space.intersect_ray(PhysicsRayQueryParameters3D.create(Vector3(p.x,p.y+4.5,p.z),Vector3(p.x,p.y-6.,p.z),1,[h.player.get_rid()]))
  return hit.position.y if hit else p.y
 
-func _build_camp():
- if camp_built:return
- camp_built=true
- var cy=_ground_y(CAMP_POS)
- var base_p=Vector3(CAMP_POS.x,cy,CAMP_POS.z)
+func _build_range():
+ if range_built:return
+ range_built=true
+ var cy=_ground_y(RANGE_CAMP_POS)
+ var base_p=Vector3(RANGE_CAMP_POS.x,cy,RANGE_CAMP_POS.z)
 
+ # Warm camp lantern & crate marking the Episode 1 tin-can shooting spot (NO rations here!).
  var crate=load("res://props/Case.glb").instantiate()
  crate.position=base_p+Vector3(-1.35,0.,.4)
  crate.rotation.y=.35
@@ -193,19 +250,9 @@ func _build_camp():
  var glow=OmniLight3D.new()
  glow.position=base_p+Vector3(-1.35,1.15,.4)
  glow.light_color=Color("ffbe73")
- glow.light_energy=3.2
- glow.omni_range=15.
+ glow.light_energy=3.0
+ glow.omni_range=14.
  root.add_child(glow)
-
- # Pickable 3D Ration ("干粮") resting on the snow beside the lantern crate.
- var rp=base_p+Vector3(-.35,0.,.75)
- rp.y=_ground_y(rp)
- ration_pos=rp
- ration_node=load("res://props/Rations.glb").instantiate()
- ration_node.position=rp+Vector3(0.,.02,0.)
- ration_node.rotation.y=-.4
- ration_node.scale=Vector3.ONE*1.15
- root.add_child(ration_node)
 
  # Shooting range table (~8.8m away): two crates + soft spotlight + 5 shootable physical tin cans.
  var ry=_ground_y(RANGE_POS)
@@ -259,13 +306,51 @@ func _build_camp():
    "rest_y":ry+.08,
   })
 
+func _build_airplane_supply():
+ if supply_built:return
+ supply_built=true
+ var sy=_ground_y(AIRPLANE_SUPPLY_POS)
+ var base_p=Vector3(AIRPLANE_SUPPLY_POS.x,sy,AIRPLANE_SUPPLY_POS.z)
+
+ # Military supply cache right outside the real giant bomber airplane wreck!
+ var crate_a=load("res://props/Case.glb").instantiate()
+ crate_a.position=base_p+Vector3(-.95,0.,.35)
+ crate_a.rotation.y=.48
+ crate_a.scale=Vector3(1.15,1.1,1.15)
+ root.add_child(crate_a)
+
+ var crate_b=load("res://props/Case.glb").instantiate()
+ crate_b.position=base_p+Vector3(-1.85,0.,-.25)
+ crate_b.rotation.y=-.25
+ root.add_child(crate_b)
+
+ var lantern=load("res://props/Lantern.glb").instantiate()
+ lantern.position=base_p+Vector3(-.95,.58,.35)
+ root.add_child(lantern)
+ var beacon=OmniLight3D.new()
+ beacon.position=base_p+Vector3(-.95,1.25,.35)
+ beacon.light_color=Color("ffc87a")
+ beacon.light_energy=3.6
+ beacon.omni_range=18.
+ root.add_child(beacon)
+
+ # Pickable Military Rations ("军用口粮") resting beside the supply crates outside the airplane.
+ var rp=base_p+Vector3(.15,0.,.25)
+ rp.y=_ground_y(rp)
+ ration_pos=rp
+ ration_node=load("res://props/Rations.glb").instantiate()
+ ration_node.position=rp+Vector3(0.,.02,0.)
+ ration_node.rotation.y=-.35
+ ration_node.scale=Vector3.ONE*1.25
+ root.add_child(ration_node)
+
 func can_pickup_ration()->bool:
- if not camp_built or ration_taken or not is_instance_valid(ration_node):return false
+ if not supply_built or ration_taken or not is_instance_valid(ration_node):return false
  if h.driving or dir_ref.yuuri_armed or not h.stroll or not h.stroll.active or h.stroll.chito.pickup_t>=0.:return false
- return h.player.position.distance_to(ration_pos)<2.5
+ return h.player.position.distance_to(ration_pos)<2.7
 
 func can_reset_cans()->bool:
- if not camp_built or cans_hit<=0 or h.driving or not h.stroll or not h.stroll.active:return false
+ if not range_built or cans_hit<=0 or h.driving or not h.stroll or not h.stroll.active:return false
  return h.player.position.distance_to(can_prompt_pos)<2.7
 
 func reset_cans():
@@ -284,16 +369,18 @@ func pickup_ration()->bool:
  if not can_pickup_ration():return false
  ration_taken=true
  ration_hide_t=.40
+ # Ensure airplane discovery is considered seen if player approached directly from off-road.
+ dir_ref.triggered["ep1_airplane"]=true
  var to_item=(ration_pos-h.stroll.chito.root.position).slide(Vector3.UP)
  var yaw=atan2(to_item.x,to_item.z) if to_item.length()>.05 else h.stroll.chito.root.rotation.y
  h.stroll.chito.trigger_pickup(yaw)
- h.stroll.yuuri.trigger_cheer(2.4)
+ h.stroll.yuuri.trigger_cheer(3.6)
  dir_ref.rifle.clear_aim()
  dir_ref.play_pick()
- rations_count+=1
- if h.bag:h.bag.add_item("ration",1)
+ rations_count+=2
+ if h.bag:h.bag.add_item("ration",2)
  if h.journey:
-  h.journey.bag[0]=mini(h.journey.BAG,h.journey.bag[0]+1)
+  h.journey.bag[0]=mini(h.journey.BAG,h.journey.bag[0]+2)
  dir_ref.play_clip(RATION_VOICE,RATION_CUES)
  return true
 
@@ -330,7 +417,8 @@ func on_shot(did_hit:bool):
  if did_hit:
   if cans_hit==3 and not explore_triggered:
    explore_triggered=true
-   dir_ref.play_clip(EXPLORE_VOICE,EXPLORE_CUES)
+   dir_ref.triggered["ep1_explore_talk"]=true
+   dir_ref.play_clip(EXPLORE_VOICE,EXPLORE_CUES,0.)
   else:
    var key="ep01_hit_1" if hit_bark_idx%2==0 else "ep01_hit_2"
    hit_bark_idx+=1
@@ -343,11 +431,17 @@ func on_shot(did_hit:bool):
 func on_rifle_returned():
  if cans_hit>=1 and not explore_triggered:
   explore_triggered=true
-  dir_ref.play_clip(EXPLORE_VOICE,EXPLORE_CUES)
+  dir_ref.triggered["ep1_explore_talk"]=true
+  # Start cleanly at 2.9s ("小千也来打打看吗？"), skipping the opening "命中！" bark!
+  dir_ref.play_clip(EXPLORE_VOICE,EXPLORE_CUES,2.9)
 
 func update(dt:float):
- if not camp_built and not h.flying and h.state=="play" and h.player.position.distance_to(CAMP_POS)<130.:
-  _build_camp()
+ if not h.flying and h.state=="play":
+  # Build within 42m so city.sync() (+-46m collision window) has guaranteed ground colliders loaded!
+  if not range_built and h.player.position.distance_to(RANGE_CAMP_POS)<42.:
+   _build_range()
+  if not supply_built and h.player.position.distance_to(AIRPLANE_SUPPLY_POS)<42.:
+   _build_airplane_supply()
  if ration_hide_t>=0.:
   ration_hide_t-=dt
   if ration_hide_t<=0. and is_instance_valid(ration_node):

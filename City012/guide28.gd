@@ -110,27 +110,28 @@ func _ground_y(p:Vector3,fallback_y:float)->float:
 func _resolve_goal()->Dictionary:
  var p=h.player.position
  var ch=dir_ref.chapter if dir_ref else null
- # Chapter 1 sequential guidance while in Layer 1 (unless player explicitly pinned a city atlas goal).
+ # Chapter 1 sequential guidance matching Episode 1 canon order (unless player explicitly pinned a city atlas goal).
  if ch and p.y<270. and h.city and not h.city.chosen:
-  if not dir_ref.triggered.has("ep1_exit_tunnel") and p.x>525.:
-   return {"pos":Vector3(518.,154.5,1166.),"label":"隧道出口","direct":false}
+  if not dir_ref.triggered.has("ep1_exit_tunnel") and p.x>508.:
+   return {"pos":Vector3(500.,154.,1165.),"label":"隧道出口","direct":false}
   if not dir_ref.triggered.has("ep1_starry_sky"):
    return {"pos":Vector3(400.,152.,1105.),"label":"星空桥尽头","direct":false}
-  if not ch.ration_taken:
-   var rp=ch.ration_pos if ch.camp_built else ch.CAMP_POS
-   return {"pos":rp,"label":"营地干粮","direct":p.distance_to(rp)<36.}
-  if not ch.explore_triggered:
-   if not dir_ref.yuuri_armed and h.bike and p.distance_to(ch.CAMP_POS)<48.:
-    return {"pos":h.bike.position,"label":"履带车取枪","direct":true}
-   if p.distance_to(ch.RANGE_POS)<48.:
+  if not ch.explore_triggered and not dir_ref.triggered.has("ep1_explore_talk"):
+   if not dir_ref.yuuri_armed and h.bike and p.distance_to(ch.RANGE_CAMP_POS)<42.:
+    return {"pos":h.bike.position if not h.driving else ch.RANGE_CAMP_POS,"label":"雪原靶场" if h.driving else "履带车取枪","direct":true}
+   if dir_ref.yuuri_armed and p.distance_to(ch.RANGE_POS)<42.:
     return {"pos":ch.RANGE_POS,"label":"罐子靶场","direct":true}
-  for pair in [
-   ["ep1_weapons_field",Vector3(315.,153.,1118.),"兵器雪原"],
-   ["ep1_airplane",Vector3(215.,152.,1090.),"旧飞机残骸"],
-   ["ep1_food_war",Vector3(110.,152.,1066.),"前方道路"],
-  ]:
-   if not dir_ref.triggered.has(pair[0]):
-    return {"pos":pair[1],"label":pair[2],"direct":false}
+   if p.x>360.:
+    return {"pos":ch.RANGE_CAMP_POS,"label":"雪原靶场","direct":p.distance_to(ch.RANGE_CAMP_POS)<36.}
+  if not dir_ref.triggered.has("ep1_weapons_field") and p.x>305.:
+   return {"pos":Vector3(320.,153.1,1119.),"label":"武器墓场","direct":false}
+  if not dir_ref.triggered.has("ep1_airplane"):
+   return {"pos":Vector3(272.,152.3,1122.),"label":"巨型飞机残骸","direct":false}
+  if not ch.ration_taken:
+   var rp=ch.ration_pos if ch.supply_built else ch.AIRPLANE_SUPPLY_POS
+   return {"pos":rp,"label":"飞机外补给箱","direct":p.distance_to(rp)<44.}
+  if not dir_ref.triggered.has("ep1_food_war"):
+   return {"pos":Vector3(210.,152.,1084.),"label":"雪原前路","direct":false}
  # Fallback / whole-city navigation via city.gd's AStar3D graph.
  if h.city:
   var g_idx=clampi(h.city.goal,0,h.city.gates.size()-1)
@@ -366,9 +367,9 @@ func _collect_interactables()->Dictionary:
   var b_anchor=h.bike.global_position+Vector3(0.,1.22,0.)-h.bike.global_basis.z*.12
   want["bike"]={"pos":b_anchor,"items":items,"seed":1.7}
 
- # 2. Ration pickup on snowfield camp.
+ # 2. Military ration cache right outside the giant airplane wreck.
  if ch and ch.can_pickup_ration():
-  want["ration"]={"pos":ch.ration_pos+Vector3(0.,.34,0.),"items":[{"key":"F","label":"捡起干粮"}],"seed":3.4}
+  want["ration"]={"pos":ch.ration_pos+Vector3(0.,.34,0.),"items":[{"key":"F","label":"捡起军用口粮"}],"seed":3.4}
 
  # 3. Shooting range tin-can reset crate.
  if ch and ch.can_reset_cans():
@@ -543,7 +544,6 @@ func _draw_overlay(ctrl:Control):
    var item=items[idx]
    var key_s=str(item.key)
    var lbl_s=str(item.label)
-   var full_s=key_s+"  "+lbl_s
    var b_rev=smoothstep(.12+float(idx)*.12,.68+float(idx)*.14,p)
    if b_rev<=.005:continue
    var t_alpha=smoothstep(.42+float(idx)*.12,.86+float(idx)*.12,p)

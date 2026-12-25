@@ -176,20 +176,20 @@ func resolve_voice(key:String)->AudioStreamWAV:
    return _load_wav(p)
  return null
 
-func play_clip(key:String,cues:Array=[])->bool:
+func play_clip(key:String,cues:Array=[],start_sec:float=0.)->bool:
  var stream=resolve_voice(key)
  if not stream:return false
  cur_clip_key=key
  cur_cues=cues
  cur_clip_dur=stream.get_length()
- clip_clock=0.
+ clip_clock=clampf(start_sec,0.,maxf(0.,cur_clip_dur-.05))
  clip_playing=true
  cur_speaker=-1
  cur_text=""
  if voice_player and not h.silent_test:
   voice_player.stop()
   voice_player.stream=stream
-  voice_player.play()
+  voice_player.play(clip_clock)
  return true
 
 func queue_bark(key:String,delay_sec:float=.22):
@@ -234,22 +234,35 @@ func _start_scenic(cfg:Dictionary):
  var back_d=float(cfg.get("cam_back",5.6))
  var side_d=float(cfg.get("cam_side",2.2))
  var up_d=float(cfg.get("cam_height",.78))
- scenic_cam_pos=anchor-fwd*back_d+right*side_d+Vector3.UP*up_d
- var space=h.get_world_3d().direct_space_state
- var hit=space.intersect_ray(PhysicsRayQueryParameters3D.create(anchor+Vector3.UP*1.1,scenic_cam_pos,1,[h.player.get_rid()]))
- if hit:scenic_cam_pos=hit.position+(anchor+Vector3.UP*1.1-scenic_cam_pos).normalized()*.35
- var pitch_rad=deg_to_rad(float(cfg.get("look_pitch_deg",31.)))
- var look_dir=(fwd*cos(pitch_rad)+Vector3.UP*sin(pitch_rad)).normalized()
- scenic_look_pt=scenic_cam_pos+look_dir*60.
+ if cfg.has("target_pos"):
+  var tgt:Vector3=cfg.target_pos
+  var to_tgt=(tgt-anchor).slide(Vector3.UP)
+  if to_tgt.length()>.5:fwd=to_tgt.normalized()
+  right=fwd.cross(Vector3.UP).normalized()
+  scenic_cam_pos=anchor-fwd*back_d+right*side_d+Vector3.UP*up_d
+  var space=h.get_world_3d().direct_space_state
+  var hit=space.intersect_ray(PhysicsRayQueryParameters3D.create(anchor+Vector3.UP*1.1,scenic_cam_pos,1,[h.player.get_rid()]))
+  if hit:scenic_cam_pos=hit.position+(anchor+Vector3.UP*1.1-scenic_cam_pos).normalized()*.35
+  scenic_look_pt=tgt
+ else:
+  scenic_cam_pos=anchor-fwd*back_d+right*side_d+Vector3.UP*up_d
+  var space=h.get_world_3d().direct_space_state
+  var hit=space.intersect_ray(PhysicsRayQueryParameters3D.create(anchor+Vector3.UP*1.1,scenic_cam_pos,1,[h.player.get_rid()]))
+  if hit:scenic_cam_pos=hit.position+(anchor+Vector3.UP*1.1-scenic_cam_pos).normalized()*.35
+  var pitch_rad=deg_to_rad(float(cfg.get("look_pitch_deg",31.)))
+  var look_dir=(fwd*cos(pitch_rad)+Vector3.UP*sin(pitch_rad)).normalized()
+  scenic_look_pt=scenic_cam_pos+look_dir*60.
  if h.city and h.city.pilot.active:h.city.pilot.stop(h)
 
 func trigger_beat(beat:Dictionary):
  var id=str(beat.id)
  triggered[id]=true
+ if beat.has("also_mark"):
+  triggered[str(beat.also_mark)]=true
  if beat.has("light") and h.city:
   h.city.air.set_light(int(beat.light))
  if beat.has("voice"):
-  play_clip(str(beat.voice),beat.get("cues",[]))
+  play_clip(str(beat.voice),beat.get("cues",[]),float(beat.get("start_sec",0.)))
  if beat.has("scenic"):
   _start_scenic(beat.scenic)
 
@@ -259,6 +272,9 @@ func _check_triggers():
  for beat in chapter.get_beats():
   var id=str(beat.id)
   if triggered.has(id):continue
+  if beat.has("skip_if") and triggered.has(str(beat.skip_if)):continue
+  if beat.has("requires") and not triggered.has(str(beat.requires)):continue
+  if bool(beat.get("wait_quiet",false)) and clip_playing:continue
   var bp:Vector3=beat.pos
   if absf(p.y-bp.y)>14.:continue
   if Vector2(p.x-bp.x,p.z-bp.z).length()<=float(beat.radius):
@@ -392,8 +408,9 @@ func apply_camera(dt:float):
   var ease_out=1.25
   var w=smoothstep(0.,ease_in,scenic_t)*(1.-smoothstep(dur-ease_out,dur,scenic_t))
   var drift_t=clampf((scenic_t-ease_in)/maxf(.1,dur-ease_in-ease_out),0.,1.)
+  var drift_up=float(scenic.get("drift_up",1.2 if scenic.has("target_pos") else 4.2))
   var goal_pos=scenic_cam_pos+Vector3(0.,-.18*drift_t,0.)
-  var goal_look=scenic_look_pt+Vector3(0.,4.2*drift_t,0.)
+  var goal_look=scenic_look_pt+Vector3(0.,drift_up*drift_t,0.)
   var goal_xf=Transform3D(Basis.IDENTITY,goal_pos).looking_at(goal_look,Vector3.UP)
   var cur_xf=h.cam.global_transform
   var base_xf=scenic_start_xf if scenic_t<ease_in else cur_xf
