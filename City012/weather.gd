@@ -5,6 +5,7 @@ var mats=[]
 var rain
 var snow=preload("res://snow20.gd").new()
 var sky
+var ambient_wind_sfx:AudioStreamPlayer
 var blizzard_sfx:AudioStreamPlayer
 var clock=0.
 # Only explicit actions change the sky. The camera and the player may
@@ -80,6 +81,10 @@ func init(host):
  snow.setup(h)
  for m in mats:snow.link(m)
  if not h.silent_test:
+  ambient_wind_sfx=AudioStreamPlayer.new()
+  ambient_wind_sfx.stream=Sfx.make_ambient_wind_wav()
+  ambient_wind_sfx.volume_db=-80.
+  h.world.add_child(ambient_wind_sfx)
   blizzard_sfx=AudioStreamPlayer.new()
   blizzard_sfx.stream=Sfx.make_blizzard_wav()
   blizzard_sfx.volume_db=-80.
@@ -131,6 +136,22 @@ func update(dt,p,id,lifting,progress):
  var snow_deck=(district in ["snow","grave","flurry","last","boards"] or id in [11,12,13]) and not roofed
  snow.update(h,self,p,dt,falling,roofed,snow_deck)
  h.audio.rain.volume_db=linear_to_db(maxf(.0001,wet*.33+(.19 if climate==Weather.RAIN and shelter>0 else 0.)))
+ if ambient_wind_sfx and not h.silent_test:
+  var play_amb=h.state=="play" and not h.flying
+  if play_amb:
+   if not ambient_wind_sfx.playing:ambient_wind_sfx.play()
+   var spd_wind=clampf(absf(h.speed)/14.,0.,1.) if h.driving else 0.
+   var roof_damp=-6.8 if roofed else (-3.5*shelter)
+   var bliz_cede=-12.0*smoothstep(.15,.75,blizzard)
+   var voice_duck=-2.5 if (h.story and h.story.clip_playing) else 0.
+   var base_amb=lerpf(-18.5,-13.8,gust_wave)+spd_wind*3.2
+   var goal_amb=base_amb+roof_damp+bliz_cede+voice_duck
+   ambient_wind_sfx.volume_db=lerpf(ambient_wind_sfx.volume_db,goal_amb,1.-exp(-dt*3.2))
+   var goal_pitch=(.78 if roofed else .92)+.16*gust_wave+spd_wind*.12
+   ambient_wind_sfx.pitch_scale=lerpf(ambient_wind_sfx.pitch_scale,goal_pitch,1.-exp(-dt*2.8))
+  else:
+   ambient_wind_sfx.volume_db=lerpf(ambient_wind_sfx.volume_db,-80.,1.-exp(-dt*5.))
+   if ambient_wind_sfx.volume_db<=-76. and ambient_wind_sfx.playing:ambient_wind_sfx.stop()
  if blizzard_sfx and not h.silent_test:
   var want_wind=blizzard>.015 and h.state=="play" and not interior
   if want_wind:

@@ -389,3 +389,142 @@ static func make_land_wav(snow_mode:bool=false)->AudioStreamWAV:
   buf.encode_s16(i*2,int(clampf((thump*.68+grit*.62)*tail,-1.,1.)*18500.))
  s.data=buf
  return s
+
+static func make_ambient_wind_wav()->AudioStreamWAV:
+ # Seamless 6.0s natural cold-city ambient air & soft ruins breeze (warm low-mid breath, zero harsh static).
+ var s=AudioStreamWAV.new()
+ s.format=AudioStreamWAV.FORMAT_16_BITS
+ s.mix_rate=22050
+ var dur=6.0
+ var n=int(dur*22050.)
+ var pad=13230 # 0.6s overlap for 100% click-free loop
+ var tot=n+pad
+ var raw_f=PackedFloat32Array()
+ raw_f.resize(tot)
+ var rng=RandomNumberGenerator.new()
+ rng.seed=8101
+ var lp1=0.
+ var lp2=0.
+ var lp3=0.
+ var bp_s=0.
+ var bp_v=0.
+ var ph1=0.
+ var ph2=0.
+ for i in tot:
+  var t=float(i)/22050.
+  var swell=.72+.20*sin(TAU*t/dur)+.10*sin(TAU*2.*t/dur+1.3)+.06*sin(TAU*3.*t/dur+.5)
+  var wn=rng.randf_range(-1.,1.)
+  # Deep warm outdoor air pressure bed (sub-160 Hz)
+  lp1=lerpf(lp1,wn,.028)
+  lp2=lerpf(lp2,lp1,.024)
+  # Soft drifting breeze through ruins & iron struts (band-limited 180-520 Hz)
+  lp3=lerpf(lp3,wn,.11)
+  var mid_in=lp3-lp1
+  bp_s=lerpf(bp_s,mid_in,.18)
+  bp_v=lerpf(bp_v,bp_s,.14)
+  # Ultra-gentle distant hollow concrete/steel city air resonance
+  var f1=146.+16.*sin(TAU*t/dur+.8)
+  var f2=258.+22.*sin(TAU*2.*t/dur+2.1)
+  ph1+=TAU*f1/22050.
+  ph2+=TAU*f2/22050.
+  var air_res=(sin(ph1)*.042+sin(ph2)*.022)*(.5+.5*swell)
+  raw_f[i]=clampf((lp2*3.1+bp_v*1.15)*swell+air_res,-1.,1.)
+ var buf=PackedByteArray()
+ buf.resize(n*2)
+ for i in n:
+  var v=raw_f[i]
+  if i<pad:
+   v=lerpf(raw_f[n+i],v,float(i)/float(pad))
+  buf.encode_s16(i*2,int(clampf(v,-1.,1.)*17500.))
+ s.data=buf
+ s.loop_mode=AudioStreamWAV.LOOP_FORWARD
+ s.loop_begin=0
+ s.loop_end=n
+ return s
+
+static func make_kettenkrad_wav()->AudioStreamWAV:
+ # Seamless 3.0s authentic vintage Kettenkrad 4-stroke engine chug (warm rhythmic exhaust pulses + mechanical hum).
+ var s=AudioStreamWAV.new()
+ s.format=AudioStreamWAV.FORMAT_16_BITS
+ s.mix_rate=22050
+ var dur=3.0
+ var n=int(dur*22050.)
+ var pad=6615
+ var tot=n+pad
+ var raw_f=PackedFloat32Array()
+ raw_f.resize(tot)
+ var rng=RandomNumberGenerator.new()
+ rng.seed=8204
+ var lp_ex=0.
+ var lp_mech=0.
+ var lp_out=0.
+ # 16 Hz firing cadence (48 exact cycles in 3.0s -> seamless integer-cycle harmonic loop!)
+ var fire_hz=16.0
+ for i in tot:
+  var t=float(i)/22050.
+  var cyc=fposmod(t*fire_hz,1.0)
+  # Warm asymmetrical combustion thump per cylinder stroke
+  var pulse=exp(-cyc*5.6)*sin(PI*minf(cyc*4.5,1.0))
+  var subtle_wob=1.+.07*sin(TAU*2.0*t)+.04*sin(TAU*5.0*t+.7)
+  var fund=sin(TAU*fire_hz*2.*t)*.42+sin(TAU*fire_hz*3.*t+.4)*.28+sin(TAU*fire_hz*4.*t+1.1)*.18+sin(TAU*fire_hz*6.*t)*.09
+  var wn=rng.randf_range(-1.,1.)
+  lp_ex=lerpf(lp_ex,wn,.09)
+  lp_mech=lerpf(lp_mech,wn,.26)
+  var exhaust=(pulse*.78+fund*.48+lp_ex*(.45+.75*pulse))*subtle_wob
+  var gearbox=(lp_mech-lp_ex)*(.14+.16*pulse)+sin(TAU*128.*t)*.035
+  lp_out=lerpf(lp_out,exhaust+gearbox,.28)
+  raw_f[i]=clampf(lp_out*.88,-1.,1.)
+ var buf=PackedByteArray()
+ buf.resize(n*2)
+ for i in n:
+  var v=raw_f[i]
+  if i<pad:
+   v=lerpf(raw_f[n+i],v,float(i)/float(pad))
+  buf.encode_s16(i*2,int(clampf(v,-1.,1.)*22500.))
+ s.data=buf
+ s.loop_mode=AudioStreamWAV.LOOP_FORWARD
+ s.loop_begin=0
+ s.loop_end=n
+ return s
+
+static func make_track_clatter_wav()->AudioStreamWAV:
+ # Seamless 2.5s caterpillar half-track rolling rumble & soft metallic link/snow-pad cadence.
+ var s=AudioStreamWAV.new()
+ s.format=AudioStreamWAV.FORMAT_16_BITS
+ s.mix_rate=22050
+ var dur=2.5
+ var n=int(dur*22050.)
+ var pad=5512
+ var tot=n+pad
+ var raw_f=PackedFloat32Array()
+ raw_f.resize(tot)
+ var rng=RandomNumberGenerator.new()
+ rng.seed=8307
+ var lp1=0.
+ var lp2=0.
+ var lp3=0.
+ var link_hz=12.0 # 30 exact track-pad impacts per 2.5s
+ for i in tot:
+  var t=float(i)/22050.
+  var cyc=fposmod(t*link_hz,1.0)
+  var clack_env=smoothstep(0.,.06,cyc)*exp(-cyc*9.5)
+  var wn=rng.randf_range(-1.,1.)
+  lp1=lerpf(lp1,wn,.055)
+  lp2=lerpf(lp2,wn,.18)
+  lp3=lerpf(lp3,wn,.42)
+  var road_rumble=lp1*1.95
+  var snow_roll=(lp2-lp1)*(.55+.45*sin(TAU*link_hz*t))*.95
+  var steel_link=((lp3-lp2)*.55+sin(TAU*420.*t)*.12+sin(TAU*760.*t)*.07)*clack_env*.58
+  raw_f[i]=clampf((road_rumble+snow_roll+steel_link)*.82,-1.,1.)
+ var buf=PackedByteArray()
+ buf.resize(n*2)
+ for i in n:
+  var v=raw_f[i]
+  if i<pad:
+   v=lerpf(raw_f[n+i],v,float(i)/float(pad))
+  buf.encode_s16(i*2,int(clampf(v,-1.,1.)*18500.))
+ s.data=buf
+ s.loop_mode=AudioStreamWAV.LOOP_FORWARD
+ s.loop_begin=0
+ s.loop_end=n
+ return s

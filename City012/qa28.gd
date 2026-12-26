@@ -218,10 +218,10 @@ func run(h):
  h.story.title_fx.tick_dawn(2.6)
  for i in 45:await h.get_tree().physics_frame
  var flash_ended=not h.story.title_fx.dawn_active and h.city.air.manual==0 and h.city.air.night<.05
- var bgm_fading=h.story.bgm.cur_key=="" and h.story.bgm.master_gain<.92
+ var bgm_fading=h.story.bgm.cur_key=="" and h.story.bgm.master_gain<.96 and h.story.bgm.fade_out_dur>=10.0
  var no_end_banner=h.message==""
  var dawn_ok=flash_started and swapped_day and flash_ended and bgm_fading and no_end_banner
- print("STORY_CH1_DAWN ",dawn_ok," started=",flash_started," day=",swapped_day," ended=",flash_ended," no_banner=",no_end_banner," bgm_fade=",snappedf(h.story.bgm.master_gain,.02)," night=",snappedf(h.city.air.night,.02))
+ print("STORY_CH1_DAWN ",dawn_ok," started=",flash_started," day=",swapped_day," ended=",flash_ended," no_banner=",no_end_banner," bgm_fade=",snappedf(h.story.bgm.master_gain,.02)," fade_s=",snappedf(h.story.bgm.fade_out_dur,.1)," night=",snappedf(h.city.air.night,.02))
  if not dawn_ok:errs+=1
 
  # Verify 3D spatial voice positioning (Chito vs Yuuri distinct), soft footsteps & non-repeating BGM!
@@ -230,18 +230,21 @@ func run(h):
  var SfxChk=preload("res://sfx_synth.gd")
  var step_s=SfxChk.make_footstep_wav(0,true)
  var step_c=SfxChk.make_footstep_wav(1,false)
+ var amb_w=SfxChk.make_ambient_wind_wav()
+ var eng_w=SfxChk.make_kettenkrad_wav()
+ var trk_w=SfxChk.make_track_clatter_wav()
  var bgm_non_loop=(bgm_s is AudioStreamOggVorbis and not bgm_s.loop) and (bgm_m is AudioStreamOggVorbis and not bgm_m.loop) and (bgm_e is AudioStreamOggVorbis and not bgm_e.loop)
  # Verify sequential zero-overlap cinema transition (fade-out -> silent breath -> fade-in) & non-interrupt guard!
  var bm=h.story.bgm
  bm.fade_to_silence(.25,0.)
  bm.update(.3,h.story)
- bm.cue("bgm_main",-12.8,.4,.6,.5,true)
+ bm.cue("bgm_main",-14.5,.4,.6,.5,true)
  bm.update(.5,h.story)
  var seq_a=bm.cur_key=="bgm_main" and bm.state==bm.ST_PLAYING
  # Non-interrupting cue must NEVER cut off a currently playing studio track mid-phrase!
- bm.cue("bgm_silence",-12.8,.4,.6,.5,false)
+ bm.cue("bgm_silence",-14.5,.4,.6,.5,false)
  var no_cut=bm.cur_key=="bgm_main" and bm.state==bm.ST_PLAYING
- bm.cue("bgm_eyes",-12.0,.4,.6,.5,true)
+ bm.cue("bgm_eyes",-12.5,.4,.6,.5,true)
  bm.update(.3,h.story)
  var seq_fade=bm.state==bm.ST_FADING_OUT and bm.cur_key=="" and bm.active_key=="bgm_main"
  bm.update(.5,h.story)
@@ -251,8 +254,9 @@ func run(h):
  bm.fade_to_silence(.25,0.)
  bm.update(.3,h.story)
  var seq_ok=seq_a and no_cut and seq_fade and seq_breath and seq_in
- var audio3d_ok=p_chito.distance_to(p_yuuri)>.45 and step_s.get_length()>.12 and step_c.get_length()>.10 and bgm_non_loop and seq_ok and (h.audio.motor is AudioStreamPlayer3D)
- print("STORY_AUDIO_3D ",audio3d_ok," sep=",snappedf(p_chito.distance_to(p_yuuri),.02)," non_loop=",bgm_non_loop," seq_cinema=",seq_ok)
+ var amb_ok=amb_w.get_length()>5.5 and eng_w.get_length()>2.5 and trk_w.get_length()>2.0 and (h.audio.motor is AudioStreamPlayer3D) and (h.audio.tracks is AudioStreamPlayer3D) and h.audio.motor.volume_db>-25.
+ var audio3d_ok=p_chito.distance_to(p_yuuri)>.45 and step_s.get_length()>.12 and step_c.get_length()>.10 and bgm_non_loop and seq_ok and amb_ok
+ print("STORY_AUDIO_3D ",audio3d_ok," sep=",snappedf(p_chito.distance_to(p_yuuri),.02)," non_loop=",bgm_non_loop," seq_cinema=",seq_ok," amb=",amb_ok," mot_db=",snappedf(h.audio.motor.volume_db,.1))
  if not audio3d_ok:errs+=1
 
  var rg_started=h.story.trigger_route_guide()

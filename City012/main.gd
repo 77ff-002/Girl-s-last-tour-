@@ -157,23 +157,34 @@ func _ready():
  flash.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
  flash.mouse_filter=Control.MOUSE_FILTER_IGNORE
  flash.color=Color(1,1,1,0)
- for k in ["bells","rain","motor","wind","snap","step"]:
-  var a=AudioStreamPlayer3D.new() if k=="motor" else AudioStreamPlayer.new()
-  a.stream=load("res://res/"+k+".wav")
+ var SfxBoot=preload("res://sfx_synth.gd")
+ for k in ["bells","rain","motor","tracks","wind","snap","step"]:
+  var a=AudioStreamPlayer3D.new() if k in ["motor","tracks"] else AudioStreamPlayer.new()
   if k=="motor":
-   a.unit_size=6.5
-   a.max_distance=48.
+   a.stream=SfxBoot.make_kettenkrad_wav()
+   a.unit_size=8.5
+   a.max_distance=55.
+   a.max_db=0.
    a.panning_strength=1.35
-   a.attenuation_filter_cutoff_hz=5500.
+   a.attenuation_filter_cutoff_hz=4800.
+  elif k=="tracks":
+   a.stream=SfxBoot.make_track_clatter_wav()
+   a.unit_size=7.5
+   a.max_distance=46.
+   a.max_db=0.
+   a.panning_strength=1.35
+   a.attenuation_filter_cutoff_hz=5200.
   elif k=="step":
-   a.stream=preload("res://sfx_synth.gd").make_footstep_wav(0,false)
+   a.stream=SfxBoot.make_footstep_wav(0,false)
    a.volume_db=-20.
-  if k not in ["snap","step"]:
+  else:
+   a.stream=load("res://res/"+k+".wav")
+  if k not in ["snap","step","motor","tracks"]:
    a.stream.loop_mode=AudioStreamWAV.LOOP_FORWARD
    a.stream.loop_end=int(a.stream.get_length()*a.stream.mix_rate)
   add_child(a)
   audio[k]=a
- for k in ["bells","rain","motor","wind"]:
+ for k in ["bells","rain","motor","tracks","wind"]:
   audio[k].volume_db=-80
   if not silent_test:audio[k].play()
  # Legacy synth bells disabled in favor of original anime BGM (audio28.gd).
@@ -921,12 +932,22 @@ func _process(dt):
      head.rotation.x+=gl*.075
      riders.pose(j,elapsed,rudder)
  flash.color.a=move_toward(flash.color.a,0.,dt*3.)
- # Keep engine spatialized at the Kettenkrad chassis, silent when stopped/walking and soft when cruising.
+ # Authentic spatialized Kettenkrad engine (warm idle purr + throttle rise + tunnel resonance) & half-track roll.
  var spd_m=absf(speed)
+ var eng_active=driving and state=="play" and not flying and (not story or not story.is_in_vignette())
+ var in_tunnel_echo=city!=null and city.air!=null and city.air.shelter>.5
+ var voice_eng_duck=-3.2 if (story and story.clip_playing) else 0.
+ var throttle_u=clampf(spd_m/12.5,0.,1.)
  if bike and audio.motor is AudioStreamPlayer3D:
-  audio.motor.global_position=bike.global_position-bike.global_basis.z*.45+Vector3.UP*.45
- audio.motor.volume_db=(-34.+minf(spd_m*.55,6.5)) if driving and state=="play" and not flying and spd_m>.75 else -80.
- audio.motor.pitch_scale=.74+spd_m*.042
+  audio.motor.global_position=bike.global_position+bike.global_basis.z*.35+Vector3.UP*.48
+ if bike and audio.tracks is AudioStreamPlayer3D:
+  audio.tracks.global_position=bike.global_position-bike.global_basis.z*.55+Vector3.UP*.25
+ var goal_mot_db=(lerpf(-15.5,-6.2,pow(throttle_u,.75))+(2.6 if in_tunnel_echo else 0.)+voice_eng_duck) if eng_active else -80.
+ var goal_trk_db=(lerpf(-25.5,-11.5,throttle_u)+(1.8 if in_tunnel_echo else 0.)+voice_eng_duck) if (eng_active and spd_m>.35) else -80.
+ audio.motor.volume_db=lerpf(audio.motor.volume_db,goal_mot_db,1.-exp(-dt*(5.5 if eng_active else 3.8)))
+ audio.motor.pitch_scale=lerpf(audio.motor.pitch_scale,.72+throttle_u*.66+(.04 if in_tunnel_echo else 0.),1.-exp(-dt*4.5))
+ audio.tracks.volume_db=lerpf(audio.tracks.volume_db,goal_trk_db,1.-exp(-dt*5.5))
+ audio.tracks.pitch_scale=lerpf(audio.tracks.pitch_scale,.74+throttle_u*.58,1.-exp(-dt*5.0))
  style.screen.set_shader_parameter("sun_radius",0.)
  if state!="play" or not city:return
  timer-=dt

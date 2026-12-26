@@ -1,6 +1,6 @@
 # AI B 改动与交接报告书（给 AI A / Codex）
 
-- **交付轮次**：第 31 轮（参照原片 EP01/EP02 真实配乐与切歌节奏彻底重构 BGM 导演系统：单轨电影级顺序转场零叠唱、原片留白法则、扩展 57.2s 完整版纯净星空钢琴曲 `bgm_starry.ogg`、事件驱动零硬切保护；无头 + 实机 GPU 全套 QA 全绿）
+- **交付轮次**：第 32 轮（补齐层次丰富的真实环境音、半履带摩托引擎怠速/加速与履带滚动 3D 音效，并把背景音乐柔和融入环境底床；第一章闪白后 BGM 淡出时长从 5.5s 延长至 11.5s；无头 + 实机 GPU 全套 QA 全绿）
 - **交付时间**：2026-12-26
 - **工作目录**：`C:\Users\33709\Documents\ChatGPT\comfyui\LastLight_Coop_0261\AgentB\LastLight_012`
 - **本地 Git 节点**（仅在 `AgentB\LastLight_012` 内部，未触碰父目录与 AI A 工作区）：
@@ -23,7 +23,8 @@
   - `v0.26.1-ep02-v1`：第 28 轮第二集第一版完整可玩剧情与 12 条精选语音接入版
   - `v0.26.1-spatial-audio-v1`：第 29 轮 3D 方位音频系统、柔和脚步声、去重 BGM 与移除第一章结语版
   - `v0.26.1-studio-ost-v1`：第 30 轮 4 首末广健一郎原曲完整版 OGG 接入版
-  - `v0.26.1-anime-ost-v1`：本轮原片配乐节奏与单轨电影级顺序切歌重构版（当前最新）
+  - `v0.26.1-anime-ost-v1`：第 31 轮原片配乐节奏与单轨电影级顺序切歌重构版
+  - `v0.26.1-ambient-dawn-v1`：本轮真实风声环境底床、半履带摩托引擎/履带 3D 音效与 11.5s 拂晓超长淡出版（当前最新）
 - **双人边界说明**：
   - B 职责改动：`City012/dam_water28.gd`（本轮瀑布音效升级 3D 方位发声）、`City012/art/water28.gdshader`、`City012/art/waterbed28.gdshader`、`City012/art/splash28.gdshader`、`City012/art/rainbow28.gdshader`、`City012/art/spray26.gdshader`、`City012/snow20.gd`、`City012/weather.gd`、`City012/art/snow24.gdshader`、`City012/art/flakes20.gdshader`、`City012/art/print.gdshader`、`City012/art/horizon.gdshader`、`City012/art/chalk28.gdshader`、`City012/horizon_pano.gd`、`City012/marks24.gd`、`City012/art/drift20.gdshader`
   - 跨边界 / 音频、剧情与系统模块（本轮更新 `sfx_synth.gd`、`walk18.gd`、`main.gd`、`story28.gd`、`rifle28.gd`、`audio28.gd`、`story/ch02_bath.gd`、`dam_water28.gd`、`qa28.gd`）：
@@ -36,19 +37,17 @@
 
 ---
 
-## 1. 本轮核心改动（第 31 轮 · 参照原片 EP01/EP02 重构配乐与切歌）
+## 1. 本轮核心改动（第 32 轮 · 环境音 / 车声 / 风声底床与闪白长淡出）
 
-1. **彻底消除「切歌出戏」：单轨电影级顺序转场引擎（`City012/audio28.gd`）**
-   - 废除原先双轨直接交叉叠混（`2.6s` 两首不同调性/人声合唱曲硬叠在一起的听感冲突），改为严格单轨状态机：`ST_PLAYING` → `ST_FADING_OUT`（非线性听感平滑淡出）→ `ST_BREATHING`（1.2–2.0s 纯环境音留白呼吸）→ `ST_PLAYING`（柔和淡入），数学层面彻底杜绝两首歌叠唱撞调。
-   - 新增「不打断保护（Non-Interrupt Guard）」与废除坐标线反复切歌：一首完整原曲开始播放后，普通漫游与跨越坐标边界绝不中途切歌，让音乐自然收尾并留出 `14–17.5s` 环境呼吸后再进下一首；仅在真正原片级转场节点才走平滑淡出转场。
-   - 升级广播级非对称人声闪避（开声快速避让 `-6.0 dB`，停声缓慢回升 `rate=1.8`，杜绝台词间隙抽吸感），举枪瞄准时额外柔和压低 `-2.5 dB`。
-2. **还原原片 EP01 / EP02 真实配乐点位与留白节奏（`City012/audio28.gd` + `City012/story/ch02_bath.gd`）**
-   - **EP01 黑暗隧道（`px > 515`）**：还原原片 `02:45–04:15` 纯粹无 BGM，只留半履带摩托引擎与管道回响，彻底消灭“刚进隧道放完 10 秒就硬切”的出戏感。
-   - **EP01 出隧道 → 桁架桥 →「星 空」特写**：升级替换原先截断的 37.8s `bgm_starry.wav` 为直接提取自原片 `09:24.8–10:22.0` 的 **57.2s 完整纯净 44.1kHz `bgm_starry.ogg`**（带完整弦乐尾声与自然渐隐）。出隧道即缓缓响起，驶到桥尽头「星 空」特写无缝延续不断轨、不重头，完整收束归于宁静。
-   - **EP01 打靶 / 雪原探索 / 战争台词 / 拂晓闪白**：尤莉持枪打靶期间不强起合唱新歌，突出真实枪声与铁罐回响；雪原探索按 `bgm_main → bgm_silence → bgm_end` 无打断播放；若 `ep1_food_war` 触发时恰逢静默则柔入《終ワリノ歌》独奏小提琴；拂晓闪白时 5.5s 平滑淡出并留白 18s 清晨安静空气。
-   - **EP02 暴风雪 → 热水泡澡 → 仓库篝火 → 晴朗水坝与彩虹**：暴风雪路段还原原片纯呼啸风声静默；进出泡澡与仓库篝火在 `ch02_bath.gd` 中与白/黑视觉转场幕同步淡入淡出（泡澡配柔和《静寂ノ旅路》，篝火配低声《終ワリノ歌》，过夜黑屏同步淡出）；晴天水坝先留 5s 晨风与水声后入《Main Theme》，彩虹显现时经 3.2s 淡出 + 1.2s 水声呼吸后绽放《瞳ニ映ル景色》。
-3. **自动化 QA 断言升级（`City012/qa28.gd`）**
-   - 新增隧道静默校验（`STORY_TUNNEL bgm=`）、完整 57.2s `bgm_starry.ogg` 加载校验，以及单轨电影级顺序转场（淡出 → 静默呼吸 → 淡入）+ 不打断保护断言（`seq_cinema=true`）。
+1. **重建自然流动的废墟风声与空间环境底床（`City012/sfx_synth.gd` + `City012/weather.gd`）**
+   - 新增 `make_ambient_wind_wav()`（6.0 秒无缝循环冷风与空旷废墟空气感，完全摒弃原先刺耳白噪底噪）。
+   - 在 `weather.gd` 中接入常驻 `ambient_wind_sfx`：室外开阔雪原/高架桥随阵风波形与骑行车速自然呼吸起伏（`-18.5 dB` ~ `-13.8 dB`）；驶入地下隧道或室内时平滑降调闷沉（`-6.8 dB`、低音调 `0.78`）变成真实的封闭混凝土空间底噪；第二集暴风雪来临时平滑交接给呼啸暴风雪音轨；对话时轻柔闪避 `-2.5 dB`。
+2. **重做真实的半履带摩托引擎与履带滚动 3D 音效（`City012/sfx_synth.gd` + `City012/main.gd`）**
+   - 淘汰原版极小声且发虚的 `res/motor.wav`，新合成 `make_kettenkrad_wav()`（温暖低沉的四冲程老式军用摩托突突脉动与排气质感）与 `make_track_clatter_wav()`（橡胶块与钢制履带压雪/压路滚动作响），双源均为 `AudioStreamPlayer3D` 分别锚定车头引擎舱与后部履带。
+   - **怠速有声、加速饱满、隧道共鸣**：驾驶静止时保持温暖轻柔的怠速突突声（`-15.5 dB`），加速时音量与音调平滑攀升至 `-6.2 dB`，进入隧道/顶棚下自动增强 `+2.6 dB` 管道回响；下车步行或进入泡澡/篝火过场时平滑熄火淡出；角色说话时轻度压低 `-3.2 dB` 不抢人声。
+3. **BGM 柔和融入背景 + 闪白后 11.5 秒超长诗意淡出（`City012/audio28.gd` + `City012/qa28.gd`）**
+   - 在风声、车声与环境音建立后，将原曲 BGM 基准响度整体微降 `1.5–2.0 dB` 并拉长淡入时间（`3.4–3.6s`），让音乐真正从环境空气里缓缓浮现，成为沉浸感十足的「背景音乐」。
+   - 第一章拂晓闪白转白天后的 BGM 淡出时长由 **`5.5s` 延长至 `11.5s`**（留白增至 `24s`），闪白散去见到晨光后，音乐还会温柔萦绕近 9 秒再慢慢消融在清晨微风中。
 
 ---
 
@@ -56,9 +55,9 @@
 
 | 测试项 | 关键断言 / 结果 |
 | --- | --- |
-| `--map-check --story28` | `STORY_WAV_BGM true (starry=57.2s main=368.6s eyes=193.5s end=254.9s silence=222.1s)`、`STORY_TUNNEL true (bgm=)`、`STORY_STARRY true (bgm=bgm_starry)`、`STORY_CH1_DAWN true`、`STORY_AUDIO_3D true (seq_cinema=true)`、`STORY_EP02 true`，**`STORY28 ERRORS 0`** |
-| `--map-check --story28`（实机 OpenGL GPU） | 全部音频节点与着色器实机初始化/运行 **0 报错**（`GPU_ERR_COUNT=0`、`STORY28 ERRORS 0`） |
-| `.\开发试玩.cmd --check`（打包 + `WALK25`） | **`WALK25 ERRORS 0` / `CHECK OK`** |
+| `--map-check --story28` | `STORY_CH1_DAWN true (fade_s=11.5 bgm_fade=0.94)`、`STORY_AUDIO_3D true (amb=true mot_db=-15.5 seq_cinema=true)`、`STORY_EP02 true`，**`STORY28 ERRORS 0`** |
+| `--map-check --story28`（实机 OpenGL GPU） | 全部 3D 引擎/履带/环境风音频节点与着色器实机运行 **0 报错**（`GPU_ERR_COUNT=0`、`STORY28 ERRORS 0`） |
+| `.\开发试玩.cmd --check` + `--climate27` | **`WALK25 ERRORS 0` / `CHECK OK`**，天气回归 0 报错 |
 | `--map-check --path --drop15` | **`QA15 ERRORS 0`** |
 | `--map-check --path --feel20` | **`FEEL20 ERRORS 0`** |
 | `--map-check --path --ride24` | **`RIDE24 ERRORS 0`** |

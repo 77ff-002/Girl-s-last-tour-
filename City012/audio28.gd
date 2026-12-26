@@ -45,13 +45,13 @@ var quiet_cd=0.
 
 # Queued next track waiting for current track to fade out & breathe in silence first.
 var queued_key=""
-var queued_db=-12.8
-var queued_fade_in=2.6
-var queued_breath=1.4
+var queued_db=-14.5
+var queued_fade_in=3.4
+var queued_breath=1.5
 
 # Smooth volume & asymmetric broadcast voice auto-ducking.
-var target_db=-12.8
-var cur_db=-12.8
+var target_db=-14.5
+var cur_db=-14.5
 var duck_db=0.
 
 # Anime story spotting flags (one-shot beats so driving around never re-triggers cuts!).
@@ -270,8 +270,9 @@ func update(dt:float,story_dir):
  var ch_done=story_dir!=null and story_dir.chapter!=null and bool(story_dir.chapter.chapter_done)
  if ch_done and not dawn_faded:
   dawn_faded=true
-  dawn_rest_t=18.0
-  fade_to_silence(5.5,18.0)
+  dawn_rest_t=24.0
+  # Extended 11.5s graceful farewell after the Dawn White Flash so music lingers into the bright morning air!
+  fade_to_silence(11.5,24.0)
 
  var sm=story_dir.ch02.scene_mode if (story_dir and story_dir.ch02) else ""
  var in_ep2=story_dir!=null and story_dir.ch02!=null and (trig.has("ep2_blizzard_start") or sm!="" or (h.player and h.player.position.x<-15.))
@@ -281,13 +282,13 @@ func update(dt:float,story_dir):
  # Sync gentle BGM fades directly with Episode 2 Pipe Bath / Warehouse Campfire visual transitions!
  if sm!=prev_vignette:
   if sm=="bath":
-   cue("bgm_silence",-14.5,2.8,1.2,.8,true)
+   cue("bgm_silence",-16.0,3.2,1.4,.9,true)
   elif sm=="camp":
-   cue("bgm_end",-14.5,2.8,1.2,.8,true)
+   cue("bgm_end",-16.0,3.2,1.4,.9,true)
   elif prev_vignette=="bath":
-   fade_to_silence(2.6,8.0)
+   fade_to_silence(2.8,8.0)
   elif prev_vignette=="camp":
-   fade_to_silence(2.4,10.0)
+   fade_to_silence(2.6,10.0)
   prev_vignette=sm
 
  if h.state=="concert":
@@ -296,23 +297,23 @@ func update(dt:float,story_dir):
   # Stay gently inside cozy vignette score (handled on transition above).
   pass
  elif dawn_rest_t>0. and not in_ep2:
-  # Chapter 1 Dawn White Flash -> quiet bright morning silence.
+  # Chapter 1 Dawn White Flash -> unhurried 11.5s fade-out into quiet morning breeze.
   pass
  elif is_starry_scenic:
   # "星 空" scenic reveal: if bgm_starry already entered on tunnel exit, keep flowing seamlessly!
   if cur_key=="bgm_starry":
-   target_db=-8.5
+   target_db=-10.2
   elif not played_scenic_starry:
    played_scenic_starry=true
    played_exit_starry=true
-   cue("bgm_starry",-8.5,1.2,2.2,.6,true)
+   cue("bgm_starry",-10.2,1.8,2.4,.6,true)
  elif in_ep2:
   if is_blizzard:
    # Original EP02 Blizzard: pure howling snowstorm wind & engine, zero BGM!
    if not bliz_silenced:
     bliz_silenced=true
     if state==ST_PLAYING or state==ST_BREATHING:
-     fade_to_silence(4.0,12.0)
+     fade_to_silence(4.5,12.0)
   else:
    # Sunlit Dam & Shallow Water (after overnight rest clears the blizzard).
    if trig.has("ep2_dam_arrive") and dam_arrived_t<0.:
@@ -321,10 +322,10 @@ func update(dt:float,story_dir):
     dam_arrived_t+=dt
    if trig.has("ep2_rainbow_talk") and _is_dam_rainbow_active() and not played_rainbow:
     played_rainbow=true
-    cue("bgm_eyes",-11.0,2.8,3.2,1.2,true)
+    cue("bgm_eyes",-12.5,3.2,3.5,1.4,true)
    elif state==ST_SILENT and quiet_cd<=0.:
     if dam_arrived_t>=5.0 or not trig.has("ep2_dam_arrive"):
-     cue(_next_from(CH2_EXPLORE,true),-12.8,3.2,3.2,1.4,false)
+     cue(_next_from(CH2_EXPLORE,true),-14.5,3.6,3.4,1.5,false)
  elif h.player and h.player.position.y<270.:
   var px=h.player.position.x
   var in_tunnel=px>515. and not trig.has("ep1_exit_tunnel") and not played_exit_starry
@@ -334,19 +335,19 @@ func update(dt:float,story_dir):
   elif (trig.has("ep1_exit_tunnel") or px<=515.) and not played_exit_starry and not trig.has("ep1_weapons_field"):
    # Emerging from tunnel onto bridge: start the single 57s clean EP01 Starry Sky piano+strings cue!
    played_exit_starry=true
-   cue("bgm_starry",-9.2,1.5,2.2,.6,true)
+   cue("bgm_starry",-10.8,2.0,2.4,.6,true)
   elif trig.has("ep1_food_war") and not played_war_cue:
    played_war_cue=true
    # Only gently enter bgm_end solo violin if currently silent (NEVER rudely cut a playing song!).
    if state==ST_SILENT:
-    cue("bgm_end",-13.2,2.8,3.2,1.4,false)
+    cue("bgm_end",-14.8,3.4,3.4,1.5,false)
   elif state==ST_SILENT and quiet_cd<=0.:
    # Respect quiet rifle & tin-can acoustics while Yuuri is armed at the shooting range (just like EP01!).
    var armed_now=story_dir!=null and story_dir.yuuri_armed
    if not armed_now:
-    cue(_next_from(CH1_EXPLORE,false),-12.8,3.2,3.2,1.4,false)
+    cue(_next_from(CH1_EXPLORE,false),-14.5,3.6,3.4,1.5,false)
  elif state==ST_SILENT and quiet_cd<=0.:
-  cue(_next_from(CH1_EXPLORE,false),-12.8,3.2,3.2,1.4,false)
+  cue(_next_from(CH1_EXPLORE,false),-14.5,3.6,3.4,1.5,false)
 
  # 3. Apply velvety perceptual gain curve + natural end-tail fade + broadcast voice auto-ducking.
  var armed_dip=-2.5 if (story_dir!=null and story_dir.yuuri_armed and state==ST_PLAYING) else 0.
