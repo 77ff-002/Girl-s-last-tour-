@@ -227,7 +227,7 @@ func _build_pipe_bath():
  var norms=PackedVector3Array()
  var uvs=PackedVector2Array()
  var idxs=PackedInt32Array()
- _append_parabolic_jet(verts,norms,uvs,idxs,Vector3(130.32,32.98,-185.),Vector3.RIGHT,.92,.44,.22,.34,.11,10,6)
+ _append_parabolic_jet(verts,norms,uvs,idxs,Vector3(131.377,33.25,-185.),Vector3.LEFT,1.085,.827,.205,.263,.095,10,6)
  var arr=[]
  arr.resize(Mesh.ARRAY_MAX)
  arr[Mesh.ARRAY_VERTEX]=verts
@@ -268,7 +268,7 @@ func _build_pipe_bath():
  var steam=CPUParticles3D.new()
  steam.name="PipeBathSteam"
  steam.position=Vector3(130.68,32.35,-185.)
- steam.amount=30
+ steam.amount=54
  steam.lifetime=2.6
  steam.preprocess=2.6
  steam.emission_shape=CPUParticles3D.EMISSION_SHAPE_BOX
@@ -279,7 +279,7 @@ func _build_pipe_bath():
  steam.initial_velocity_min=.42
  steam.initial_velocity_max=.88
  steam.scale_amount_min=.65
- steam.scale_amount_max=1.75
+ steam.scale_amount_max=2.14
  var sp_mesh=QuadMesh.new()
  sp_mesh.size=Vector2(.65,.65)
  var sp_mat=StandardMaterial3D.new()
@@ -288,7 +288,15 @@ func _build_pipe_bath():
  sp_mat.billboard_mode=BaseMaterial3D.BILLBOARD_ENABLED
  sp_mat.depth_draw_mode=BaseMaterial3D.DEPTH_DRAW_DISABLED
  sp_mat.render_priority=117
- sp_mat.albedo_color=Color(.92,.97,1.,.22)
+ var vapour=GradientTexture2D.new()
+ vapour.fill=GradientTexture2D.FILL_RADIAL
+ vapour.fill_from=Vector2(.5,.5)
+ vapour.fill_to=Vector2(1.,.5)
+ vapour.gradient=Gradient.new()
+ vapour.gradient.offsets=PackedFloat32Array([0.,.48,1.])
+ vapour.gradient.colors=PackedColorArray([Color.WHITE,Color(1.,1.,1.,.42),Color(1.,1.,1.,0.)])
+ sp_mat.albedo_texture=vapour
+ sp_mat.albedo_color=Color(.92,.97,1.,.32)
  sp_mesh.material=sp_mat
  steam.mesh=sp_mesh
  steam.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -387,30 +395,29 @@ func _build_splash_pool():
  root.add_child(splash_node)
 
 func _build_rainbow():
- # Delicate mist-borne curved rainbow arch hovering beside the eastern/central dam waterfalls.
- # Positioned to frame gracefully in view from both the lower shallow basin islet/stairs and upper dam overlook!
- var seg_u=48
- var seg_v=10
- var r_inner=27.5
- var r_outer=36.0
- var a0=deg_to_rad(12.)
- var a1=deg_to_rad(168.)
+ # Delicate vast atmospheric rainbow arching across the OPEN SKY outside the dam (+Z / South-Southwest)!
+ # Clearly visible looking outward from the shallow sunlit basin past the dam spill-over edge into the blue sky.
+ var seg_u=56
+ var seg_v=12
+ var r_inner=118.
+ var r_outer=148.
+ var a0=deg_to_rad(8.)
+ var a1=deg_to_rad(172.)
  var verts=PackedVector3Array()
  var norms=PackedVector3Array()
  var uvs=PackedVector2Array()
  var idxs=PackedInt32Array()
  for iu in range(seg_u+1):
   var u=float(iu)/float(seg_u)
-  var ang=lerpf(a1,a0,u) # Sweep left -> right across the waterfall mist.
+  var ang=lerpf(a1,a0,u)
   var ca=cos(ang)
   var sa=sin(ang)
-  # Gentle depth bow so the rainbow feels naturally volumetric in 3D space.
-  var depth_bow=sin(u*PI)*3.6
+  var depth_bow=sin(u*PI)*14.
   for iv in range(seg_v+1):
    var v=float(iv)/float(seg_v)
    var rad=lerpf(r_inner,r_outer,v)
    verts.append(Vector3(ca*rad,sa*rad,depth_bow))
-   norms.append(Vector3.BACK)
+   norms.append(Vector3.FORWARD)
    uvs.append(Vector2(u,v))
  var stride=seg_v+1
  for iu in seg_u:
@@ -433,11 +440,11 @@ func _build_rainbow():
  rainbow_node=MeshInstance3D.new()
  rainbow_node.name="DamRainbow"
  rainbow_node.mesh=mesh
- rainbow_node.position=Vector3(96.,-3.0,22.5)
- rainbow_node.rotation.y=-.24
+ rainbow_node.position=Vector3(78.,-22.,265.)
+ rainbow_node.rotation.y=.28
  rainbow_node.material_override=mat_rainbow
  rainbow_node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
- rainbow_node.extra_cull_margin=45.
+ rainbow_node.extra_cull_margin=260.
  rainbow_node.visible=false # Hidden by default until triggered by voice!
  root.add_child(rainbow_node)
 

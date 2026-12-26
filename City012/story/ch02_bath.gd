@@ -18,7 +18,8 @@ const DAM_EDGE_POS=Vector3(-272.,152.,1391.)
 const STAIRS_TOP_POS=Vector3(-250.,152.,1371.)
 const BASIN_ENTRY_POS=Vector3(-250.,120.2,1432.)
 const RAINBOW_SPOT_POS=Vector3(-258.,120.2,1445.)
-const RAINBOW_LOOK_POS=Vector3(-304.,135.5,1416.5)
+# Open sunlit sky OUTWARD past the dam spill-over edge (+Z / South-Southwest), framing the vast sky rainbow!
+const RAINBOW_LOOK_POS=Vector3(-322.,182.,1659.)
 const STORY_FISH_POS=Vector3(-264.0,120.28,1442.0)
 
 const FISH_VOICE="ep02_12"
@@ -169,7 +170,7 @@ const BEATS=[
   "requires":"ep2_water_watch",
   "wait_quiet":true,
   "dam_rainbow":true,
-  "rainbow_delay":23.8,
+  "rainbow_delay":23.0,
   "voice":"ep02_11",
   "cues":[
    [1.80,4.75,1,"呐，小千，天空为什么是蓝色的呀？"],
@@ -251,8 +252,15 @@ var saved_exit_c=Vector3.ZERO
 var saved_exit_y=Vector3.ZERO
 var saved_yaw=0.
 var bath_done=false
+var film
+var film_result=""
+var film_path=OS.get_executable_path().get_base_dir().path_join("cutscenes/bath36.ogv")
 var bath_splash_cd=0.
 var camp_done=false
+var parked_pose34:Transform3D
+var staged34=false
+var diary34:Node3D
+var bike_was_visible=true
 var camp_stoke_count=0
 var camp_flare=0.
 var chito_react_t=0.
@@ -299,33 +307,19 @@ func _ensure_props():
  bath_rim_props.name="BathRimProps"
  bath_rim_props.position=Vector3(-270.30,152.76,1208.55)
  bath_rim_props.visible=false
- var rim_mat_c=StandardMaterial3D.new()
- rim_mat_c.albedo_color=Color("3a434a")
- rim_mat_c.roughness=.78
- var rim_mat_y=StandardMaterial3D.new()
- rim_mat_y.albedo_color=Color("4b5248")
- rim_mat_y.roughness=.82
- var helm_m=SphereMesh.new()
- helm_m.radius=.17
- helm_m.height=.22
- var hc=MeshInstance3D.new()
- hc.mesh=helm_m
- hc.position=Vector3(0.,.06,0.)
- hc.material_override=rim_mat_c
- bath_rim_props.add_child(hc)
- var hy=MeshInstance3D.new()
- hy.mesh=helm_m
- hy.position=Vector3(0.,.06,.88)
- hy.material_override=rim_mat_y
- bath_rim_props.add_child(hy)
+ for j in 2:
+  var cap=preload("res://kit17.gd").mount(bath_rim_props,"c_cap" if j==0 else "y_cap")
+  var bounds=cap.get_aabb()
+  cap.rotation.y=-1.32 if j==0 else -1.86
+  cap.position=Vector3(-.026,.082-bounds.position.y,.90*j)
  var towel_m=BoxMesh.new()
- towel_m.size=Vector3(.26,.05,.36)
+ towel_m.size=Vector3(.214,.054,.282)
  var tmat=StandardMaterial3D.new()
  tmat.albedo_color=Color("e6e2d6")
  tmat.roughness=.95
  var folded=MeshInstance3D.new()
  folded.mesh=towel_m
- folded.position=Vector3(.02,.03,.44)
+ folded.position=Vector3(.002,.109,.45)
  folded.rotation.y=.18
  folded.material_override=tmat
  bath_rim_props.add_child(folded)
@@ -354,12 +348,20 @@ func _ensure_props():
   bm.position=book_base+Vector3(sin(float(i)*1.3)*.025,float(i)*.046+.024,cos(float(i)*1.7)*.025)
   bm.rotation.y=float(i)*.26-.35
   props_root.add_child(bm)
+  var pages=MeshInstance3D.new()
+  var block=BoxMesh.new()
+  block.size=Vector3(.242,.033,.171)
+  pages.mesh=block
+  var ivory=StandardMaterial3D.new()
+  ivory.albedo_color=Color("b8a682")
+  pages.material_override=ivory
+  bm.add_child(pages)
   camp_books.append(bm)
 
  camp_embers=CPUParticles3D.new()
  camp_embers.name="CampfireEmbers"
  camp_embers.position=CAMP_POS+Vector3(0.,.22,0.)
- camp_embers.amount=28
+ camp_embers.amount=17
  camp_embers.lifetime=2.4
  camp_embers.preprocess=1.8
  camp_embers.emission_shape=CPUParticles3D.EMISSION_SHAPE_SPHERE
@@ -370,7 +372,7 @@ func _ensure_props():
  camp_embers.initial_velocity_min=.55
  camp_embers.initial_velocity_max=1.35
  var em_mesh=QuadMesh.new()
- em_mesh.size=Vector2(.055,.055)
+ em_mesh.size=Vector2(.017,.032)
  var em_mat=StandardMaterial3D.new()
  em_mat.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
  em_mat.billboard_mode=BaseMaterial3D.BILLBOARD_ENABLED
@@ -401,6 +403,7 @@ func _ensure_props():
  story_fish_node=Node3D.new()
  story_fish_node.name="Ep02StoryFish"
  story_fish_node.position=STORY_FISH_POS
+ story_fish_node.visible=not fish_picked
  var fbody=MeshInstance3D.new()
  var sm=SphereMesh.new()
  sm.radius=.085
@@ -445,12 +448,12 @@ func on_beat_triggered(beat:Dictionary):
 func can_enter_bath()->bool:
  if is_in_vignette() or h.driving or not h.stroll or not h.stroll.active:return false
  if dir_ref and (dir_ref.yuuri_armed or dir_ref.is_scenic()):return false
- return h.player.position.distance_to(BATH_POS)<4.2
+ return not bath_done and not dir_ref.reached("bath_end") and h.player.position.distance_to(BATH_POS)<4.2
 
 func can_enter_camp()->bool:
  if is_in_vignette() or h.driving or not h.stroll or not h.stroll.active:return false
  if dir_ref and (dir_ref.yuuri_armed or dir_ref.is_scenic()):return false
- return h.player.position.distance_to(CAMP_POS)<4.4
+ return not camp_done and not dir_ref.reached("camp_end") and h.player.position.distance_to(CAMP_POS)<4.4
 
 func _nearest_live_fish()->Dictionary:
  var dw=_dam_water()
@@ -527,6 +530,11 @@ func _set_bath_attire(soaking:bool):
  if y.bag:y.bag.visible=not soaking
  if bath_rim_props:bath_rim_props.visible=soaking
  if soaking:
+  bike_was_visible=h.bike.visible
+  if h.bike.global_position.distance_to(BATH_POS)<5.:h.bike.visible=false
+ else:
+  h.bike.visible=bike_was_visible
+ if soaking:
   if not is_instance_valid(towel_c) and c.head:towel_c=_make_head_towel(c.head)
   if not is_instance_valid(towel_y) and y.head:towel_y=_make_head_towel(y.head)
   if is_instance_valid(towel_c):towel_c.visible=true
@@ -542,33 +550,63 @@ func _start_bath():
  saved_exit_c=Vector3(-271.25,152.0,1208.75)
  saved_exit_y=Vector3(-271.25,152.0,1209.95)
  saved_yaw=h.player.rotation.y
- if dir_ref and dir_ref.title_fx:
-  dir_ref.title_fx.begin_transition(Color(.92,.97,.99,1.),.36,.48,.92,func():
-   transitioning=false
-   scene_mode="bath"
-   scene_t=0.
-   bath_splash_cd=0.
-   _set_bath_attire(true)
-   if h.stroll:
-    h.stroll.chito.shade.visible=false
-    h.stroll.yuuri.shade.visible=false
-   var dw=_dam_water()
-   if dw:
-    dw.emit_ripple(BATH_POS+Vector3(0.,0.,-.55),1.1)
-    dw.emit_ripple(BATH_POS+Vector3(0.,0.,.55),1.1)
-  )
- else:
-  transitioning=false
-  scene_mode="bath"
-  scene_t=0.
-  _set_bath_attire(true)
+ if dir_ref.voice_player:dir_ref.voice_player.stop()
+ if dir_ref.bark_player:dir_ref.bark_player.stop()
+ dir_ref.clip_playing=false
+ dir_ref.cur_clip_key=""
+ dir_ref.cur_text=""
+ dir_ref.pending_bark_t=-1.
+ dir_ref.pending_bark_key=""
+ film_result=""
+ if dir_ref.title_fx:
+  dir_ref.title_fx.begin_transition(Color(.04,.05,.06,1.),.32,.45,.84,_show_bath)
+ else:_show_bath()
+
+func _show_bath():
+ transitioning=false
+ scene_t=0.
+ if not h.silent_test or "--film36" in OS.get_cmdline_user_args():
+  film=preload("res://story/film36.gd").new()
+  film.closed.connect(_film_closed)
+  if film.begin(h,film_path):
+   scene_mode="film"
+   return
+  film.queue_free()
+  film=null
+  film_result="missing"
+  push_warning("Bath video unavailable, using interactive scene instead.")
+ _bath_fallback()
+
+func _bath_fallback():
+ scene_mode="bath"
+ bath_splash_cd=0.
+ _set_bath_attire(true)
+ if h.stroll:
+  h.stroll.chito.shade.visible=false
+  h.stroll.yuuri.shade.visible=false
+ var dw=_dam_water()
+ if dw:
+  for z in [-.55,.55]:dw.emit_ripple(BATH_POS+Vector3(0.,0.,z),1.1)
+
+func _film_closed(reason:String):
+ film_result=reason
+ film=null
+ if reason=="error":
+  _bath_fallback()
+  return
+ _exit_bath()
 
 func _exit_bath():
- if transitioning or scene_mode!="bath":return
+ if transitioning or scene_mode not in ["bath","film"]:return
  transitioning=true
  bath_done=true
+ dir_ref.advance("bath_end")
  if dir_ref and dir_ref.bgm:dir_ref.bgm.fade_to_silence(1.2,8.0)
- if dir_ref and dir_ref.title_fx:
+ if scene_mode=="film" and dir_ref.title_fx:
+  # Start at black, so a frame of the previous camera never flashes between the two cuts.
+  dir_ref.title_fx.begin_transition(Color.BLACK,.05,.14,.69,_finish_bath_restore)
+  dir_ref.title_fx.tick_dawn(.06)
+ elif dir_ref and dir_ref.title_fx:
   dir_ref.title_fx.begin_transition(Color(.92,.97,.99,1.),.34,.44,.88,func():
    _finish_bath_restore()
   )
@@ -576,9 +614,9 @@ func _exit_bath():
   _finish_bath_restore()
 
 func _finish_bath_restore():
+ if scene_mode=="bath":_set_bath_attire(false)
  transitioning=false
  scene_mode=""
- _set_bath_attire(false)
  if bath_light:bath_light.light_energy=0.
  if h.stroll and h.stroll.active:
   h.player.position=saved_exit_c+Vector3.UP*.925
@@ -591,6 +629,47 @@ func _finish_bath_restore():
 
 # ---------- Interactive Setpiece #2: Warehouse Campfire ("仓库篝火") ----------
 
+func _open_diary():
+ if not is_instance_valid(diary34):
+  diary34=Node3D.new()
+  props_root.add_child(diary34)
+  diary34.name="OpenJournal"
+  for side in [-1,1]:
+   var leaf=Node3D.new()
+   diary34.add_child(leaf)
+   leaf.rotation.z=side*.30
+   for k in 2:
+    var item=MeshInstance3D.new()
+    var sheet=BoxMesh.new()
+    sheet.size=Vector3(.17,.012,.239) if k==0 else Vector3(.165,.021,.229)
+    item.mesh=sheet
+    item.position=Vector3(.085*side,.015*k,0)
+    var material=StandardMaterial3D.new()
+    material.albedo_color=Color("57382c") if k==0 else Color("b5a284")
+    item.material_override=material
+    leaf.add_child(item)
+   for i in 8:
+    var stroke=MeshInstance3D.new()
+    var mark=BoxMesh.new()
+    mark.size=Vector3(.091+.025*sin(i*1.72),.0017,.004)
+    stroke.mesh=mark
+    stroke.position=Vector3(side*.082,.0258,.083-i*.023)
+    var ink=StandardMaterial3D.new()
+    ink.albedo_color=Color("665041")
+    stroke.material_override=ink
+    leaf.add_child(stroke)
+ diary34.visible=true
+ diary34.position=Vector3(-270.018,152.496,1254.45)
+ diary34.rotation=Vector3(.68,1.17,0.)
+
+# Only the visual vehicle moves. Physics stays at the original parking point.
+func _park_for_cut():
+ _open_diary()
+ if not staged34:
+  parked_pose34=h.bike.transform
+  staged34=true
+ h.bike.transform=Transform3D(Basis(Vector3.UP,-.05),Vector3(-272.07,152.067,1255.25))
+
 func _start_camp():
  _ensure_props()
  if dir_ref and dir_ref.guide:dir_ref.guide.pulse("campfire")
@@ -601,6 +680,7 @@ func _start_camp():
  if dir_ref and dir_ref.title_fx:
   dir_ref.title_fx.begin_transition(Color(.06,.04,.03,1.),.38,.52,.98,func():
    transitioning=false
+   _park_for_cut()
    scene_mode="camp"
    scene_t=0.
    camp_flare=.35
@@ -610,6 +690,7 @@ func _start_camp():
   )
  else:
   transitioning=false
+  _park_for_cut()
   scene_mode="camp"
   scene_t=0.
 
@@ -617,6 +698,7 @@ func _exit_camp_morning():
  if transitioning or scene_mode!="camp":return
  transitioning=true
  camp_done=true
+ dir_ref.advance("camp_end")
  if dir_ref and dir_ref.bgm:dir_ref.bgm.fade_to_silence(1.8,10.0)
  if dir_ref and dir_ref.title_fx:
   # Overnight sleep transition: soft dark night -> warm bright morning clear sky!
@@ -627,6 +709,10 @@ func _exit_camp_morning():
   _finish_camp_morning()
 
 func _finish_camp_morning():
+ if is_instance_valid(diary34):diary34.visible=false
+ if staged34:
+  h.bike.transform=parked_pose34
+  staged34=false
  transitioning=false
  scene_mode=""
  camp_flare=0.
@@ -690,7 +776,9 @@ func vignette_action():
 
 func vignette_exit():
  if transitioning or scene_mode=="":return
- if scene_mode=="bath":
+ if scene_mode=="film" and is_instance_valid(film):
+  film.finish("skip")
+ elif scene_mode=="bath":
   _exit_bath()
  elif scene_mode=="camp":
   _exit_camp_morning()
@@ -714,7 +802,7 @@ func _pickup_story_fish():
  if h.bag:h.bag.add_item("fish",1)
  if dir_ref:
   dir_ref.play_pick()
-  dir_ref.play_clip(FISH_VOICE,FISH_CUES,0.)
+  dir_ref.play_interaction("fish_talk",FISH_VOICE,FISH_CUES,0.)
  h.say("捞起了 浅水鱼 ×1（按 N 打开背包查看）",3.0)
 
 func _catch_live_fish():
@@ -734,15 +822,17 @@ func _catch_live_fish():
  if not fish_picked and dir_ref and not dir_ref.clip_playing:
   fish_picked=true
   if is_instance_valid(story_fish_node):story_fish_node.visible=false
-  dir_ref.play_clip(FISH_VOICE,FISH_CUES,0.)
+  dir_ref.play_interaction("fish_talk",FISH_VOICE,FISH_CUES,0.)
  h.say("徒手抓到了一条 浅水鱼！",2.4)
 
 # ---------- Vignette Pose & Camera ----------
 
 func pose_vignette(dt:float):
- if scene_mode=="" or not h or not h.stroll or not h.stroll.active:return
+ if scene_mode in ["","film"] or not h or not h.stroll or not h.stroll.active:return
  var c=h.stroll.chito
  var y=h.stroll.yuuri
+ c.root.visible=true
+ y.root.visible=true
  if scene_mode=="bath":
   # Sit cozily neck-deep inside the steaming 1.94m x 2.92m hot-water pipe trough!
   var bob_c=sin(clock*1.45)*.012
@@ -796,27 +886,25 @@ func pose_vignette(dt:float):
    y.face.set_shader_parameter("smile",.92)
 
 func apply_camera(dt:float)->bool:
- if scene_mode=="":return false
+ if scene_mode in ["","film"]:return false
  var goal_pos:Vector3
  var goal_look:Vector3
  var goal_fov=54.
  if scene_mode=="bath":
-  var ang=-.52+sin(scene_t*.22)*.38
-  goal_look=BATH_POS+Vector3(0.,.22,0.)
-  goal_pos=goal_look+Vector3(cos(ang)*3.55,1.38+sin(scene_t*.35)*.12,sin(ang)*3.55)
-  goal_fov=50.
- else:
-  var ang=2.45+sin(scene_t*.18)*.28
-  goal_look=CAMP_POS+Vector3(-.35,.48,0.)
-  goal_pos=goal_look+Vector3(cos(ang)*3.85,1.25+sin(scene_t*.28)*.08,sin(ang)*3.85)
+  var ang=.23+.14*sin(scene_t*.16)
+  goal_look=BATH_POS+Vector3(.06,.13,0.)
+  goal_pos=goal_look+Vector3(-2.29,1.31+.09*cos(scene_t*.22),sin(ang)*2.91)
   goal_fov=52.
- var goal_xf=Transform3D(Basis.IDENTITY,goal_pos).looking_at(goal_look,Vector3.UP)
- var cur_xf=h.cam.global_transform
- var w=1.-exp(-dt*4.2) if scene_t>.08 else 1.
- var q0=Quaternion(cur_xf.basis.orthonormalized())
- var q1=Quaternion(goal_xf.basis.orthonormalized())
- h.cam.global_transform=Transform3D(Basis(q0.slerp(q1,w)),cur_xf.origin.lerp(goal_xf.origin,w))
- h.cam.fov=lerpf(h.cam.fov,goal_fov,w)
+ else:
+  var ang=.102*sin(scene_t*.14)-.03
+  goal_look=CAMP_POS+Vector3(-.88,.485,0.)
+  goal_pos=goal_look+Vector3(3.84,1.03+.09*cos(scene_t*.20),ang*4.)
+  goal_fov=42.
+ # The ordinary follow camera resets its rotation every tick. Use the continuous
+ # shot directly, under the existing fade, so that it cannot pull us off axis.
+ h.cam.global_transform=Transform3D(Basis.IDENTITY,goal_pos).looking_at(goal_look,Vector3.UP)
+ h.cam.fov=goal_fov
+ h.light.visible=false
  return true
 
 # ---------- Per-Frame Update ----------
@@ -870,20 +958,20 @@ func update(dt:float):
    story_fish_node.visible=false
    fish_hide_t=-1.
 
- # Right at t = 31.2s of ep02_11 ("哇——！"), turn the camera gently toward the roaring dam & newly bloomed faint rainbow!
- if not rainbow_gaze_done and dir_ref and dir_ref.cur_clip_key=="ep02_11" and dir_ref.clip_clock>=31.2 and not dir_ref.is_scenic():
+ # Right as Yuuri marvels ("哇——！"), turn the camera smoothly OUTWARD over the sunlit water toward the open-sky rainbow!
+ if not rainbow_gaze_done and dir_ref and dir_ref.cur_clip_key=="ep02_11" and dir_ref.clip_clock>=29.8 and not dir_ref.is_scenic():
   rainbow_gaze_done=true
   dir_ref.trigger_dam_rainbow(0.)
   dir_ref.start_scenic({
    "target_pos":RAINBOW_LOOK_POS,
-   "dur":7.2,
-   "ease_in":1.7,
-   "ease_out":1.5,
+   "dur":8.4,
+   "ease_in":1.8,
+   "ease_out":1.6,
    "sky_gaze":true,
    "cam_back":4.8,
-   "cam_side":.9,
-   "cam_height":1.25,
-   "drift_up":2.2,
+   "cam_side":.85,
+   "cam_height":1.28,
+   "drift_up":14.0,
   })
 
  # Wrap up Episode 2 V1 cleanly once the fish discussion finishes!

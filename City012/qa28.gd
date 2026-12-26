@@ -1,11 +1,31 @@
 extends RefCounted
 # Automated Spacious Episode 1 Scavenge / Range / Airplane / 2-Phase Ration Crate / Chalk UI QA (--map-check --story28).
 
+func room_view(h,id):
+ if not "--rooms34" in OS.get_cmdline_user_args():return
+ var visible=h.ui.visible
+ h.ui.visible=false
+ for j in 5:await h.get_tree().process_frame
+ await RenderingServer.frame_post_draw
+ var out=OS.get_executable_path().get_base_dir()+"/../Preview/"
+ var tag="before" if "--prior34" in OS.get_cmdline_user_args() else "after"
+ h.get_viewport().get_texture().get_image().save_png(out+"rooms34_"+tag+str(id)+".png")
+ h.ui.visible=visible
+
 func run(h):
  var errs=0
  h.city_start(true,false,0)
  for i in 12:await h.get_tree().physics_frame
 
+ if "--film36" in OS.get_cmdline_user_args():
+  await preload("res://qa36.gd").new().run(h)
+  return
+ if "--sites35" in OS.get_cmdline_user_args():
+  await preload("res://qa35.gd").new().run(h)
+  return
+ if "--fieldviews" in OS.get_cmdline_user_args():
+  await preload("res://field_views.gd").new().run(h)
+  return
  # 0. Verify real EP01 WAV loader + original anime BGM tracks + legacy bells/wind silenced!
  var w1=h.story.resolve_voice("ep01_01")
  var w9a=h.story.resolve_voice("ep01_09a")
@@ -26,10 +46,15 @@ func run(h):
  h.reset()
  h.city.sync(h.checkpoint)
  for i in 90:await h.get_tree().physics_frame
+ # During GPU captures the mixer clock can trail physics after first shader compilation.
+ # Sample within the first cue (1.20-5.25s), allowing the full 0.22s fade.
+ if "--rooms34" in OS.get_cmdline_user_args():
+  for i in 15:await h.get_tree().physics_frame
  var sub_v=h.story.sub_view
  var tun_ok=h.story.triggered.has("ep1_tunnel") and h.story.cur_clip_key=="ep01_01" and sub_v!=null and sub_v.visible and sub_v.fade_a>.5 and sub_v.shown_text!="" and h.toast!=null and h.story.bgm.cur_key==""
  print("STORY_TUNNEL ",tun_ok," clip=",h.story.cur_clip_key," sub=",h.story.cur_text," sub_a=",snappedf(sub_v.fade_a,.02) if sub_v else 0.," bgm=",h.story.bgm.cur_key)
  if not tun_ok:errs+=1
+ await room_view(h,1)
 
  # 02. Tunnel exit + persistent starry night sky
  h.checkpoint=Vector3(500.,154.,1165.)
@@ -349,16 +374,19 @@ func run(h):
  h.player.position=Vector3(-271.2,152.92,1209.)
  for i in 15:await h.get_tree().physics_frame
  var hot_ok=h.story.triggered.has("ep2_hot_water")
+ var parked_before=h.bike.transform
  var bath_enter=h.story.handle_interact()
  h.story.title_fx.tick_dawn(.55)
  h.story.title_fx.tick_dawn(.60)
  for i in 10:await h.get_tree().physics_frame
- var bath_active=ch2.scene_mode=="bath" and not h.stroll.chito.helmet.visible
+ await room_view(h,2)
+ var bath_active=(ch2.scene_mode=="bath" and not h.stroll.chito.helmet.visible) or (ch2.scene_mode=="film" and is_instance_valid(ch2.film) and ch2.film.player.is_playing())
+ if not preload("res://qa35.gd").new().verify(h):errs+=1
  h.story.vignette_action()
  h.story.vignette_exit()
  h.story.title_fx.tick_dawn(.55)
  h.story.title_fx.tick_dawn(.60)
- var bath_ok=hot_ok and bath_enter and bath_active and ch2.bath_done and ch2.scene_mode=="" and h.stroll.chito.helmet.visible
+ var bath_ok=h.bike.visible and hot_ok and bath_enter and bath_active and ch2.bath_done and ch2.scene_mode=="" and h.stroll.chito.helmet.visible
  # Warehouse Campfire interactive vignette -> stoke book -> rest to sunny morning!
  h.player.position=Vector3(-271.2,152.92,1255.)
  for i in 15:await h.get_tree().physics_frame
@@ -366,28 +394,39 @@ func run(h):
  h.story.title_fx.tick_dawn(.60)
  h.story.title_fx.tick_dawn(.60)
  for i in 10:await h.get_tree().physics_frame
- var camp_active=ch2.scene_mode=="camp"
+ await room_view(h,3)
+ var camp_active=ch2.scene_mode=="camp" and ch2.staged34 and ch2.diary34.visible
  h.story.vignette_action()
  var stoked_ok=ch2.camp_stoke_count==1
  h.story.vignette_exit()
  h.story.title_fx.tick_dawn(1.3)
  h.story.title_fx.tick_dawn(1.4)
- var camp_ok=camp_enter and camp_active and stoked_ok and ch2.camp_done and ch2.scene_mode=="" and h.city.air.preset==h.city.air.Weather.CLEAR
- # Shallow water Rainbow Talk (ep02_11) -> Rainbow bloom + Story Fish Pickup (ep02_12 -> bag "fish")!
+ var camp_ok=h.bike.transform.is_equal_approx(parked_before) and not ch2.staged34 and not ch2.diary34.visible and camp_enter and camp_active and stoked_ok and ch2.camp_done and ch2.scene_mode=="" and h.city.air.preset==h.city.air.Weather.CLEAR
+ # Shallow water Rainbow Talk (ep02_11) -> Rainbow bloom + Open-Sky Scenic Gaze + Story Fish Pickup (ep02_12 -> bag "fish")!
  h.story.clip_playing=false
  h.story.triggered["ep2_water_blue"]=true
  h.story.triggered["ep2_water_watch"]=true
  h.player.position=ch2.RAINBOW_SPOT_POS+Vector3(0.,.92,0.)
  for i in 20:await h.get_tree().physics_frame
  var rb_beat_ok=h.story.triggered.has("ep2_rainbow_talk") and h.story.cur_clip_key=="ep02_11" and dw.rainbow_active
+ # Advance ep02_11 past t=29.8s to verify rainbow reveal & OUTWARD open-sky (+Z) scenic camera direction!
+ h.story.clip_clock=30.5
+ if dw:
+  dw.rainbow_delay=0.
+  dw.rainbow_reveal=1.
+ for i in 120:await h.get_tree().physics_frame
+ var cam_fwd=-h.cam.global_basis.z
+ var rb_dir_ok=h.story.is_scenic() and cam_fwd.z>.75 and cam_fwd.y>.12
+ h.story.skip_scenic()
+ for i in 105:await h.get_tree().physics_frame
  h.story.clip_playing=false
  h.player.position=ch2.STORY_FISH_POS+Vector3(.6,.92,.4)
  for i in 15:await h.get_tree().physics_frame
  var fish_pick=h.story.handle_interact()
  for i in 30:await h.get_tree().physics_frame
  var fish_ok=fish_pick and ch2.fish_picked and h.story.cur_clip_key=="ep02_12" and h.bag.count_of("fish")==1
- var ep2_all_ok=ep2_wavs_ok and ep2_bliz_beat and bath_ok and camp_ok and rb_beat_ok and fish_ok
- print("STORY_EP02 ",ep2_all_ok," wavs12=",ep2_wavs_ok," bliz=",ep2_bliz_beat," bath=",bath_ok," camp=",camp_ok," rb=",rb_beat_ok," fish=",fish_ok)
+ var ep2_all_ok=ep2_wavs_ok and ep2_bliz_beat and bath_ok and camp_ok and rb_beat_ok and rb_dir_ok and fish_ok
+ print("STORY_EP02 ",ep2_all_ok," wavs12=",ep2_wavs_ok," bliz=",ep2_bliz_beat," bath=",bath_ok," camp=",camp_ok," rb=",rb_beat_ok," rb_dir=",rb_dir_ok," cam_fwd=",cam_fwd," fish=",fish_ok)
  if not ep2_all_ok:errs+=1
 
  print("STORY28 ERRORS ",errs)
