@@ -17,6 +17,7 @@ uniform vec3 mist_col=vec3(.865,.942,.962);
 uniform float cam_y=150.;
 uniform float weather_haze=0.;
 uniform float blizzard=0.;
+uniform float camp_glow=0.;
 uniform float blizzard_gust=.5;
 const vec3 L=vec3(.27,.61,.12);
 float z(vec2 uv){return textureLod(depth_map,uv,0.).r+clip.x/clip.y;}
@@ -65,24 +66,26 @@ void fragment(){
   t=mix(t,.025,ink*.89);
   c=vec3(.043+.917*t+grain);
  }else{
-  c=mix(raw,vec3(val),.21);
-  c+=vec3(.021,.032,.042)*(1.-smoothstep(.05,.45,val));
-  c+=.15*(raw-veil)+.18*max(veil-.64,vec3(.0));
+  float night_sky=night?(1.-smoothstep(clip.x/clip.y*1.008,clip.x/clip.y*1.05,d)):0.;
+  c=mix(raw,vec3(val),.21*(1.-night_sky*.82));
+  c+=vec3(.021,.032,.042)*(1.-smoothstep(.05,.45,val))*(1.-night_sky*.88);
+  c+=.15*(raw-veil)*(1.-night_sky*.45)+.18*max(veil-.64,vec3(.0));
   float world=smoothstep(2.5,8.,distance_m)*(1.-shelter);
   vec3 cold=vec3(.76,.90,1.01);
   vec3 curve=(c-.265)*1.16+.259;
   curve*=mix(cold,vec3(1.012,1.004,.95),smoothstep(.1,.71,val));
   curve+=vec3(.013,.019,.025)*(1.-smoothstep(.04,.4,val));
-  c=mix(c,curve,world*(night?.34:.85)*(1.-.7*slit));
+  c=mix(c,curve,world*(night?.34*(1.-night_sky*.85):.85)*(1.-.7*slit));
   c*=1.-cavity*.79*(.42+.58*world);
-  c+=vec3(.012,.015,.018)*smoothstep(60.,400.,distance_m);
+  c+=vec3(.012,.015,.018)*smoothstep(60.,400.,distance_m)*(1.-night_sky);
   if(night){
    vec3 glow=textureLod(scene,uv,2.).rgb;
-   c+=max(glow-.46,vec3(0.))*.37+max(veil-.38,vec3(0.))*.17;
+   c+=max(glow-mix(.46,.32,night_sky),vec3(0.))*mix(.37,.54,night_sky)+max(veil-mix(.38,.28,night_sky),vec3(0.))*mix(.17,.26,night_sky);
   }
-  c+=mid*(.005-.019*dots)-.017*hatch*(1.-smoothstep(.13,.44,b));
-  c=mix(c,vec3(.046,.059,.064),ink*.62);
-  c+=grain*.49;
+  float paper_k=1.-night_sky*.82;
+  c+=(mid*(.005-.019*dots)-.017*hatch*(1.-smoothstep(.13,.44,b)))*paper_k;
+  c=mix(c,vec3(.046,.059,.064),ink*.62*(1.-night_sky));
+  c+=grain*.49*paper_k;
   vec3 shoulder=max(c-.79,vec3(0.));
   c=c-shoulder+shoulder/(1.+shoulder*2.8);
  }
@@ -211,6 +214,11 @@ void fragment(){
   c=mix(c,frost_col,clamp(veil_k,0.,.34));
  }
  vec2 r=uv-.5;
+ if(camp_glow>.0 && !mono){
+  float pool=1.-smoothstep(.06,.68,length((uv-vec2(.50,.69))*vec2(1.35,.95)));
+  c*=mix(vec3(1.),vec3(1.13,.95,.76),camp_glow);
+  c+=vec3(.158,.061,.012)*camp_glow*pool;
+ }
  c*=mix(.88,.85,mono?0.:wash);
  ALBEDO=clamp(c*(1.-mix(.36,.085,mono?0.:wash)*dot(r,r)),vec3(.01),vec3(1.));
 }

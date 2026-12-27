@@ -1,6 +1,6 @@
 # AI B 改动与交接报告书（给 AI A / Codex）
 
-- **交付轮次**：第 32 轮（补齐层次丰富的真实环境音、半履带摩托引擎怠速/加速与履带滚动 3D 音效，并把背景音乐柔和融入环境底床；第一章闪白后 BGM 淡出时长从 5.5s 延长至 11.5s；无头 + 实机 GPU 全套 QA 全绿）
+- **交付轮次**：第 33 轮（全面重绘生动立体的动漫星空：水彩质感光影银河与暗星云尘埃裂隙、4 层无畸变实时闪烁星场与四芒星亮星、寒夜新月与月晕、缓缓流过遮掩星点的薄云、微弱寒夜气辉、常态自然流星 + 实机 GPU 截图校准零方框光晕；全套 23 项回归 + 实机 GPU 零报错）
 - **交付时间**：2026-12-26
 - **工作目录**：`C:\Users\33709\Documents\ChatGPT\comfyui\LastLight_Coop_0261\AgentB\LastLight_012`
 - **本地 Git 节点**（仅在 `AgentB\LastLight_012` 内部，未触碰父目录与 AI A 工作区）：
@@ -24,7 +24,8 @@
   - `v0.26.1-spatial-audio-v1`：第 29 轮 3D 方位音频系统、柔和脚步声、去重 BGM 与移除第一章结语版
   - `v0.26.1-studio-ost-v1`：第 30 轮 4 首末广健一郎原曲完整版 OGG 接入版
   - `v0.26.1-anime-ost-v1`：第 31 轮原片配乐节奏与单轨电影级顺序切歌重构版
-  - `v0.26.1-ambient-dawn-v1`：本轮真实风声环境底床、半履带摩托引擎/履带 3D 音效与 11.5s 拂晓超长淡出版（当前最新）
+  - `v0.26.1-ambient-dawn-v1`：第 32 轮真实风声环境底床、半履带摩托引擎/履带 3D 音效与 11.5s 拂晓超长淡出版
+  - `v0.26.1-vivid-starry-v1`：本轮水彩银河、四层闪烁星场、新月流云与自然流星实机精调版（当前最新）
 - **双人边界说明**：
   - B 职责改动：`City012/dam_water28.gd`（本轮瀑布音效升级 3D 方位发声）、`City012/art/water28.gdshader`、`City012/art/waterbed28.gdshader`、`City012/art/splash28.gdshader`、`City012/art/rainbow28.gdshader`、`City012/art/spray26.gdshader`、`City012/snow20.gd`、`City012/weather.gd`、`City012/art/snow24.gdshader`、`City012/art/flakes20.gdshader`、`City012/art/print.gdshader`、`City012/art/horizon.gdshader`、`City012/art/chalk28.gdshader`、`City012/horizon_pano.gd`、`City012/marks24.gd`、`City012/art/drift20.gdshader`
   - 跨边界 / 音频、剧情与系统模块（本轮更新 `sfx_synth.gd`、`walk18.gd`、`main.gd`、`story28.gd`、`rifle28.gd`、`audio28.gd`、`story/ch02_bath.gd`、`dam_water28.gd`、`qa28.gd`）：
@@ -37,17 +38,20 @@
 
 ---
 
-## 1. 本轮核心改动（第 32 轮 · 环境音 / 车声 / 风声底床与闪白长淡出）
+## 1. 本轮核心改动（第 33 轮 · 生动动漫星空全面升级）
 
-1. **重建自然流动的废墟风声与空间环境底床（`City012/sfx_synth.gd` + `City012/weather.gd`）**
-   - 新增 `make_ambient_wind_wav()`（6.0 秒无缝循环冷风与空旷废墟空气感，完全摒弃原先刺耳白噪底噪）。
-   - 在 `weather.gd` 中接入常驻 `ambient_wind_sfx`：室外开阔雪原/高架桥随阵风波形与骑行车速自然呼吸起伏（`-18.5 dB` ~ `-13.8 dB`）；驶入地下隧道或室内时平滑降调闷沉（`-6.8 dB`、低音调 `0.78`）变成真实的封闭混凝土空间底噪；第二集暴风雪来临时平滑交接给呼啸暴风雪音轨；对话时轻柔闪避 `-2.5 dB`。
-2. **重做真实的半履带摩托引擎与履带滚动 3D 音效（`City012/sfx_synth.gd` + `City012/main.gd`）**
-   - 淘汰原版极小声且发虚的 `res/motor.wav`，新合成 `make_kettenkrad_wav()`（温暖低沉的四冲程老式军用摩托突突脉动与排气质感）与 `make_track_clatter_wav()`（橡胶块与钢制履带压雪/压路滚动作响），双源均为 `AudioStreamPlayer3D` 分别锚定车头引擎舱与后部履带。
-   - **怠速有声、加速饱满、隧道共鸣**：驾驶静止时保持温暖轻柔的怠速突突声（`-15.5 dB`），加速时音量与音调平滑攀升至 `-6.2 dB`，进入隧道/顶棚下自动增强 `+2.6 dB` 管道回响；下车步行或进入泡澡/篝火过场时平滑熄火淡出；角色说话时轻度压低 `-3.2 dB` 不抢人声。
-3. **BGM 柔和融入背景 + 闪白后 11.5 秒超长诗意淡出（`City012/audio28.gd` + `City012/qa28.gd`）**
-   - 在风声、车声与环境音建立后，将原曲 BGM 基准响度整体微降 `1.5–2.0 dB` 并拉长淡入时间（`3.4–3.6s`），让音乐真正从环境空气里缓缓浮现，成为沉浸感十足的「背景音乐」。
-   - 第一章拂晓闪白转白天后的 BGM 淡出时长由 **`5.5s` 延长至 `11.5s`**（留白增至 `24s`），闪白散去见到晨光后，音乐还会温柔萦绕近 9 秒再慢慢消融在清晨微风中。
+1. **水彩银河、暗星云裂隙与深邃夜空层次（`City012/art/horizon.gdshader` + `City012/weather.gd`）**
+   - 将夜晚天顶与地平线深化为深靛蓝到冷银月光气辉的三段渐变（`#050b1c` → `#1c354c`），让漆黑废墟天际线与星幕层次分明。
+   - 重绘斜跨「星 空」视角的**水彩感多层银河**：采用各向同性柔和星云纹理叠出淡靛蓝外辉、银紫/暖香槟色星云团，并在中轴刻出自然蜿蜒的**暗星云尘埃裂隙**，层次通透不发荧光塑料感。
+2. **4 层无极点畸变实时闪烁星场 + 四芒星亮星（`City012/art/horizon.gdshader`）**
+   - 淘汰原先极点拉伸且每 2 分钟才闪一次的静态球面网格，改用无畸变立方体切面 3D 投影（天顶星点同样浑圆锐利）与真实时间驱动 `TIME` 大气闪烁（含轻微冷蓝↔暖金微色散闪动）。
+   - 分层铺设银河微尘星、背景密星、亮星座星，以及带**细针状四芒星芒**（`+` 十字星辉）的一等亮星；严格约束光晕与星芒衰减边界，实机 GPU 截图逐帧确认零方框裁剪。
+3. **寒夜新月、流动月光薄云、微弱气辉与常态自然流星（`City012/art/horizon.gdshader`）**
+   - 在右上方废墟高塔天际线旁添入一弯清冽的**寒夜新月**（含淡淡地球照与柔和冰蓝月晕）。
+   - 加入缓缓飘移的高空**半透明月光薄云**，飘过时自然柔化/遮掩后方星点，赋予星空真实纵深与呼吸感；地平线上缘叠加极克制的流动寒夜微光气辉。
+   - 在保留「星 空」特写编排流星雨的同时，新增**全第一章夜间常态自然流星**（每隔约 8.5 秒在天穹随机高空方位优雅划过一道流星，自然被 3D 建筑遮挡）。
+4. **夜空像素星光保护与丝滑泛光（`City012/art/print.gdshader`）**
+   - 在夜晚后处理中识别远景夜空像素，大幅减弱网点/纸纹/去饱和对细小星点的污染，同时轻度增强亮星、新月、银河与流星的柔和动漫星光泛光。
 
 ---
 
@@ -55,9 +59,9 @@
 
 | 测试项 | 关键断言 / 结果 |
 | --- | --- |
-| `--map-check --story28` | `STORY_CH1_DAWN true (fade_s=11.5 bgm_fade=0.94)`、`STORY_AUDIO_3D true (amb=true mot_db=-15.5 seq_cinema=true)`、`STORY_EP02 true`，**`STORY28 ERRORS 0`** |
-| `--map-check --story28`（实机 OpenGL GPU） | 全部 3D 引擎/履带/环境风音频节点与着色器实机运行 **0 报错**（`GPU_ERR_COUNT=0`、`STORY28 ERRORS 0`） |
-| `.\开发试玩.cmd --check` + `--climate27` | **`WALK25 ERRORS 0` / `CHECK OK`**，天气回归 0 报错 |
+| `.\开发试玩.cmd --check`（全套 23 项回归） | `WALK25`、`STORY28`、`CLIMATE27`、`ROUTE38`、`DEV44`、`EP41`、`QA36` 等全部 **0 报错 / `CHECK OK`** |
+| `--map-check --story28`（无头 + 实机 OpenGL GPU） | `STORY_STARRY true`、`STORY_CH1_DAWN true`、`STORY_EP02 true`，着色器实机编译与渲染 **`GPU_ERR_COUNT=0` / `STORY28 ERRORS 0`** |
+| 双人冲突检查（`对比双方改动.py --only-b`） | **冲突 0 项** |
 | `--map-check --path --drop15` | **`QA15 ERRORS 0`** |
 | `--map-check --path --feel20` | **`FEEL20 ERRORS 0`** |
 | `--map-check --path --ride24` | **`RIDE24 ERRORS 0`** |

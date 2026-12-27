@@ -121,7 +121,16 @@ func update(dt,p,id,lifting,progress):
  var hang=(1.-smoothstep(20.,29.,absf(p.x-1200.)))*smoothstep(362.,396.,-p.z)*(1.-smoothstep(422.,438.,-p.z))*(1.-smoothstep(14.,22.,absf(p.y-352.)))
  var falling=climate in [Weather.SNOW,Weather.BLIZZARD]
  var t=1.-exp(-dt*.52)
- var cover=1.-shelter
+ # Local shell of the tank shed. The wind still blows outside both doors.
+ var shed=0.
+ if p.y>151.4 and p.y<160.5:
+  shed=(1.-smoothstep(9.8,11.35,absf(p.z-1255.)))*(1.-smoothstep(12.,13.,absf(p.x+272.)))
+ # The boiler hall and tank shed have independent footprints and a shared roof mask.
+ var hall=0.
+ if p.y>151.34 and p.y<159.86:
+  hall=(1.-smoothstep(17.,18.58,absf(p.z-1209.)))*(1.-smoothstep(11.37,11.96,absf(p.x+272.)))
+ var enclosed=maxf(shed,hall)
+ var cover=(1.-shelter)*(1.-enclosed)
  rainfall=lerpf(rainfall,1. if climate==Weather.RAIN else 0.,t)
  wet=lerpf(wet,cover if climate==Weather.RAIN else 0.,t)
  frost=lerpf(frost,1. if falling else 0.,t*.67)
@@ -132,7 +141,7 @@ func update(dt,p,id,lifting,progress):
  if interior:
   wet=0.
  show(rain,p,wet*cover,true)
- var roofed=interior or lifting or (id in [3,6,8,9] and shelter>.5) or (district in ["duct","pipe","gallery","tube","dawn","railcut"] and shelter>.5)
+ var roofed=interior or enclosed>.5 or lifting or (id in [3,6,8,9] and shelter>.5) or (district in ["duct","pipe","gallery","tube","dawn","railcut"] and shelter>.5)
  var snow_deck=(district in ["snow","grave","flurry","last","boards"] or id in [11,12,13]) and not roofed
  snow.update(h,self,p,dt,falling,roofed,snow_deck)
  h.audio.rain.volume_db=linear_to_db(maxf(.0001,wet*.33+(.19 if climate==Weather.RAIN and shelter>0 else 0.)))
@@ -156,7 +165,7 @@ func update(dt,p,id,lifting,progress):
   var want_wind=blizzard>.015 and h.state=="play" and not interior
   if want_wind:
    if not blizzard_sfx.playing:blizzard_sfx.play()
-   var shelt_db=-10.5*shelter
+   var shelt_db=-10.5*maxf(shelter,enclosed)
    var duck_db=-4.0 if (h.story and h.story.clip_playing) else 0.
    var base_w=lerpf(-17.5,-9.0,gust_wave)
    blizzard_sfx.volume_db=lerpf(-55.,base_w+shelt_db+duck_db,smoothstep(0.,.65,blizzard))
@@ -188,8 +197,8 @@ func update(dt,p,id,lifting,progress):
  sky.set_shader_parameter("cam_y",h.cam.global_position.y)
  sky.set_shader_parameter("cam_pos",h.cam.global_position)
  sky.set_shader_parameter("wind",fmod(clock,16000.)*.0013)
- sky.set_shader_parameter("high",tint("445967","57283f","0b1428").lerp(Color("7e939a"),haze*.55))
- sky.set_shader_parameter("low",tint("bec9c6","e67c58","273e4e").lerp(Color("adbcc4"),haze*.78))
+ sky.set_shader_parameter("high",tint("445967","57283f","050b1c").lerp(Color("7e939a"),haze*.55))
+ sky.set_shader_parameter("low",tint("bec9c6","e67c58","1c354c").lerp(Color("adbcc4"),haze*.78))
  h.env.fog_sky_affect=0.
  h.sun.look_at(h.sun.global_position-(dir if sun_angle>0 else Vector3(dir.x,-dir.y,dir.z)),Vector3.UP)
  h.sun.light_energy=lerpf(.56,.86,amber)*(1.-.72*night)*(1.-haze*.69)
@@ -220,8 +229,21 @@ func update(dt,p,id,lifting,progress):
   h.sun.light_energy*=1.-.52*whiteout
   var bliz_amb=tint("5d7182","685662","3b4c5e")
   h.env.ambient_light_color=h.env.ambient_light_color.lerp(bliz_amb,whiteout*.85)
- h.style.screen.set_shader_parameter("blizzard",blizzard*(1.-shelter*.68) if not interior else 0.)
+ h.style.screen.set_shader_parameter("blizzard",blizzard*(1.-shelter*.68)*(1.-enclosed) if not interior else 0.)
  h.style.screen.set_shader_parameter("blizzard_gust",gust_wave)
+ if hall>0.:
+  h.sun.light_energy*=1.-.91*hall
+  h.env.ambient_light_color=h.env.ambient_light_color.lerp(Color("354253"),hall*.95)
+  h.env.fog_density=lerpf(h.env.fog_density,.009,hall)
+  h.env.fog_light_color=h.env.fog_light_color.lerp(Color("29323b"),hall)
+ var hearth=0.
+ if shed>0.:
+  hearth=shed*(1.-smoothstep(2.,6.4,p.distance_to(Vector3(-269,152.6,1255))))*(.89+.05*sin(clock*5.2)+.04*cos(clock*9.4))
+  h.sun.light_energy*=1.-.96*shed
+  h.env.ambient_light_color=h.env.ambient_light_color.lerp(Color("34323a"),shed)
+  h.env.fog_density=lerpf(h.env.fog_density,.005,shed)
+  h.env.fog_light_color=h.env.fog_light_color.lerp(Color("221e22"),shed)
+ h.style.screen.set_shader_parameter("camp_glow",hearth)
  if interior:
   h.sun.light_energy=.06
   h.env.ambient_light_color=Color("334150")
@@ -230,7 +252,7 @@ func update(dt,p,id,lifting,progress):
   h.style.screen.set_shader_parameter("night",true)
  # Direct skylight fades smoothly in weather and under low ceilings.
  var covered=shelter if district in ["duct","pipe","railcut","gallery","tube","dawn","truss","hangar"] else 0.
- cover26=lerpf(cover26,maxf(covered,hang),1.-exp(-3.8*dt))
+ cover26=lerpf(cover26,maxf(covered,maxf(enclosed,hang)),1.-exp(-3.8*dt))
  var noon=(1.-night)*(1.-amber)*smoothstep(.18,.65,sun_angle)
  var open_day=noon*(1.-smoothstep(.025,.87,maxf(mist,maxf(rainfall,frost))))*(1.-cover26)
  wash=lerpf(wash,open_day,1.-exp(-dt*2.6)) if not interior else 0.
