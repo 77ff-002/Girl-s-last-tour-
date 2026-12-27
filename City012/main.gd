@@ -1,4 +1,7 @@
 extends Node3D
+const Mode=preload("res://play_mode40.gd")
+var dev=preload("res://developer44.gd").new()
+var camera_director=preload("res://camera40.gd").new()
 const WORLD=preload("res://world.gd")
 const BIKE=preload("res://kit17.gd")
 const UiChalk=preload("res://ui_chalk28.gd")
@@ -6,14 +9,14 @@ const NOTES=["熄掉车灯，才发现头顶还有星星。","水声很响。坐
 const TRIPS=[
  ["机房尽头的星空",0,0,.12,"沿着管线走，看到夜空时留意下方的断桥。"],
  ["雪下的阵地",3,1,.34,"在积雪里绕开残骸，往南拐进发电所。"],
- ["断崖与联络塔",6,2,.04,"从倒楼爬过裂谷，在塔脚停车按 F。"],
+ ["断崖与联络塔",6,2,.04,"穿过楼间街口，沿沟岸前进。等楼倒下，再转上外墙驶向联络塔。"],
  ["背街里的小像",8,3,.49,"绕过高墙，在小像旁寻找莲池的入口。"],
  ["屋檐下听雨",12,4,.65,"从斜梁底下穿过去，进雨棚按 F 听《雨滴之歌》。"],
  ["立柱之间",14,5,.14,"穿过立柱原野，找到旧机场的岔口。"],
  ["管线与面粉",16,6,.82,"沿输送管找到圆形隧道，出洞后转进工厂。"],
  ["墓墙与螺旋井",20,7,.23,"穿过墓墙，沿着弯道绕井壁向上。"],
  ["最后一条鱼",22,8,.81,"沿水管和检修桥前进，尽头是水族馆。"],
- ["层间的一线红光",29,10,.83,"驶过弯道，光在车身右侧。按住 X 转头，松开回正。"],
+ ["层间的一线红光",29,10,.90,"穿过机房，驶上平台停稳。按 F 上升，出梯后直行。"],
  ["齿轮与白色板阵",32,11,.13,"绕开齿轮，开进风里的白色板阵。"],
  ["雪原潜艇",36,12,0.,"沿街直行，左侧潜艇有一架黄梯。停车后按 E 下车。"]]
 var SAVE="user://preferences11.json"
@@ -161,19 +164,20 @@ func _ready():
  for k in ["bells","rain","motor","tracks","wind","snap","step"]:
   var a=AudioStreamPlayer3D.new() if k in ["motor","tracks"] else AudioStreamPlayer.new()
   if k=="motor":
-   a.stream=SfxBoot.make_kettenkrad_wav()
-   a.unit_size=8.5
-   a.max_distance=55.
-   a.max_db=0.
-   a.panning_strength=1.35
-   a.attenuation_filter_cutoff_hz=4800.
+   var real_ket=SfxBoot.load_wav_loop("res://bgm/sfx_kettenkrad.wav")
+   a.stream=real_ket if real_ket else SfxBoot.make_kettenkrad_wav()
+   a.unit_size=6.0
+   a.max_distance=46.
+   a.max_db=-4.
+   a.panning_strength=1.3
+   a.attenuation_filter_cutoff_hz=4200.
   elif k=="tracks":
    a.stream=SfxBoot.make_track_clatter_wav()
-   a.unit_size=7.5
-   a.max_distance=46.
-   a.max_db=0.
-   a.panning_strength=1.35
-   a.attenuation_filter_cutoff_hz=5200.
+   a.unit_size=5.5
+   a.max_distance=40.
+   a.max_db=-10.
+   a.panning_strength=1.3
+   a.attenuation_filter_cutoff_hz=4800.
   elif k=="step":
    a.stream=SfxBoot.make_footstep_wav(0,false)
    a.volume_db=-20.
@@ -184,9 +188,10 @@ func _ready():
    a.stream.loop_end=int(a.stream.get_length()*a.stream.mix_rate)
   add_child(a)
   audio[k]=a
+ # Keep ALL audio players strictly stopped & silent on the Title Screen (prevents 3D distance-0 boost noise!).
  for k in ["bells","rain","motor","tracks","wind"]:
   audio[k].volume_db=-80
-  if not silent_test:audio[k].play()
+  audio[k].stop()
  # Legacy synth bells disabled in favor of original anime BGM (audio28.gd).
  audio.bells.volume_db=-80
  AudioServer.set_bus_mute(0,muted)
@@ -201,15 +206,16 @@ func save_game():
  if f:f.store_string(JSON.stringify({"mute":muted,"mono":monochrome}))
 
 func unload_world():
+ camera_director.reset()
  if is_instance_valid(concert):concert.finish()
  if stroll:
   stroll.stop()
   stroll=null
  journey=null
+ if story:story.dispose()
  story=null
  bag=null
- if city and city.fade and city.fade.is_valid():city.fade.kill()
- if city:city.trip.c=null
+ if city:city.dispose()
  city=null
  style.screen.set_shader_parameter("slit",0.)
  style.sky_mat.set_shader_parameter("slit",0.)
@@ -218,6 +224,7 @@ func unload_world():
  style.screen.set_shader_parameter("wash",0.)
  style.screen.set_shader_parameter("basin",0.)
  style.screen.set_shader_parameter("blizzard",0.)
+ style.screen.set_shader_parameter("camp_glow",0.)
  style.sky_mat.set_shader_parameter("sun_dir",Vector3(1,.032,0))
  style.sky_mat.set_shader_parameter("dusk",0.)
  flying=false
@@ -230,8 +237,10 @@ func unload_world():
  if world:
   world.free()
   world=null
- audio.rain.volume_db=-80
- audio.wind.volume_db=-80
+ for k in ["rain","wind","motor","tracks","bells"]:
+  if audio.has(k):
+   audio[k].volume_db=-80
+   audio[k].stop()
 
 func load_city():
  unload_world()
@@ -300,6 +309,10 @@ func reset():
 
 func home():
  state="title"
+ for k in ["rain","wind","motor","tracks","bells"]:
+  if audio.has(k):
+   audio[k].volume_db=-80
+   audio[k].stop()
  Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
  light.visible=false
  clean()
@@ -400,6 +413,12 @@ func say(s,t=2.4):
  message=s
  timer=t
 
+func menu_bag():
+ if not city or not Mode.can_move(self):return
+ field()
+ if journey:journey.open_bag()
+ elif bag:bag.open()
+
 func menu():
  state="menu"
  Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
@@ -407,14 +426,17 @@ func menu():
  panel(0,0,1440,810,Color(.015,.043,.06,.84))
  txt("暂停菜单",515,54,44)
  button("回到地图",510,136,420,field,true)
- button("行囊背包    N",510,204,420,func():if bag:state="play";bag.open())
+ if not city or Mode.can_move(self):
+  button("行囊背包    N",510,204,420,menu_bag)
  button("快捷传送选点",510,272,420,day_trips)
- button("打开路线图    Tab",510,340,420,atlas)
- button("回到记录点    R",510,408,420,func():if flying:cancel_flight();reset();if city:city.sync(checkpoint);field())
+ if city and Mode.can_move(self):
+  button("打开路线图    Tab",510,340,420,atlas)
+  button("开发者模式    F2",964,340,288,dev.open.bind(self))
+  button("回到记录点    R",510,408,420,func():if flying:cancel_flight();reset();if city:city.sync(checkpoint);field())
  button("恢复声音" if muted else "静音",510,476,420,func():toggle_audio();menu())
  button("返回标题",510,544,420,func():if city:city.persist();unload_world();home())
  button("保存并退出",510,612,420,leave)
- txt("Z 引路   ·   N 背包   ·   F 交互/取枪   ·   Q/右键 瞄准   ·   R 换弹   ·   E 上下车   ·   F3/F4 坐标   ·   G 飞行",140,722,17,GOLD,1160)
+ txt("Z 剧情引路   ·   I 地图指引   ·   N 背包   ·   F 交互/取枪   ·   Q/右键 瞄准   ·   R 换弹   ·   E 上下车   ·   F3/F4 坐标   ·   G 飞行",140,722,17,GOLD,1160)
 
 func toggle_audio():
  muted=not muted
@@ -443,6 +465,7 @@ func snap(_record=false):
  say("已保存截图　·　J 翻看")
 
 func use_car():
+ if city and not Mode.can_move(self):return
  if not bike or not city:
   say("这里适合步行")
   return
@@ -478,7 +501,7 @@ func take_seat():
  look=0.
 
 func toggle_flight():
- if not bike or not city or city.lifting or city.trip.climb!="":return
+ if not bike or not city or Mode.current(self) not in [Mode.DRIVE,Mode.WALK,Mode.FLIGHT,Mode.BOARD]:return
  if flying:
   if landing_frames==0:
    fly_velocity=Vector3.ZERO
@@ -518,10 +541,7 @@ func flight_pose(dt):
  bike.rotation=Vector3(fly_tilt,fly_yaw+PI,fly_bank)
  if not Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT):
   orbit=lerp_angle(orbit,0.,1.-exp(-dt*9.))
- cam.rotation=Vector3(fly_pitch,fly_yaw+orbit,0.)
- var pivot=bike.position+Vector3.UP*1.28
- cam.position=pivot+cam.basis.z*(6.35+minf(fly_velocity.length()*.012,2.25))
- cam.fov=65.-zoom
+ camera_director.flight(self)
  light.visible=lamp
  light.light_energy=9.
  light.position=bike.position+Vector3.UP*.96-player.basis.z*1.6
@@ -597,8 +617,12 @@ func fly_step(dt):
  flight_pose(dt)
 
 func _input(e):
+ if city and dev.handle(self,e):
+  get_viewport().set_input_as_handled()
+  return
  if state!="play" or not city:return
- if city.trip.climb!="":return
+ var owner_mode=Mode.current(self)
+ if owner_mode==Mode.LADDER or owner_mode==Mode.BOARD or Mode.story_controls(owner_mode):return
  if e is InputEventMouseButton:
   if e.button_index==MOUSE_BUTTON_RIGHT and not flying and not driving and story:
    story.set_hold_aim(e.pressed)
@@ -608,10 +632,9 @@ func _input(e):
      story.fire()
     else:
      Input.mouse_mode=Input.MOUSE_MODE_CAPTURED
-   if e.button_index==MOUSE_BUTTON_WHEEL_UP:zoom=min(zoom+5,43)
-   if e.button_index==MOUSE_BUTTON_WHEEL_DOWN:zoom=max(0,zoom-5)
+   if e.button_index==MOUSE_BUTTON_WHEEL_UP:zoom=minf(zoom+5.,38.)
+   if e.button_index==MOUSE_BUTTON_WHEEL_DOWN:zoom=maxf(-14.,zoom-5.)
  if e is InputEventMouseMotion:
-  if story and (story.is_scenic() or story.is_in_vignette()):return
   var aim_s=lerpf(1.,.44,story.aim_blend) if story else 1.
   var sens=.00245*(1.-zoom*.013)*aim_s
   var m=e.screen_relative*sens
@@ -627,6 +650,7 @@ func _input(e):
    pitch=clampf(pitch-m.y,-1.49,1.49)
 
 func _unhandled_input(e):
+ if state in ["survey44","dev44"]:return
  if state=="capture":return
  if e is InputEventKey and e.pressed and not e.echo:
   var k=e.keycode
@@ -643,6 +667,9 @@ func _unhandled_input(e):
    return
   if city and state in ["play","atlas"] and k==KEY_F4:
    bearing.copy(self)
+   return
+  if city and state=="play" and k==KEY_F6 and city.breach.joined:
+   city.breach.guest.cue(city.breach.guest.next)
    return
   if city and state=="play" and k==KEY_F3:
    bearing.enabled=not bearing.enabled
@@ -683,22 +710,14 @@ func _unhandled_input(e):
    elif state=="play":menu()
    return
   if state!="play" or not city:return
-  if story and story.is_scenic():
-   if k==KEY_SPACE:story.skip_scenic()
-   return
-  if story and story.is_in_vignette():
-   if k==KEY_F:story.vignette_action()
-   elif k in [KEY_SPACE,KEY_E]:story.vignette_exit()
-   return
-  if stroll and stroll.active and stroll.mounting.boarding and k not in [KEY_H,KEY_C,KEY_G,KEY_R,KEY_L]:return
-  if city.pilot.active and k in [KEY_W,KEY_A,KEY_S,KEY_D,KEY_CTRL,KEY_E,KEY_F,KEY_R,KEY_G] and not city.lifting:
+  if Mode.consume(self,k):return
+  if city.pilot.active and k in [KEY_W,KEY_A,KEY_S,KEY_D,KEY_CTRL,KEY_E,KEY_F,KEY_R,KEY_G]:
    city.pilot.stop(self,"已切换为手动驾驶")
-  if city.trip.climb!="" and k!=KEY_H:return
   if air_time>.1 and k==KEY_F and not flying:return
   if k==KEY_N and bag and not journey:
    bag.open()
    return
-  if k in [KEY_Z,KEY_I] and story:
+  if k==KEY_Z and story:
    story.trigger_route_guide()
    return
   if k==KEY_F and story and story.handle_interact():return
@@ -711,7 +730,6 @@ func _unhandled_input(e):
   if k==KEY_T and story:story.manual_sky_override=true
   if city.handle(k):return
   if k not in [KEY_H,KEY_C,KEY_L,KEY_K,KEY_Q,KEY_E,KEY_SPACE]:return
-  if city.lifting and k not in [KEY_H,KEY_C]:return
   match k:
    KEY_H:hud=not hud;ui.visible=hud;return
    KEY_C:snap(false);return
@@ -747,28 +765,34 @@ func _unhandled_input(e):
    KEY_E:use_car()
 
 func _physics_process(dt):
+ if state=="survey44":
+  dev.move_camera(self,dt)
+  return
  if state!="play" or not city:return
  elapsed+=dt
  world.tick(elapsed)
  city.tick(dt)
  if riders:riders.ride.update(self,dt)
- if stroll and stroll.active and stroll.mounting.boarding:
+ var mode=Mode.current(self)
+ if mode==Mode.BOARD:
   stroll.mounting.board_tick(stroll,dt)
   return
  if stroll and stroll.active and city.climb_frame:stroll.ladder()
- if flying or city.lifting or city.trip.climb!="" or city.climb_frame:return
+ if mode in [Mode.FLIGHT,Mode.TOWER,Mode.LADDER]:return
  var old_speed=speed
  var starting_heading=player.rotation.y
  var throttle=float(Input.is_key_pressed(KEY_W))-float(Input.is_key_pressed(KEY_S))
  var steering=float(Input.is_key_pressed(KEY_A))-float(Input.is_key_pressed(KEY_D))
  var fast=Input.is_key_pressed(KEY_SHIFT)
- var in_scenic=story!=null and (story.is_scenic() or story.is_in_vignette())
+ var in_scenic=Mode.story_controls(mode)
  if in_scenic:
   throttle=0.
   steering=0.
   fast=false
  var dir=Vector3.ZERO
- if driving and gear:
+ if mode==Mode.CARRIER:
+  pass # The carrier owns the vehicle pose. Keep the normal free camera.
+ elif driving and gear:
   # Real 240 Hz 6-DOF Rigid-Body + 7-Point Raycast Suspension Kettenkrad!
   var braking=Input.is_key_pressed(KEY_CTRL) or in_scenic
   var manual=braking or throttle!=0. or steering!=0.
@@ -779,9 +803,7 @@ func _physics_process(dt):
    # Autopilot controls speed & heading smoothly; sync any yaw adjustment onto the rigid body.
    var pre_yaw=player.rotation.y
    city.pilot.update(city,dt)
-   var ap_dyaw=angle_difference(pre_yaw,player.rotation.y)
-   if absf(ap_dyaw)>.0001:
-    gear.ori=(Quaternion(Vector3.UP,ap_dyaw)*gear.ori).normalized()
+   gear.follow_yaw(pre_yaw,player.rotation.y)
   if city.pilot.braking:
    braking=true
    if absf(speed)<.01:city.pilot.braking=false
@@ -824,6 +846,9 @@ func _physics_process(dt):
    if story and story.is_aiming():dir*=.45
   else:
    dir=(-player.basis.z*throttle-player.basis.x*steering).normalized()*(7. if fast else 3.7)
+  if city.breach.hold and not city.breach.fallen:
+   if player.position.z<978.:dir.z=maxf(0.,dir.z)
+   if player.position.x< -801.:dir.x=maxf(0.,dir.x)
   var airborne=air_time>0.
   var vy=player.velocity.y if airborne else 0.
   jump_buffer=maxf(0.,jump_buffer-dt)
@@ -862,6 +887,18 @@ func _physics_process(dt):
    reset()
    return
   if journey:journey.update(dt,(player.position-before).slide(Vector3.UP).length())
+ camera_director.base(self,dt,mode)
+ var bliz_b=city.air.blizzard if (city and city.air and "blizzard" in city.air) else 0.
+ light.light_energy=(9.+bliz_b*4.5) if driving else (2.5+bliz_b*1.2)
+ light.spot_range=38.+bliz_b*12.
+ light.visible=lamp
+ light.position=(player.position+Vector3.UP*.53-player.basis.z*1.55) if driving else player.position+Vector3.UP*.67-player.basis.z*.24
+ light.rotation=Vector3(-.25+(grade if driving else 0.),player.rotation.y,0)
+ if story:
+  story.update(dt)
+ camera_director.finish(self,dt)
+
+func follow_camera(dt):
  var glimpse=slot_weight(player.position) if driving and not flying and detail_view==0 else 0.
  var focus=glimpse>0. and Input.is_key_pressed(KEY_X)
  var glance_goal=1. if focus else 0.
@@ -872,7 +909,7 @@ func _physics_process(dt):
   yaw=lerp_angle(yaw,-PI*.5,side_look)
  var pivot=player.position+Vector3.UP*(.92 if driving else .67)
  cam.rotation=Vector3(pitch,yaw,0)
- cam.fov=65.-zoom
+ cam.fov=clampf(65.-zoom,27.,74.)
  if driving:
   cam.rotation.x=clampf(pitch+grade*.78*cos(look),-1.42,1.32)
   drop_pitch=lerpf(drop_pitch,smoothstep(.22,1.5,air_time),1.-exp(-dt*5.6))
@@ -906,21 +943,13 @@ func _physics_process(dt):
    cam.position=obstacle.position-cam.basis.z*.19 if obstacle else end
  elif stroll and stroll.active:stroll.update(dt)
  else:cam.position=pivot
- var bliz_b=city.air.blizzard if (city and city.air and "blizzard" in city.air) else 0.
- light.light_energy=(9.+bliz_b*4.5) if driving else (2.5+bliz_b*1.2)
- light.spot_range=38.+bliz_b*12.
- light.visible=lamp
- light.position=(player.position+Vector3.UP*.53-player.basis.z*1.55) if driving else pivot-player.basis.z*.24
- light.rotation=Vector3(-.25+(grade if driving else 0.),player.rotation.y,0)
- if story:
-  story.update(dt)
-  story.apply_camera(dt)
 
 func _process(dt):
  if state=="concert":
   concert.update(dt)
   return
  if riders and city:
+  if city.breach.joined:city.breach.guest.align_body(bike)
   riders.animate(elapsed,driving,speed,rudder,self)
   if driving and not flying:
    var gl=slot_weight(player.position)
@@ -932,22 +961,31 @@ func _process(dt):
      head.rotation.x+=gl*.075
      riders.pose(j,elapsed,rudder)
  flash.color.a=move_toward(flash.color.a,0.,dt*3.)
- # Authentic spatialized Kettenkrad engine (warm idle purr + throttle rise + tunnel resonance) & half-track roll.
+ # Authentic original anime Kettenkrad 3D engine sound (strictly silent & stopped outside active play!).
  var spd_m=absf(speed)
- var eng_active=driving and state=="play" and not flying and (not story or not story.is_in_vignette())
+ var eng_active=bike!=null and driving and state=="play" and not flying and (not story or not story.is_in_vignette())
  var in_tunnel_echo=city!=null and city.air!=null and city.air.shelter>.5
- var voice_eng_duck=-3.2 if (story and story.clip_playing) else 0.
+ var voice_eng_duck=-3.5 if (story and story.clip_playing) else 0.
  var throttle_u=clampf(spd_m/12.5,0.,1.)
  if bike and audio.motor is AudioStreamPlayer3D:
   audio.motor.global_position=bike.global_position+bike.global_basis.z*.35+Vector3.UP*.48
- if bike and audio.tracks is AudioStreamPlayer3D:
-  audio.tracks.global_position=bike.global_position-bike.global_basis.z*.55+Vector3.UP*.25
- var goal_mot_db=(lerpf(-15.5,-6.2,pow(throttle_u,.75))+(2.6 if in_tunnel_echo else 0.)+voice_eng_duck) if eng_active else -80.
- var goal_trk_db=(lerpf(-25.5,-11.5,throttle_u)+(1.8 if in_tunnel_echo else 0.)+voice_eng_duck) if (eng_active and spd_m>.35) else -80.
- audio.motor.volume_db=lerpf(audio.motor.volume_db,goal_mot_db,1.-exp(-dt*(5.5 if eng_active else 3.8)))
- audio.motor.pitch_scale=lerpf(audio.motor.pitch_scale,.72+throttle_u*.66+(.04 if in_tunnel_echo else 0.),1.-exp(-dt*4.5))
- audio.tracks.volume_db=lerpf(audio.tracks.volume_db,goal_trk_db,1.-exp(-dt*5.5))
- audio.tracks.pitch_scale=lerpf(audio.tracks.pitch_scale,.74+throttle_u*.58,1.-exp(-dt*5.0))
+ if eng_active:
+  if not silent_test and not audio.motor.playing:
+   audio.motor.volume_db=-45.
+   audio.motor.play()
+  var goal_mot_db=lerpf(-17.0,-8.2,pow(throttle_u,.72))+(2.2 if in_tunnel_echo else 0.)+voice_eng_duck
+  audio.motor.volume_db=lerpf(audio.motor.volume_db,goal_mot_db,1.-exp(-dt*5.0))
+  audio.motor.pitch_scale=lerpf(audio.motor.pitch_scale,.76+throttle_u*.48+(.03 if in_tunnel_echo else 0.),1.-exp(-dt*4.2))
+ else:
+  if state!="play":
+   audio.motor.volume_db=-80.
+   if audio.motor.playing:audio.motor.stop()
+  else:
+   audio.motor.volume_db=lerpf(audio.motor.volume_db,-80.,1.-exp(-dt*4.5))
+   if audio.motor.volume_db<=-68. and audio.motor.playing:audio.motor.stop()
+ # Keep legacy synthetic tracks player strictly stopped (genuine anime Kettenkrad WAV includes natural track cadence).
+ audio.tracks.volume_db=-80.
+ if audio.tracks.playing:audio.tracks.stop()
  style.screen.set_shader_parameter("sun_radius",0.)
  if state!="play" or not city:return
  timer-=dt
@@ -1035,7 +1073,7 @@ func start_concert():
  add_child(concert)
  concert.begin(self)
 
-func city_start(fresh=false,short_trip=false,selection=11,trek=false):
+func city_start(fresh=false,short_trip=false,selection=11,trek=false,snapshot={}):
  state="play"
  hud=true
  load_city()
@@ -1045,10 +1083,11 @@ func city_start(fresh=false,short_trip=false,selection=11,trek=false):
   journey=preload("res://journey19.gd").new()
   journey.setup(self)
  city.trip.short_trip=short_trip
- city.depart(fresh,TRIPS[selection] if short_trip else [])
+ city.depart(fresh,TRIPS[selection] if short_trip else [],snapshot)
  field()
- if short_trip and selection==9:
-  city.air.preview_sunset()
+ if short_trip and snapshot.is_empty() and selection==2 and story:story.manual_sky_override=true
+ if short_trip and snapshot.is_empty() and selection in [2,9]:
+  city.air.set_light(0)
  elif story:
   story.apply_chapter_sky(true)
 
@@ -1084,6 +1123,15 @@ func blizzard_demo():
  say("第二集试玩 · 穿越暴风雪前往第 72 地上发电所（按 Z 粉笔引路）",4.5)
 
 func package_check():
+ if "--dev44" in OS.get_cmdline_user_args():
+  await preload("res://qa44.gd").new().run(self)
+  return
+ if "--ep41" in OS.get_cmdline_user_args():
+  await preload("res://qa41.gd").new().run(self)
+  return
+ if "--audit40" in OS.get_cmdline_user_args():
+  await preload("res://qa40.gd").new().run(self)
+  return
  if "--story28" in OS.get_cmdline_user_args():
   await preload("res://qa28.gd").new().run(self)
   return

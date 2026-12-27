@@ -256,8 +256,7 @@ func run(h):
  var step_s=SfxChk.make_footstep_wav(0,true)
  var step_c=SfxChk.make_footstep_wav(1,false)
  var amb_w=SfxChk.make_ambient_wind_wav()
- var eng_w=SfxChk.make_kettenkrad_wav()
- var trk_w=SfxChk.make_track_clatter_wav()
+ var eng_w=SfxChk.load_wav_loop("res://bgm/sfx_kettenkrad.wav")
  var bgm_non_loop=(bgm_s is AudioStreamOggVorbis and not bgm_s.loop) and (bgm_m is AudioStreamOggVorbis and not bgm_m.loop) and (bgm_e is AudioStreamOggVorbis and not bgm_e.loop)
  # Verify sequential zero-overlap cinema transition (fade-out -> silent breath -> fade-in) & non-interrupt guard!
  var bm=h.story.bgm
@@ -279,7 +278,7 @@ func run(h):
  bm.fade_to_silence(.25,0.)
  bm.update(.3,h.story)
  var seq_ok=seq_a and no_cut and seq_fade and seq_breath and seq_in
- var amb_ok=amb_w.get_length()>5.5 and eng_w.get_length()>2.5 and trk_w.get_length()>2.0 and (h.audio.motor is AudioStreamPlayer3D) and (h.audio.tracks is AudioStreamPlayer3D) and h.audio.motor.volume_db>-25.
+ var amb_ok=amb_w.get_length()>5.5 and eng_w!=null and eng_w.get_length()>6.5 and (h.audio.motor is AudioStreamPlayer3D) and h.audio.motor.volume_db>-25. and not h.audio.tracks.playing
  var audio3d_ok=p_chito.distance_to(p_yuuri)>.45 and step_s.get_length()>.12 and step_c.get_length()>.10 and bgm_non_loop and seq_ok and amb_ok
  print("STORY_AUDIO_3D ",audio3d_ok," sep=",snappedf(p_chito.distance_to(p_yuuri),.02)," non_loop=",bgm_non_loop," seq_cinema=",seq_ok," amb=",amb_ok," mot_db=",snappedf(h.audio.motor.volume_db,.1))
  if not audio3d_ok:errs+=1

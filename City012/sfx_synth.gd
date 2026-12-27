@@ -528,3 +528,41 @@ static func make_track_clatter_wav()->AudioStreamWAV:
  s.loop_begin=0
  s.loop_end=n
  return s
+
+static func load_wav_loop(path:String)->AudioStreamWAV:
+ # Load a raw packed 16-bit PCM WAV (e.g. genuine anime Kettenkrad engine loop) with seamless LOOP_FORWARD.
+ var f=FileAccess.open(path,FileAccess.READ)
+ if not f:return null
+ var buf=f.get_buffer(f.get_length())
+ if buf.size()<44:return null
+ if buf.slice(0,4).get_string_from_ascii()!="RIFF" or buf.slice(8,12).get_string_from_ascii()!="WAVE":
+  return null
+ var pos=12
+ var channels=1
+ var rate=22050
+ var bits=16
+ var pcm=PackedByteArray()
+ while pos+8<=buf.size():
+  var cid=buf.slice(pos,pos+4).get_string_from_ascii()
+  var csz=buf.decode_u32(pos+4)
+  var dstart=pos+8
+  var dend=mini(dstart+csz,buf.size())
+  if cid=="fmt " and dend-dstart>=16:
+   channels=buf.decode_u16(dstart+2)
+   rate=buf.decode_u32(dstart+4)
+   bits=buf.decode_u16(dstart+14)
+  elif cid=="data":
+   pcm=buf.slice(dstart,dend)
+   break
+  pos=dstart+csz+(csz&1)
+ if pcm.is_empty():return null
+ var wav=AudioStreamWAV.new()
+ wav.format=AudioStreamWAV.FORMAT_16_BITS if bits==16 else AudioStreamWAV.FORMAT_8_BITS
+ wav.mix_rate=rate
+ wav.stereo=channels>=2
+ wav.data=pcm
+ var frame_bytes=maxi(1,(bits/8)*channels)
+ wav.loop_mode=AudioStreamWAV.LOOP_FORWARD
+ wav.loop_begin=0
+ wav.loop_end=int(pcm.size()/frame_bytes)
+ return wav

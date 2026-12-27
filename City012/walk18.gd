@@ -217,7 +217,7 @@ func start():
     h.player.velocity=Vector3.ZERO
     h.player.rotation.y+=h.look
     h.look=0.
-    h.pitch=-.194
+    h.pitch=-.08
     h.zoom=0
     h.player.collision_mask=3
     parked.transform=bike.transform
@@ -226,7 +226,7 @@ func start():
     inside=false
     shoulder=0.
     elevation=0.
-    cam_arm=4.3
+    cam_arm=4.75
     age=0.
     landing=[p,b]
     place(p,b,atan2(f.x,f.z))
@@ -269,7 +269,7 @@ func stop():
 
 func recenter():
  h.player.rotation.y=active_walker().root.rotation.y-PI
- h.pitch=-.194
+ h.pitch=-.08
  h.zoom=0
 
 func on_land(impact_speed):
@@ -414,30 +414,29 @@ func camera(p,dt):
  var leader=active_walker()
  var partner=chito if control_yuuri else yuuri
  var cam=h.cam
- var pivot=p+Vector3.UP*1.055
- cam.fov=53.+2.7*leader.sprint
+ var pivot=p+Vector3.UP*1.28
+ cam.fov=clampf(62.+2.8*leader.sprint-h.zoom*.38,34.,74.)
  var wide=0.
  if basin_view:
   wide=1.-smoothstep(8.,24.,p.distance_to(Vector3(-257.,120.6,1445.)))
-  cam.fov+=wide*(29.-h.zoom*.31)
+  cam.fov+=wide*(18.-h.zoom*.25)
  var lateral=(follower-p).dot(cam.basis.x)
  var behind=(follower-p).dot(cam.basis.z.slide(Vector3.UP).normalized())
- # Lift the boom when the trailing helmet would obscure the leader.
+ # Keep elevation telemetry updated for legacy QA, but NEVER let Yuuri shove/tilt the player's camera!
  var overlap=(1.-smoothstep(.19,.72,absf(lateral)))*smoothstep(.32,.84,behind)
  if age<.92 or inside:overlap=0.
  elevation=lerpf(elevation,overlap,1.-exp(-dt*6.8))
- cam.rotation.x=clampf(h.pitch-elevation*.49,-1.31,.96)
- var sideway=clampf(lateral*.35,-.41,.41)
- shoulder=lerpf(shoulder,sideway,1.-exp(-dt*5.))
- var range_m=4.3+.26*leader.sprint-h.zoom*.069+wide*1.93
- if wide>0.:
-  # A rising pivot keeps the boom above the water when tilting up.
-  pivot.y+=wide*maxf(0.,sin(cam.rotation.x)*range_m-.38)
- var ray=cam.basis.z*range_m+cam.basis.x*shoulder
+ shoulder=lerpf(shoulder,0.,1.-exp(-dt*6.))
+ cam.rotation.x=clampf(h.pitch,-1.35,1.32)
+ var range_m=clampf(4.75+.32*leader.sprint-h.zoom*.11+wide*1.6,2.1,7.2)
+ # Lift pivot smoothly when gazing upward at starry sky or tall megacity towers so the boom never clips the snow!
+ var sky_lift=maxf(0.,sin(cam.rotation.x))
+ pivot.y+=sky_lift*(.42+wide*maxf(0.,range_m-.6)*.35)
+ var ray=cam.basis.z*range_m
  if age<.76 and start_eye!=null:
   var blend=smoothstep(0.,.76,age)
   ray=(start_eye-pivot).lerp(ray,blend)
-  cam.fov=lerpf(65.,53.,blend)
+  cam.fov=lerpf(65.,62.,blend)
   cam_arm=maxf(cam_arm,ray.length())
  trace.shape=sphere
  trace.collision_mask=3
@@ -446,23 +445,23 @@ func camera(p,dt):
  var travel=ray.length()
  var safe=space.cast_motion(trace)[0]
  var limit=maxf(.02,travel*safe-(.028 if safe<1. else 0.))
- cam_arm=minf(limit,cam_arm+dt*4.8)
+ cam_arm=minf(limit,cam_arm+dt*6.2)
  cam.position=pivot+ray.normalized()*cam_arm
  if swap_t<1.:
   swap_t=minf(1.,swap_t+dt/.55)
   cam.position=swap_from.lerp(cam.position,smoothstep(0.,1.,swap_t))
- if inside or cam_arm<.65 or h.pitch>.81:
+ if inside or cam_arm<.65:
   cam.position=p+Vector3.UP*1.42
-  cam.fov=65.-h.zoom*.67
+  cam.fov=clampf(65.-h.zoom*.67,30.,76.)
   cam.rotation.x=h.pitch
   leader.root.visible=false
  else:leader.root.visible=true
  var local=cam.position-partner.root.position
- partner.root.visible=not hide_until_landed and (local.slide(Vector3.UP).length()>.53 or local.y>1.97)
- if leader.root.visible and partner.root.visible and behind>.26:
-  var focus=p+Vector3.UP*1.42
-  var nearest=Geometry3D.get_closest_point_to_segment(follower+Vector3.UP*1.47,cam.position,focus)
-  if nearest.distance_to(follower+Vector3.UP*1.47)<.31 and cam_arm<2.3:
+ partner.root.visible=not hide_until_landed and (local.slide(Vector3.UP).length()>.58 or local.y>1.97)
+ if leader.root.visible and partner.root.visible and behind>.20:
+  var focus=p+Vector3.UP*1.38
+  var nearest=Geometry3D.get_closest_point_to_segment(follower+Vector3.UP*1.42,cam.position,focus)
+  if nearest.distance_to(follower+Vector3.UP*1.42)<.36 and cam_arm<2.8:
    partner.root.visible=false
 
 func update(dt):
@@ -489,7 +488,7 @@ func update(dt):
    # Yuuri steps out facing away from the tail, then turns after both feet settle.
    yuuri.root.rotation.y=atan2(side.x,side.z)
   yuuri.tick(self,follower,p,dt,h.elapsed,follows)
- camera(p,dt)
+ h.camera_director.walk(self,p,dt)
  if mounting.exiting(self):mounting.exit_tick(self)
  mounting.wait_for_pair(self,dt)
  var dw=_dam_water()

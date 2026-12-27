@@ -144,7 +144,13 @@ func update(dt,p,id,lifting,progress):
  var roofed=interior or enclosed>.5 or lifting or (id in [3,6,8,9] and shelter>.5) or (district in ["duct","pipe","gallery","tube","dawn","railcut"] and shelter>.5)
  var snow_deck=(district in ["snow","grave","flurry","last","boards"] or id in [11,12,13]) and not roofed
  snow.update(h,self,p,dt,falling,roofed,snow_deck)
- h.audio.rain.volume_db=linear_to_db(maxf(.0001,wet*.33+(.19 if climate==Weather.RAIN and shelter>0 else 0.)))
+ var rain_lin=wet*.33+(.19 if climate==Weather.RAIN and shelter>0 else 0.)
+ h.audio.rain.volume_db=linear_to_db(maxf(.0001,rain_lin))
+ if not h.silent_test:
+  if rain_lin>.005 and h.state=="play":
+   if not h.audio.rain.playing:h.audio.rain.play()
+  elif h.audio.rain.playing:
+   h.audio.rain.stop()
  if ambient_wind_sfx and not h.silent_test:
   var play_amb=h.state=="play" and not h.flying
   if play_amb:

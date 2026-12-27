@@ -158,11 +158,31 @@ void sky(){
  float r=distance(dir,normalize(sun_dir));
  sky+=(sun_strength<0.?dusk:sun_strength)*(vec3(1.,.41,.14)*exp(-r*9.)+vec3(2.,1.51,1.23)*(1.-smoothstep(.019,.020,r)));
 
+ // Pre-sample 3-depth distant megacity skyline silhouettes BEFORE starry sky so ZERO stars,
+ // Milky Way clouds, moon, or meteors ever bleed through distant buildings!
+ float city_vis=(1.-smoothstep(.45,.96,haze))*(1.-smoothstep(.30,.54,rel_y0));
+ vec2 ur3=vec2(0.),ur2=vec2(0.),ur1=vec2(0.);
+ vec2 s3=vec2(0.),s2=vec2(0.),s1=vec2(0.);
+ float sky_occ=0.;
+ if(city_vis>.005 && rel_y0>-.12){
+  ur3=ring_coords(dir,36000.,-.008);
+  s3=sample_pano(pano_ultra,ur3,-.02,.29,1.1);
+  ur2=ring_coords(dir,18000.,0.);
+  s2=sample_pano(pano_far,ur2,-.018,.185,.55);
+  ur1=ring_coords(dir,9000.,.004);
+  s1=sample_pano(pano_near,ur1,-.012,.122,.0);
+  float o1=smoothstep(.04,.22,s1.r)*smoothstep(-.012,.015,ur1.y);
+  float o2=smoothstep(.05,.24,s2.r)*smoothstep(-.015,.025,ur2.y);
+  float o3=smoothstep(.05,.26,s3.r)*smoothstep(-.01,.040,ur3.y)*(1.-.32*smoothstep(.18,.28,ur3.y));
+  sky_occ=clamp(max(o1,max(o2,o3))*city_vis,0.,1.);
+ }
+
  // 1b. Vivid Painterly Anime Starry Sky (Milky Way River + Dark Dust Rift + 4-Tier Scintillating Stars
  //     + Crescent Moon + Drifting Moonlit Cirrus Wisps + Subtle Airglow + Ambient & Scenic Meteors!)
  if(night>.01 && dir.y>.005){
   float clear_k=night*(1.-smoothstep(.35,.88,haze));
-  float star_vis=clear_k*smoothstep(.015,.19,dir.y);
+  float open_sky=1.-sky_occ;
+  float star_vis=clear_k*smoothstep(.045,.22,dir.y)*open_sky;
 
   // Deep velvety winter indigo-slate zenith -> serene midnight sapphire -> soft silvery horizon airglow
   vec3 night_zenith=vec3(.018,.032,.072);
@@ -179,7 +199,7 @@ void sky(){
   float aur_curt=texture(paper,vec2(aur_u*.25+TIME*.004,dir.y*1.4-TIME*.006)).r;
   float aur_shimmer=.55+.45*sin(aur_u*7.0+TIME*.28+aur_curt*3.5);
   vec3 aur_col=mix(vec3(.06,.20,.28),vec3(.12,.26,.32),aur_curt);
-  sky+=aur_col*aur_band*smoothstep(.38,.80,aur_curt)*aur_shimmer*.18*clear_k;
+  sky+=aur_col*aur_band*smoothstep(.38,.80,aur_curt)*aur_shimmer*.16*clear_k*open_sky;
 
   // Painterly Watercolor Milky Way River (isotropic soft star-clouds + subtle dark dust rift, zero neon streaks!)
   vec3 g_norm=normalize(vec3(.28,.50,.82));
@@ -200,11 +220,11 @@ void sky(){
   float mw_cloud=smoothstep(.20,.84,mw_n1*.62+mw_n2*.38);
   float mw_knots=smoothstep(.42,.86,mw_n2*.55+mw_n3*.45);
   // Serene anime palette: misty celestial slate-blue + pearl-silver star clouds + warm champagne/lavender whisper
-  vec3 mw_outer_col=vec3(.065,.125,.245)*mw_broad*(.30+.80*mw_cloud);
-  vec3 mw_inner_col=mix(vec3(.145,.225,.355),vec3(.265,.245,.320),mw_knots)*mw_core*(.42+.85*mw_knots);
-  vec3 mw_neb=mix(vec3(.09,.22,.30),vec3(.22,.14,.25),mw_n1)*mw_core*smoothstep(.54,.86,mw_n3)*.30;
+  vec3 mw_outer_col=vec3(.062,.120,.235)*mw_broad*(.28+.78*mw_cloud);
+  vec3 mw_inner_col=mix(vec3(.140,.215,.340),vec3(.255,.235,.308),mw_knots)*mw_core*(.40+.82*mw_knots);
+  vec3 mw_neb=mix(vec3(.09,.22,.30),vec3(.22,.14,.25),mw_n1)*mw_core*smoothstep(.54,.86,mw_n3)*.28;
   vec3 mw_total=(mw_outer_col+mw_inner_col+mw_neb)*(1.-.54*dark_rift);
-  sky+=mw_total*star_vis*.96;
+  sky+=mw_total*star_vis*.92;
 
   // Drifting translucent moonlit cirrus cloud wisps gliding slowly across the starry vault!
   vec2 nc_uv=dir.xz/(h+.26)*vec2(.10,.14)+vec2(TIME*.0038,-TIME*.0014);
@@ -212,24 +232,24 @@ void sky(){
   float nc2=textureLod(paper,nc_uv*2.1+vec2(.31,-TIME*.0022),0.8).g;
   float night_cloud=smoothstep(.58,.86,nc1*.65+nc2*.35)*smoothstep(.04,.20,h)*(1.-smoothstep(.46,.82,h));
 
-  // 4-Tier Distortion-Free Pinpoint Starfield (razor-sharp diamond stars, zero blocky halos!)
+  // 4-Tier Spacious Pinpoint Starfield (generous dark negative space between crisp constellations!)
   vec3 cc=star_cube_coord(dir);
-  float mw_boost=.48+1.25*mw_broad*(1.-.48*dark_rift);
+  float mw_boost=.42+1.20*mw_broad*(1.-.48*dark_rift);
   vec3 stars=vec3(0.);
-  // Tier 1: Ultra-fine glittering Milky Way star-dust veil
-  stars+=star_layer(cc,132.0,.72,.058,1.15,11.3,false)*(.26+.98*mw_broad*(1.-.52*dark_rift));
-  // Tier 2: Rich crisp pinpoint field stars
-  stars+=star_layer(cc,72.0,.81,.048,1.65,27.7,false)*(.72+.58*mw_boost);
+  // Tier 1: Delicate glittering Milky Way star-dust veil (concentrated inside the Milky Way river)
+  stars+=star_layer(cc,115.0,.855,.052,1.15,11.3,false)*(.06+.88*mw_broad*(1.-.52*dark_rift));
+  // Tier 2: Crisp spacious background field stars
+  stars+=star_layer(cc,58.0,.915,.046,1.65,27.7,false)*(.52+.42*mw_boost);
   // Tier 3: Bright lively twinkling constellation stars
-  stars+=star_layer(cc,34.0,.912,.042,2.45,49.1,false)*1.22*mw_boost;
+  stars+=star_layer(cc,28.0,.955,.040,2.45,49.1,false)*1.12*mw_boost;
   // Tier 4: Rare Magnitude-1 hero jewels with needle-delicate 4-point anime starburst glints!
-  stars+=star_layer(cc,13.5,.964,.032,2.10,83.9,true)*1.55;
+  stars+=star_layer(cc,12.0,.978,.031,2.10,83.9,true)*1.48;
   // Thin moonlit cirrus wisps softly veil stars behind them for genuine 3D depth!
   sky+=stars*star_vis*(1.-.65*night_cloud);
 
   // Subtle moonlight rim tint on the drifting high cirrus wisps
   vec3 cloud_lit=mix(vec3(.06,.11,.19),vec3(.19,.29,.40),smoothstep(.55,.85,nc2));
-  sky=mix(sky,cloud_lit,night_cloud*.34*clear_k);
+  sky=mix(sky,cloud_lit,night_cloud*.32*clear_k*open_sky);
 
   // Delicate luminous winter Crescent Moon + soft icy atmospheric halo (upper NW vista)
   vec3 moon_dir=normalize(vec3(-.66,.46,-.59));
@@ -245,7 +265,7 @@ void sky(){
    float earthshine=disc_m*.055;
    float halo_in=exp(-md*24.)*.34;
    float halo_out=exp(-md*6.8)*.13;
-   sky+=(vec3(1.,.985,.93)*(crescent*1.75+earthshine)+vec3(.62,.80,1.)*halo_in+vec3(.22,.38,.60)*halo_out)*clear_k*(1.-.52*night_cloud);
+   sky+=(vec3(1.,.985,.93)*(crescent*1.75+earthshine)+vec3(.62,.80,1.)*halo_in+vec3(.22,.38,.60)*halo_out)*clear_k*open_sky*(1.-.52*night_cloud);
   }
 
   // Real 3D sky-dome shooting stars (流星) strictly behind all 3D city geometry!
@@ -322,14 +342,7 @@ void sky(){
  float below_band=1.-smoothstep(-.018,.045,rel_y0);
  sky=mix(sky,mix(horiz_mist,lower_sea,smoothstep(.01,-.22,rel_y0)),below_band);
 
- // 4. THREE-DEPTH PAINTED ANIME MEGACITY COMPOSITE (Image 2 & Image 3 exact atmospheric hierarchy!)
- // Layer 3: Ultra-Far Colossal Citadels (R=30km, mip=2.1, ghostly pale haze rising high into the sky!)
- //   -> Billowing Cloud-Mist Valley 3-2 ->
- // Layer 2: Far Tiered Industrial City & Viaducts (R=15km, mip=1.0, soft cool misty blue-grey)
- //   -> Bright Milky Mist Bank 2-1 ->
- // Layer 1: Mid-Far Crisp Industrial Skyline, Central Towers, Cranes & X-Trusses (R=7.5km, mip=0.0, rich cool slate!)
- //   -> Fluffy Foreground Waterline / Cloud-Sea Mist Puffs ->
- float city_vis=(1.-smoothstep(.45,.96,haze))*(1.-smoothstep(.30,.54,rel_y0));
+ // 4. THREE-DEPTH PAINTED ANIME MEGACITY COMPOSITE (reuses pre-sampled s3/s2/s1 for zero duplicate fetches!)
  if(city_vis>.005 && rel_y0>-.12){
   vec3 ink_day=vec3(.34,.51,.62);
   vec3 ink_ovc=vec3(.30,.38,.44);
@@ -342,47 +355,41 @@ void sky(){
   vec3 roof_lit=mix(vec3(.92,.96,.98),vec3(1.,.78,.58),dusk)*(1.-.62*night);
   float grain_tex=texture(paper,vec2(u0*24.,rel_y0*26.)).b-.5;
 
-  // === DEPTH 3 (ULTRA-FAR / 极远巨构): Rare, vast, ghostly misty Image 3 massifs dissolving into the sky! ===
-  vec2 ur3=ring_coords(dir,36000.,-.008);
-  vec2 s3=sample_pano(pano_ultra,ur3,-.02,.29,1.1);
+  // === DEPTH 3 (ULTRA-FAR / 极远巨构) ===
   if(s3.r>.005){
-   // Wispy drifting fog eats softly into the towering upper silhouettes so they dissolve like anime watercolor!
    float wisp3=texture(paper,vec2(u0*5.+wind*.22,ur3.y*5.5+.2)).r;
    float vf3=smoothstep(-.01,.075+.03*wisp3,ur3.y)*(1.-.62*smoothstep(.12,.27,ur3.y));
    float shade3=clamp(s3.g/max(s3.r,.15),.2,.95);
-   // Subtle & calm down at water level, slightly richer monumentality when high up in the strata!
    float ultra_k=mix(.16,.24,smoothstep(220.,780.,cam_y))*(1.-.45*haze);
    vec3 col3=mix(horiz_mist,city_ink*(.84+.24*shade3),ultra_k);
-   sky=mix(sky,col3+grain_tex*.007,clamp(s3.r*1.08,0.,1.)*vf3*(.68+.32*wisp3)*city_vis);
+   float a3=clamp(s3.r*1.08,0.,1.)*mix(vf3*(.68+.32*wisp3),smoothstep(-.01,.04,ur3.y)*(1.-.32*smoothstep(.18,.28,ur3.y)),night*.72)*city_vis;
+   sky=mix(sky,col3+grain_tex*.007,a3);
   }
 
-  // Wide dreamy cloud-mist valley separating Ultra-Far Massifs from Far City (generous negative space!)
+  // Wide dreamy cloud-mist valley separating Ultra-Far Massifs from Far City
   float mv32=puff_mist(u0,rel_y0,.048,.066,wind*.24,3.8);
   sky=mix(sky,horiz_mist,mv32*.56*city_vis);
 
-  // === DEPTH 2 (FAR / 更远远景): Sparse misty tiered industrial clusters ===
-  vec2 ur2=ring_coords(dir,18000.,0.);
-  vec2 s2=sample_pano(pano_far,ur2,-.018,.185,.55);
+  // === DEPTH 2 (FAR / 更远远景) ===
   if(s2.r>.005){
    float wisp2=texture(paper,vec2(u0*7.-wind*.18,ur2.y*6.+.4)).g;
    float vf2=smoothstep(-.015,.032+.018*wisp2,ur2.y)*(1.-.32*smoothstep(.10,.18,ur2.y));
    float shade2=clamp(s2.g/max(s2.r,.15),.2,.95);
    vec3 col2=mix(horiz_mist,mix(city_ink*(.72+.34*shade2),roof_lit,smoothstep(.76,.95,shade2)*.26),.35*(1.-.48*haze));
-   sky=mix(sky,col2+grain_tex*.011,clamp(s2.r*1.10,0.,1.)*vf2*city_vis);
+   float a2=clamp(s2.r*1.10,0.,1.)*mix(vf2,smoothstep(-.015,.02,ur2.y),night*.85)*city_vis;
+   sky=mix(sky,col2+grain_tex*.011,a2);
   }
 
   // Bright milky mist valley separating Far City from Mid-Far Skyline
   float mv21=puff_mist(u0+.33,rel_y0,.018,.032,-wind*.20,5.5);
   sky=mix(sky,horiz_mist,mv21*.52*city_vis);
 
-  // === DEPTH 1 (MID-FAR / 远景): Delicate, slender, airy Image 2 industrial skyline & fine steel trusses! ===
-  vec2 ur1=ring_coords(dir,9000.,.004);
-  vec2 s1=sample_pano(pano_near,ur1,-.012,.122,.0);
+  // === DEPTH 1 (MID-FAR / 远景) ===
   if(s1.r>.005){
    float vf1=smoothstep(-.012,.015,ur1.y);
    float shade1=clamp(s1.g/max(s1.r,.15),.2,.95);
    vec3 col1=mix(horiz_mist,mix(city_ink*(.62+.42*shade1),roof_lit,smoothstep(.76,.95,shade1)*.34),.58*(1.-.50*haze));
-   sky=mix(sky,col1+grain_tex*.014,clamp(s1.r*1.06,0.,1.)*vf1*city_vis);
+   sky=mix(sky,col1+grain_tex*.014,clamp(s1.r*1.12,0.,1.)*vf1*city_vis);
   }
 
   // === FOREGROUND ROLLING MILKY WATERLINE MIST / FLUFFY CLOUD-SEA PUFFS ===
