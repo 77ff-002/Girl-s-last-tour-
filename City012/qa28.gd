@@ -334,17 +334,19 @@ func run(h):
  var wade_in=dw!=null and dw.is_in_water(dam_o+Vector3(144.,-.29,40.))
  var islet_dry=dw!=null and not dw.is_in_water(dam_o+Vector3(143.,.22,51.))
  var rb_hidden_init=dw!=null and not dw.rainbow_active and not dw.rainbow_node.visible and dw.rainbow_reveal<=.001
+ var surge_dry_init=dw!=null and not dw.outfall_active and not dw.jets_node.visible and dw.outfall_flow<=.001
  if dw:
   dw.on_footstep(dam_o+Vector3(144.,-.29,40.),.8,false)
   dw.on_footstep(dam_o+Vector3(145.,-.29,41.),1.,true,7.5)
- h.story.trigger_beat({"id":"qa_dam_rainbow_voice","dam_rainbow":true,"rainbow_delay":0.0})
+ h.story.trigger_beat({"id":"qa_dam_rainbow_voice","dam_surge":true,"surge_delay":0.0,"dam_rainbow":true,"rainbow_delay":0.0})
  for i in 120:await h.get_tree().physics_frame
  var rip_active=dw!=null and dw.ripples[0].w>.5 and dw.splash_node!=null
  var rb_revealed=dw!=null and dw.rainbow_active and dw.rainbow_node.visible and dw.rainbow_reveal>.45
+ var surge_active_ok=dw!=null and dw.outfall_active and dw.jets_node.visible and dw.outfall_flow>.9 and dw.outfall_impact>.5
  var Sfx28=preload("res://sfx_synth.gd")
  var wade_sfx_ok=Sfx28.make_wade_step_wav().get_length()>.2 and Sfx28.make_water_splash_wav().get_length()>.4
- var fx_water_ok=wade_in and islet_dry and rip_active and rb_hidden_init and rb_revealed and wade_sfx_ok
- print("STORY_DAM_WALK ",dam_ok," water=",water_ok," wade_fx=",fx_water_ok," rb_init_off=",rb_hidden_init," rb_reveal=",snappedf(dw.rainbow_reveal,.02) if dw else 0.," fish=",dw.fish_list.size() if dw else 0," w109=",no_wall_109," w157=",no_wall_157," uw=",upper_west_floor," ue=",upper_east_stair," cage=",[no_cage_w,no_cage_n,no_cage_s]," basin=",[basin_west,basin_near_falls])
+ var fx_water_ok=wade_in and islet_dry and rip_active and rb_hidden_init and rb_revealed and surge_dry_init and surge_active_ok and wade_sfx_ok
+ print("STORY_DAM_WALK ",dam_ok," water=",water_ok," wade_fx=",fx_water_ok," surge=",[surge_dry_init,surge_active_ok]," rb_init_off=",rb_hidden_init," rb_reveal=",snappedf(dw.rainbow_reveal,.02) if dw else 0.," fish=",dw.fish_list.size() if dw else 0," w109=",no_wall_109," w157=",no_wall_157," uw=",upper_west_floor," ue=",upper_east_stair," cage=",[no_cage_w,no_cage_n,no_cage_s]," basin=",[basin_west,basin_near_falls])
  if not dam_ok or not water_ok or not fx_water_ok:errs+=1
 
  # Verify Episode 2 V1 full flow: 12 curated WAVs -> Blizzard road -> Pipe Bath -> Warehouse Campfire (Morning Clear) -> Dam -> Rainbow -> Fish Pickup!

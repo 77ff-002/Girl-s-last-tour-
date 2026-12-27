@@ -36,6 +36,17 @@ var fish_list=[]
 var sfx_falls:AudioStreamPlayer3D
 var clock=0.
 
+# Voice-triggered Dam Outfall Surge (canon EP02: outfalls stay dry/quiet until Chito says "所以……差不多也该来了吧。").
+var jets_node:MeshInstance3D
+var foam_nodes:Array=[]
+var spill_meshes:Array=[]
+var outfall_active=false
+var outfall_delay=-1.
+var outfall_t=0.
+var outfall_flow=0.
+var outfall_impact=0.
+var surge_rip_sent=0
+
 # 16-slot physical expanding ripple ring buffer (xy = world xz, z = birth clock, w = strength).
 var ripples:Array[Vector4]=[]
 var rip_idx=0
@@ -73,12 +84,17 @@ func build(world_node,dam_model):
  w.add_child(root)
  splash_rng.seed=280202
 
- # Hide legacy flat opaque basin slabs & stiff opaque 05_Flow blobs on Spillway.glb.
+ # Hide legacy flat opaque basin slabs & stiff opaque 05_Flow blobs on Spillway.glb;
+ # hold 07_Spill_* lower edge cascades hidden until the dam outfalls surge after Chito's voice cue!
+ spill_meshes.clear()
  if dam_model:
   for m in dam_model.find_children("*","MeshInstance3D",true,false):
    var nm=str(m.name)
    if nm.begins_with("02_Basin_") or nm.begins_with("05_Flow"):
     m.visible=false
+   elif nm.begins_with("07_Spill_"):
+    m.visible=false
+    spill_meshes.append(m)
 
  ripples.clear()
  for i in MAX_RIPPLES:
@@ -111,12 +127,16 @@ func _make_bed_mat(warm:float)->ShaderMaterial:
 func _setup_materials():
  # Water surface at render_priority 116 (cleanly above walker18 contact shade 115, below OutfallSpray 117 & Rainbow 118).
  mat_basin=_make_mat(0,0.,116)
+ mat_basin.set_shader_parameter("outfall_flow",0.)
  mat_bed=_make_bed_mat(0.)
  mat_jet=_make_mat(1,0.,116)
+ mat_jet.set_shader_parameter("outfall_flow",0.)
  mat_foam=_make_mat(2,0.,116)
+ mat_foam.set_shader_parameter("outfall_flow",0.)
  mat_bath=_make_mat(0,1.,116)
  mat_bath_bed=_make_bed_mat(1.)
  mat_bath_jet=_make_mat(1,1.,116)
+ mat_bath_jet.set_shader_parameter("outfall_flow",1.)
  mat_splash=ShaderMaterial.new()
  mat_splash.shader=SPLASH_SHADER
  mat_splash.render_priority=117
@@ -208,10 +228,13 @@ func _build_outfall_jets():
  jets.material_override=mat_jet
  jets.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
  jets.extra_cull_margin=32.
+ jets.visible=false
  root.add_child(jets)
+ jets_node=jets
 
+ foam_nodes.clear()
  var qm=PlaneMesh.new()
- qm.size=Vector2(15.5,15.5)
+ qm.size=Vector2(17.5,17.5)
  for j in range(-4,5):
   var ox=float(j)*32.
   var fnode=MeshInstance3D.new()
@@ -219,7 +242,9 @@ func _build_outfall_jets():
   fnode.position=Vector3(ox,.05,16.8)
   fnode.material_override=mat_foam
   fnode.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+  fnode.visible=false
   root.add_child(fnode)
+  foam_nodes.append(fnode)
 
 func _build_pipe_bath():
  # Upper Dam Pipe Bath (第72地上发电所 · 破管旁, local (130.68, 32.24, -185)):
@@ -521,6 +546,31 @@ func toggle_rainbow()->bool:
  else:reveal_rainbow(0.)
  return rainbow_active
 
+func release_outfalls(delay_sec:float=0.,instant:bool=false):
+ if outfall_active:
+  if instant:
+   outfall_delay=0.
+   outfall_t=maxf(outfall_t,4.5)
+  elif delay_sec<outfall_delay:
+   outfall_delay=maxf(0.,delay_sec)
+  return
+ outfall_active=true
+ if instant:
+  outfall_delay=0.
+  outfall_t=4.5
+ else:
+  outfall_delay=maxf(0.,delay_sec)
+  outfall_t=0.
+  surge_rip_sent=0
+
+func reset_outfalls():
+ outfall_active=false
+ outfall_delay=-1.
+ outfall_t=0.
+ outfall_flow=0.
+ outfall_impact=0.
+ surge_rip_sent=0
+
 func _tick_splashes(dt:float):
  if not splash_mm:return
  var any_alive=false
@@ -633,6 +683,41 @@ func sync_host(host,dt:float):
 
  _tick_splashes(dt)
 
+ # Update voice-triggered Dam Outfall Surge (9 giant circular pipes burst open right after Chito's line!).
+ if outfall_active:
+  if outfall_delay>0.:
+   outfall_delay=maxf(0.,outfall_delay-dt)
+  else:
+   outfall_t+=dt
+ else:
+  outfall_t=0.
+ outfall_flow=clampf(outfall_t/1.55,0.,1.) if (outfall_active and outfall_delay<=0.) else 0.
+ outfall_impact=smoothstep(.72,2.35,outfall_t) if (outfall_active and outfall_delay<=0.) else 0.
+ mat_jet.set_shader_parameter("outfall_flow",outfall_flow)
+ mat_foam.set_shader_parameter("outfall_flow",outfall_impact)
+ mat_basin.set_shader_parameter("outfall_flow",outfall_impact)
+ if is_instance_valid(jets_node):
+  jets_node.visible=outfall_flow>.005
+ for fn in foam_nodes:
+  if is_instance_valid(fn):fn.visible=outfall_impact>.005
+ var show_spill=outfall_t>=2.2
+ for sm in spill_meshes:
+  if is_instance_valid(sm):sm.visible=show_spill
+ var spray_nd=w.get_node_or_null("OutfallSpray")
+ if spray_nd:
+  spray_nd.visible=outfall_impact>.005
+  if spray_nd.material_override is ShaderMaterial:
+   spray_nd.material_override.set_shader_parameter("flow",outfall_impact)
+ # Emit big physical surge ripples across the basin right as the plunging waterfalls slam into the water!
+ if outfall_impact>.25 and surge_rip_sent==0:
+  surge_rip_sent=1
+  for j in [2,3,4]:
+   emit_ripple(w.to_global(Vector3(float(j)*32.,.02,16.8)),2.4)
+ elif outfall_impact>.72 and surge_rip_sent==1:
+  surge_rip_sent=2
+  for j in [1,2,3,4]:
+   emit_ripple(w.to_global(Vector3(float(j)*32.,.02,18.5)),2.2)
+
  # Update voice-triggered Dam Rainbow progressive bloom!
  if rainbow_active:
   if rainbow_delay>0.:
@@ -673,7 +758,8 @@ func sync_host(host,dt:float):
   var falls_pt=w.to_global(Vector3(clampf(w.to_local(p_pos).x,-130.,130.),8.,16.8))
   var d_falls=p_pos.distance_to(falls_pt)
   var d_bath=p_pos.distance_to(bath_w)
-  var k_falls=1.-smoothstep(14.,145.,d_falls)
+  var falls_surge=smoothstep(0.,1.85,outfall_t) if (outfall_active and outfall_delay<=0.) else 0.
+  var k_falls=(1.-smoothstep(14.,145.,d_falls))*falls_surge
   var k_bath=(1.-smoothstep(2.5,24.,d_bath))*.55
   var k=maxf(k_falls,k_bath)
   if k>.01 and h.state=="play":

@@ -89,6 +89,8 @@ const BEATS=[
   "pos":Vector3(-272.,152.,1368.),
   "radius":18.,
   "clear_day":true,
+  "dam_surge":true,
+  "surge_delay":13.4,
   "voice":"ep02_05",
   "cues":[
    [0.95,2.40,0,"大概就是这附近吧。"],
@@ -105,6 +107,8 @@ const BEATS=[
   "radius":14.,
   "requires":"ep2_dam_arrive",
   "wait_quiet":true,
+  "dam_surge":true,
+  "surge_delay":0.,
   "voice":"ep02_06",
   "cues":[
    [0.25,2.75,0,"前几天开始天气就暖和了不少嘛，"],
@@ -118,6 +122,8 @@ const BEATS=[
   "radius":18.,
   "requires":"ep2_dam_pool",
   "wait_quiet":true,
+  "dam_surge":true,
+  "surge_delay":0.,
   "voice":"ep02_07",
   "cues":[
    [0.25,2.95,1,"为什么会一下子涌出这么多水啊？"],

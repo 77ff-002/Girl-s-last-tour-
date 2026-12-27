@@ -1,6 +1,6 @@
 # AI B 改动与交接报告书（给 AI A / Codex）
 
-- **交付轮次**：第 34 轮（5 项实玩体验集中精修：远景巨构剪影前置遮挡星空零穿帮 + 星星疏密留白优化、根除标题页 3D 零距离音效爆响、重做无推挤开阔第三人称步行视角、替换原片实录无缝循环半履带摩托引擎声；无头 + 实机 GPU + 全套回归全绿）
+- **交付轮次**：第 35 轮（彻底清除水坝落水点残留的实心蓝色条纹扁球穿帮并柔化落水雾气衔接；按原片第 2 集还原「小千说完『所以……差不多也该来了吧。』后 9 个圆形排水口才轰然开闸涌水」的动态泄洪演出；无头 + 实机 GPU + 全套回归全绿）
 - **交付时间**：2026-12-26
 - **工作目录**：`C:\Users\33709\Documents\ChatGPT\comfyui\LastLight_Coop_0261\AgentB\LastLight_012`
 - **本地 Git 节点**（仅在 `AgentB\LastLight_012` 内部，未触碰父目录与 AI A 工作区）：
@@ -26,7 +26,8 @@
   - `v0.26.1-anime-ost-v1`：第 31 轮原片配乐节奏与单轨电影级顺序切歌重构版
   - `v0.26.1-ambient-dawn-v1`：第 32 轮真实风声环境底床、半履带摩托引擎/履带 3D 音效与 11.5s 拂晓超长淡出版
   - `v0.26.1-vivid-starry-v1`：第 33 轮水彩银河、四层闪烁星场、新月流云与自然流星实机精调版
-  - `v0.26.1-sky-cam-engine-v1`：本轮星空剪影遮挡与疏密调优、标题页静音、第三人称视角与原片摩托音效版（当前最新）
+  - `v0.26.1-sky-cam-engine-v1`：第 34 轮星空剪影遮挡与疏密调优、标题页静音、第三人称视角与原片摩托音效版
+  - `v0.26.1-dam-surge-v1`：本轮水坝落水点扁球穿帮修复与原片语音触发泄洪演出版（当前最新）
 - **双人边界说明**：
   - B 职责改动：`City012/dam_water28.gd`（本轮瀑布音效升级 3D 方位发声）、`City012/art/water28.gdshader`、`City012/art/waterbed28.gdshader`、`City012/art/splash28.gdshader`、`City012/art/rainbow28.gdshader`、`City012/art/spray26.gdshader`、`City012/snow20.gd`、`City012/weather.gd`、`City012/art/snow24.gdshader`、`City012/art/flakes20.gdshader`、`City012/art/print.gdshader`、`City012/art/horizon.gdshader`、`City012/art/chalk28.gdshader`、`City012/horizon_pano.gd`、`City012/marks24.gd`、`City012/art/drift20.gdshader`
   - 跨边界 / 音频、剧情与系统模块（本轮更新 `sfx_synth.gd`、`walk18.gd`、`main.gd`、`story28.gd`、`rifle28.gd`、`audio28.gd`、`story/ch02_bath.gd`、`dam_water28.gd`、`qa28.gd`）：
@@ -39,19 +40,17 @@
 
 ---
 
-## 1. 本轮核心改动（第 34 轮 · 5 项实玩体验集中精修）
+## 1. 本轮核心改动（第 35 轮 · 水坝落水穿帮修复与原片语音触发泄洪）
 
-1. **修复远景建筑与星空重合穿帮 + 优化星点疏密留白（`City012/art/horizon.gdshader`）**
-   - 在绘制银河、星点、新月、气辉与流星之前，前置采样三层远景巨构剪影（`pano_near` / `pano_far` / `pano_ultra`）生成天际线遮挡掩码 `sky_occ`，确保任何星点、银河云带与月晕**绝不再穿透实心建筑剪影**；同时复用采样结果，零额外贴图开销。
-   - 降低全天星点密度约 60%（银河微尘阈值 `0.72 → 0.855`、背景星 `0.81 → 0.915`、星座亮星 `0.912 → 0.955`、四芒星一等星 `0.964 → 0.978`），让深靛蓝夜空在星群间拥有舒朗留白。
-2. **彻底根除标题页莫名吵闹音效（`City012/main.gd` + `City012/weather.gd`）**
-   - 定位根因：此前 `audio.motor` / `audio.tracks`（`AudioStreamPlayer3D`）在 `_ready()` 启动后停在原点 `(0,0,0)` 与标题页相机完全重合（距离 `0.0`），触发 Godot 4 距离反比衰减 `+98 dB` 放大至 `max_db` 满载爆响。
-   - 修复：`_ready()`、`home()` 与 `unload_world()` 严格停止所有环境/车声音轨并归零；`audio.motor` 仅在真实进入 `state=="play"` 驾驶态且同步完车身坐标后才柔和起播，离开驾驶/返回标题或暂停立即静默停止；雨声亦改为仅在真实降雨时起播。
-3. **重做第三人称步行视角：杜绝尤里挤视角 + 视野更开阔（`City012/walk18.gd` + `City012/main.gd`）**
-   - 移除原先跟随尤里位置产生的横向偏移（`shoulder` 侧挤）与强制压低俯仰（`-elevation * 0.49` 顶镜头），相机 100% 稳定服从玩家控制，不再被尤里走近挤歪。
-   - 抬升支点至自然肩眼高度（`1.28m`）、放宽默认视场角（`53° → 62°`）与镜头臂长（`4.3m → 4.75m`，滚轮可顺滑拉远至 `7.2m` 广角观景或拉近至 `2.1m`）、调平下车初始俯仰（`-0.08 rad`），并取消原先抬头超过 46° 强制切第一人称的生硬跳变，仰望星空与远景高塔丝滑自如。
-4. **车辆音效升级为原片实录无缝循环半履带摩托声（`City012/bgm/sfx_kettenkrad.wav` + `City012/sfx_synth.gd` + `City012/main.gd`）**
-   - 从 F 盘原片第 1 集提取纯净无音乐无人声的真实半履带摩托行驶段，通过等功率交叉叠接制作 7.60 秒无缝循环 `sfx_kettenkrad.wav`（天然融合温润老式引擎突突与轻柔履带滚动感），淘汰生硬合成波形与高频杂音；怠速 `-17 dB` 轻柔陪伴、加速平滑升调至 `-8.2 dB`、隧道自然增强共鸣、说话自动闪避 `-3.5 dB`。
+1. **彻底移除水坝落水点的实心蓝色条纹扁球穿帮（`City012/terrain.gd` + `City012/art/water28.gdshader`）**
+   - 删除 `terrain.gd` 中遗留在 9 个排水口下方水面处的 4 层旧版实心不透明扁球（`w.ball(..., Color("a4cacc"))`，此前被描边着色器勾出粗黑边并带青色条纹，浮在新水面之上）。
+   - 优化 `water28.gdshader` 瀑布水柱底部渐隐（`UV.y 0.78→1.0`）与冲击白沫外缘柔化（`0.58→1.0`），让落水自然溶入翻涌白沫与上升水雾中。
+2. **还原原片第 2 集：小千说完「所以……差不多也该来了吧。」后才开闸涌水（`City012/dam_water28.gd` + `City012/art/water28.gdshader` + `City012/art/spray26.gdshader` + `City012/story28.gd` + `City012/story/ch02_bath.gd`）**
+   - 默认抵达水坝时，9 个巨型圆形排水口保持**干涸静谧**（隐藏水柱、冲击白沫、喷雾粒子与下游溢流，浅水池平静如镜，仅保留楼上热水泡澡管独立出水）。
+   - 当玩家触发 `ep2_dam_arrive`（`ep02_05`）并播到 `13.4s`（紧接小千说完*「所以……差不多也该来了吧。」*、尤莉问*「来？什么要来了？」*）时，自动触发 `release_outfalls()` 动态泄洪：
+     - 9 个排水口带轻微随机错峰，水柱实体从管口喷涌而出、沿抛物线砸向水面（`0→1.55s`）；
+     - 水柱落入浅水池瞬间激起翻涌白沫、冲天水雾（`OutfallSpray`）、向外扩散的物理水波涟漪，以及由静渐响的 3D 瀑布轰鸣声，并在 `2.2s` 后开启远端溢流跌水；
+     - 读档若已过 `ep2_dam_arrive` 则自动恢复泄洪态，并在 `ep2_dam_pool`/`ep2_dam_drain` 加设幂等兜底。
 
 ---
 
@@ -59,8 +58,8 @@
 
 | 测试项 | 关键断言 / 结果 |
 | --- | --- |
-| `--map-check --story28`（无头 + 实机 OpenGL GPU） | `STORY_STARRY true`、`STORY_AUDIO_3D true (amb=true mot_db=-17.0 seq_cinema=true)`、`STORY_CH1_DAWN true`、`STORY_EP02 true`，**`GPU_ERR_COUNT=0` / `STORY28 ERRORS 0`** |
-| `.\开发试玩.cmd --check`（全套 23 项回归） | 步行、上下车、骑乘、天气、剧情全部 **0 报错 / `CHECK OK`** |
+| `--map-check --story28`（无头 + 实机 OpenGL GPU） | `STORY_DAM_WALK true (surge=[true, true] water=true wade_fx=true)`、`STORY_EP02 true`，**`GPU_ERR_COUNT=0` / `STORY28 ERRORS 0`** |
+| `.\开发试玩.cmd --check`（全套 23 项回归） | 全部 **0 报错 / `CHECK OK`** |
 | 双人冲突检查（`对比双方改动.py --only-b`） | **冲突 0 项** |
 | `--map-check --path --drop15` | **`QA15 ERRORS 0`** |
 | `--map-check --path --feel20` | **`FEEL20 ERRORS 0`** |

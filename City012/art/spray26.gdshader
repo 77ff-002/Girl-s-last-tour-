@@ -1,6 +1,7 @@
 shader_type spatial;
 render_mode unshaded,cull_disabled,depth_draw_never;
 uniform float wash=0.;
+uniform float flow=0.;
 uniform sampler2D paper:repeat_enable,filter_linear_mipmap;
 varying vec3 m;
 void vertex(){
@@ -23,5 +24,5 @@ void fragment(){
  float fade=1.-smoothstep(.0,1.,dot(uv,uv));
  float wisps=texture(paper,uv*.27+vec2(m.y,TIME*.08)).g;
  ALBEDO=mix(vec3(.96,.996,1.),vec3(.71,.935,.96),m.x);
- ALPHA=m.z*fade*mix(.94,.13+.37*wisps,m.x);
+ ALPHA=m.z*fade*mix(.94,.13+.37*wisps,m.x)*flow;
 }

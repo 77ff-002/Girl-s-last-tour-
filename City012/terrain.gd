@@ -195,7 +195,7 @@ func view(w):
   for k in range(3):
    w.pipe(Vector3(flank-side*8.4,18,-17-k*3),.45,65,rust)
   for j in range(5):w.box(flank,8+j*6,-22,18,.57,16,iron)
-  w.box(side*27,-86,6,38,172,6,concrete)
+  w.box(side*28,-86,6,36,172,6,concrete)
   w.box(side*29,43,10,36,96,5,concrete,true)
   for j in range(4):
    w.box(side*(12+j*9),19,6.54,2,48,3,iron)
@@ -256,18 +256,7 @@ func view(w):
    w.box(x,-35,z,20,65,18,concrete)
    w.box(x,-2.6,z,20.4,.31,18.7,iron)
    for k in range(4):w.box(x,-5.6-k*3,z,20.2,1.59,18.3,pitch)
- # A recessed goods lift beyond the west shoulder, with a shutter, guide rails and a call panel.
- w.box(0,3.93,14.8,23,26,6,iron,true)
- w.box(0,4.1,11.76,13.8,9.1,.32,pitch)
- for k in range(18):w.box(0,.26+k*.436,11.54,11.88,.38,.26,concrete)
- for s in [-1,1]:
-  w.box(s*6.1,5,11.26,.53,11,.62,ash)
-  w.box(s*7.23,4.8,11.48,1.5,11,1,concrete)
- w.box(0,8.38,11.11,15,.91,1.4,iron)
- w.box(7.18,1.48,10.88,.59,1.1,.21,iron)
- w.block(Vector3(7.19,1.64,10.74),Vector3(.31,.11,.05),Color("db704a"),false,0,true)
- w.box(0,-.97,3,22,1.91,20,concrete,true)
- for j in range(6):w.box(0,.006,5.7+j*.86,11,.014,.79,iron)
+ # Open sloping machine shaft and its moving deck are built in incline37.gd.
  # Jagged broken band and drainage slots across the light.
  for j in range(-9,10):
   if abs(j)<4:continue
@@ -379,10 +368,6 @@ func lower_bank(w):
   w.box(x,27.82,3.28,32,.089,.089,steel)
   for s in [-1,1]:
    w.box(x+12*s,25.11,1.91,.43,4,.43,steel).rotation.x=.88
-  # Foam spreading from each of the nine outlet mouths.
-  for k in range(4):
-   var splash=w.ball(Vector3(x,.16,11.6+k*1.11),Vector3(7.6+k*1.54,.68-k*.115,4.33),Color("a4cacc"))
-   splash.material_override.resource_name="foam"
  for j in 10:
   w.box(-152+j*33.7,-60,120,3.1,121,5.8,mineral)
   w.box(-152+j*33.7,-2.2,120,4,3.21,6.2,steel)

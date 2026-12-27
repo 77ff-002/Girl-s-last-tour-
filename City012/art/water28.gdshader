@@ -17,6 +17,7 @@ uniform vec3 chito_foot = vec3(0., -3000., 0.);
 uniform vec3 yuuri_foot = vec3(0., -3000., 0.);
 uniform vec2 bath_drop = vec2(-269.7, 1209.);
 uniform float water_clock = 0.;
+uniform float outfall_flow = 1.;
 // Each ripple: xy = world xz, z = birth water_clock, w = strength (0.6 walk .. 2.4 jump splash).
 uniform vec4 ripples[16];
 
@@ -37,11 +38,11 @@ void vertex(){
  wp = (MODEL_MATRIX * vec4(VERTEX, 1.)).xyz;
  wn = normalize((MODEL_MATRIX * vec4(NORMAL, 0.)).xyz);
  if(mode == 0 && warm_bath < .5){
-  // Stronger turbulent swell near the 9 waterfall impacts (z ~ 1410.8), calmer mirror ripples near the islet.
-  float near_falls = exp(-abs(wp.z - 1410.8) * .055);
+  // Stronger turbulent swell near the 9 waterfall impacts (z ~ 1410.8) only when outfalls are pouring!
+  float near_falls = exp(-abs(wp.z - 1410.8) * .055) * outfall_flow;
   float swell = sin(wp.x * .34 + TIME * 1.55) * cos(wp.z * .27 - TIME * 1.25);
   float chop = sin(wp.x * .95 - wp.z * .75 + TIME * 3.1) * .5;
-  VERTEX.y += (swell * .020 + chop * .014 * near_falls);
+  VERTEX.y += (swell * (.010 + .012 * outfall_flow) + chop * .014 * near_falls);
  }else if(mode == 1){
   float fl = sin(UV.y * 20. - TIME * 16. + wp.x * .85) * .024 * UV.y;
   VERTEX.x += fl;
@@ -85,18 +86,20 @@ void fragment(){
    rings = max(0., br);
    foam = smoothstep(.52, .10, bd) * (.60 + .40 * n_foam);
   }else{
-   // 9 dam outfall splash zones at world x = -400 + (-128..128 step 32), z = 1410.8.
-   float rel_x = clamp(wp.x + 400., -136., 136.);
-   float local_ox = mod(rel_x + 144., 32.) - 16.;
-   vec2 to_out = vec2(local_ox, wp.z - 1410.8);
-   float od = length(to_out);
-   float orip = sin(od * 2.5 - TIME * 4.6 + hc * 3.2) * exp(-od * .085);
-   grad += (to_out / max(od, .001)) * orip * .28;
-   rings = max(0., orip);
-   foam = (1. - smoothstep(1.8, 9.2, od + (n_foam - .5) * 3.4)) * (.68 + .32 * n_foam);
-   // Frothy spill-over lip along the far edge (z ~ 1510.5) & dam wall contact (z ~ 1394.6).
-   foam = max(foam, smoothstep(1505.5, 1511.2, wp.z) * (.48 + .52 * n_foam));
-   foam = max(foam, (1. - smoothstep(1394.2, 1396.2, wp.z)) * (.35 + .45 * n_foam));
+   // 9 dam outfall splash zones at world x = -400 + (-128..128 step 32), z = 1410.8 (active only after Chito's surge line!).
+   if(outfall_flow > .005){
+    float rel_x = clamp(wp.x + 400., -136., 136.);
+    float local_ox = mod(rel_x + 144., 32.) - 16.;
+    vec2 to_out = vec2(local_ox, wp.z - 1410.8);
+    float od = length(to_out);
+    float orip = sin(od * 2.5 - TIME * 4.6 + hc * 3.2) * exp(-od * .085) * outfall_flow;
+    grad += (to_out / max(od, .001)) * orip * .28;
+    rings = max(0., orip);
+    foam = (1. - smoothstep(1.8, 9.2, od + (n_foam - .5) * 3.4)) * (.68 + .32 * n_foam) * outfall_flow;
+    // Frothy spill-over lip along the far edge (z ~ 1510.5) & dam wall contact (z ~ 1394.6).
+    foam = max(foam, smoothstep(1505.5, 1511.2, wp.z) * (.48 + .52 * n_foam) * outfall_flow);
+    foam = max(foam, (1. - smoothstep(1394.2, 1396.2, wp.z)) * (.35 + .45 * n_foam) * outfall_flow);
+   }
 
    // Shoreline contact foam rings around islet (-257, 1445, r=3.55), truss footing (-268, 1448.6),
    // drying-line post (-243, 1437), and submerged stair ramp entry (-250, 1431.5).
@@ -206,16 +209,27 @@ void fragment(){
   ALBEDO = clamp(col, vec3(0.), vec3(1.));
   ALPHA = alpha;
  }else if(mode == 1){
-  // === VOLUMETRIC FOAMING WATERFALL STREAM ===
+  // === VOLUMETRIC FOAMING WATERFALL STREAM (with organic pouring front from pipe mouths!) ===
+  float front_mask = 1.;
+  float head_foam = 0.;
+  if(warm_bath < .5){
+   float pipe_idx = floor((wp.x + 416.) / 32.);
+   float pipe_lag = fract(sin(pipe_idx * 12.9898 + 4.14) * 43758.5453) * .20;
+   float local_front = clamp((outfall_flow * 1.24 - pipe_lag) / .96, 0., 1.);
+   if(local_front <= .005) discard;
+   front_mask = 1. - smoothstep(max(.001, local_front - .14), local_front + .015, UV.y);
+   head_foam = exp(-abs(UV.y - local_front) * 14.) * (1. - smoothstep(.90, 1., local_front)) * .55;
+  }
   float spd_v = warm_bath > .5 ? 4.6 : 3.2;
   float scroll_v = UV.y * 4.5 - TIME * spd_v;
   float s1 = texture(paper, vec2(UV.x * 2.8, scroll_v)).r;
   float s2 = texture(paper, vec2(UV.x * 6.4 + .37, scroll_v * 1.75 - TIME * 1.6)).g;
   float s3 = texture(paper, vec2(UV.x * 11.5 - .21, scroll_v * 2.5 - TIME * 2.2)).b;
   float streak = smoothstep(.18, .86, s1 * .48 + s2 * .34 + s3 * .18);
-  float edge_soft = smoothstep(0., .18, UV.x) * (1. - smoothstep(.82, 1., UV.x));
-  // Ragged organic breakup as water accelerates and turns to white spray near the plunge.
-  float aerate = smoothstep(.42, 1., UV.y) * .62 + smoothstep(.20, 0., UV.y) * .30;
+  float edge_soft = smoothstep(0., .22, UV.x) * (1. - smoothstep(.78, 1., UV.x));
+  float top_fade = smoothstep(0., .07, UV.y);
+  // Ragged organic breakup as water accelerates and dissolves into misty spray at the basin impact.
+  float aerate = smoothstep(.40, 1., UV.y) * .66 + smoothstep(.20, 0., UV.y) * .30 + head_foam;
   float rim = pow(1. - clamp(abs(dot(normalize(wn), view_dir)), 0., 1.), 2.2);
 
   vec3 core_c = mix(vec3(.20, .54, .63), vec3(.44, .75, .82), wash);
@@ -224,22 +238,24 @@ void fragment(){
   col = mix(col, col * .34 + vec3(.05, .13, .19), night * .74);
   col = mix(col, col * vec3(1.06, .91, .81), amber * .52);
 
-  float bot_fade = 1. - smoothstep(.90, 1., UV.y + (s2 - .5) * .12);
-  float alpha = clamp((.48 + .44 * streak + aerate * .34) * (.42 + .58 * edge_soft) * bot_fade, .22, .93);
+  float bot_fade = 1. - smoothstep(.78, 1., UV.y + (s2 - .5) * .16);
+  float alpha = clamp((.46 + .44 * streak + aerate * .32) * (.32 + .68 * edge_soft) * bot_fade * top_fade * front_mask, 0., .92);
+  if(alpha <= .01) discard;
   ALBEDO = clamp(col, vec3(0.), vec3(1.));
   ALPHA = alpha;
  }else{
-  // === CHURNING SPLASH BOIL & EXPANDING FOAM RING AT WATERFALL BASE ===
+  // === CHURNING SPLASH BOIL & EXPANDING FOAM RING AT WATERFALL BASE (zero hard rim!) ===
+  if(outfall_flow <= .005) discard;
   vec2 d = UV * 2. - 1.;
   float r = length(d);
   float ang = atan(d.y, d.x);
   float t1 = texture(paper, vec2(ang * .64 + TIME * .16, r * 1.45 - TIME * 1.35)).r;
   float t2 = texture(paper, vec2(ang * 1.25 - TIME * .12, r * 2.3 - TIME * 1.9)).g;
   float turb = t1 * .62 + t2 * .38;
-  float boil = smoothstep(1.0, .22, r + (turb - .5) * .38) * (.55 + .45 * sin(r * 11. - TIME * 8.2 + turb * 4.5));
+  float boil = smoothstep(.96, .18, r + (turb - .5) * .42) * (.55 + .45 * sin(r * 11. - TIME * 8.2 + turb * 4.5));
   vec3 col = mix(vec3(.88, .97, .99), vec3(.38, .50, .58), night * .72);
   col = mix(col, col * vec3(1.04, .92, .84), amber * .45);
   ALBEDO = col;
-  ALPHA = clamp(boil * .80 * (1. - smoothstep(.74, 1., r)), 0., .88);
+  ALPHA = clamp(boil * .82 * (1. - smoothstep(.58, 1., r)) * outfall_flow, 0., .86);
  }
 }

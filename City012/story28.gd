@@ -1,4 +1,5 @@
 extends RefCounted
+const Mode=preload("res://play_mode40.gd")
 # Chapter-agnostic Story Director:
 # Owns subtitle/voice queue, scenic focus camera + giant title card, and contextual prompts;
 # delegates weapon mechanics to rifle28.gd and chapter beats/setpieces to story/ch01_starry.gd.
@@ -16,6 +17,16 @@ var h
 var root
 var disabled=false
 var triggered={}
+# Narrative order follows the authored route, not the clip filenames (09a/b precede 08).
+# Keep missed cues out of triggered so skipped effects and item rewards never fire.
+var order={}
+var furthest=""
+const INTERACTIONS={
+ "ep1_starry_sky":["range_talk"],
+ "ep1_crate_spot":["ration_open"],
+ "ep2_hot_water":["bath_end","camp_end"],
+ "ep2_rainbow_talk":["fish_talk"]
+}
 var manual_sky_override=false
 
 var rifle
@@ -97,12 +108,27 @@ func setup(host):
  ch02=Ch02.new()
  ch02.setup(h,self,root)
  chapters=[chapter,ch02]
+ for ch in chapters:
+  for beat in ch.get_beats():
+   order[beat.id]=order.size()
+   for step in INTERACTIONS.get(beat.id,[]):order[step]=order.size()
  guide=Guide.new()
  guide.setup(h,self,root)
  title_fx=TitleFx.new()
  title_fx.setup(h)
  bgm=BgmMgr.new()
  bgm.setup(h,root)
+
+func dispose():
+ # Chapters, the rifle and guide hold references back to this director.
+ # A suspended film is parented to the host, outside the removable world.
+ if ch02 and is_instance_valid(ch02.film):
+  ch02.film.free()
+  ch02.film=null
+ if title_fx:title_fx.dawn_on_peak=Callable()
+ for system in chapters+[guide,rifle]:
+  if system:system.dir_ref=null
+ h=null
 
 func _make_3d_player(vol_db:float,unit_sz:float,max_d:float,pan_s:float,cutoff:float,stream:AudioStream=null)->AudioStreamPlayer3D:
  var a=AudioStreamPlayer3D.new()
@@ -274,6 +300,10 @@ func trigger_dam_rainbow(delay_sec:float=.35):
  if h and h.city and h.city.places.size()>1 and h.city.places[1].dam_water:
   h.city.places[1].dam_water.reveal_rainbow(delay_sec)
 
+func trigger_dam_surge(delay_sec:float=0.,instant:bool=false):
+ if h and h.city and h.city.places.size()>1 and h.city.places[1].dam_water:
+  h.city.places[1].dam_water.release_outfalls(delay_sec,instant)
+
 func queue_bark(key:String,delay_sec:float=.22):
  pending_bark_key=key
  pending_bark_t=delay_sec
@@ -350,9 +380,57 @@ func _start_scenic(cfg:Dictionary):
   scenic_look_pt=scenic_cam_pos+look_dir*60.
  if h.city and h.city.pilot.active:h.city.pilot.stop(h)
 
+func reached(id:String)->bool:
+ if chapter and chapter.chapter_done and order.has(id) and order[id]<order["ep2_blizzard_start"]:return true
+ return triggered.has(id) or (order.has(id) and order.get(furthest,-1)>=order[id])
+
+func advance(id:String):
+ if not order.has(id) or order[id]<=order.get(furthest,-1):return
+ furthest=id
+ if guide and guide.route_active:
+  guide.route_active=false
+  guide.route_mesh_node.visible=false
+ if reached("ep2_blizzard_start"):
+  chapter.chapter_done=true
+  chapter.dawn_started=true
+
+func progress_data()->Dictionary:
+ return {"at":furthest,"heard":triggered.keys(),"day":chapter.chapter_done,
+  "bath":ch02.bath_done,"camp":ch02.camp_done,"fish":ch02.fish_picked,"end":ch02.ep2_done}
+
+func restore_progress(data:Dictionary):
+ if data.is_empty():return
+ for id in data.get("heard",[]):
+  if order.has(id):
+   triggered[id]=true
+   advance(id)
+ advance(str(data.get("at","")))
+ ch02.bath_done=bool(data.get("bath",false))
+ ch02.camp_done=bool(data.get("camp",false))
+ ch02.fish_picked=bool(data.get("fish",false))
+ ch02.ep2_done=bool(data.get("end",false))
+ if ch02.bath_done:advance("bath_end")
+ if ch02.camp_done:advance("camp_end")
+ if ch02.fish_picked or ch02.ep2_done:advance("fish_talk")
+ if data.get("day",false) or reached("ep1_food_war"):
+  chapter.dawn_started=true
+  chapter.snap_to_daytime()
+  if triggered.has("ep2_blizzard_start") and not reached("camp_end"):
+   h.city.air.set_weather(h.city.air.Weather.BLIZZARD)
+  manual_sky_override=reached("ep2_blizzard_start")
+ if reached("ep2_dam_arrive"):
+  trigger_dam_surge(0.,true)
+
+func play_interaction(id:String,key:String,cues:Array,start_sec:float=0.):
+ if reached(id):return
+ advance(id)
+ play_clip(key,cues,start_sec)
+
 func trigger_beat(beat:Dictionary):
  var id=str(beat.id)
+ if reached(id):return
  triggered[id]=true
+ advance(id)
  if beat.has("also_mark"):
   triggered[str(beat.also_mark)]=true
  if beat.has("light") and h.city:
@@ -361,6 +439,8 @@ func trigger_beat(beat:Dictionary):
   play_clip(str(beat.voice),beat.get("cues",[]),float(beat.get("start_sec",0.)))
  if ch02:
   ch02.on_beat_triggered(beat)
+ if bool(beat.get("dam_surge",false)):
+  trigger_dam_surge(float(beat.get("surge_delay",0.)),false)
  if bool(beat.get("dam_rainbow",false)):
   trigger_dam_rainbow(float(beat.get("rainbow_delay",.35)))
  if beat.has("scenic"):
@@ -374,15 +454,15 @@ func trigger_beat(beat:Dictionary):
     h.style.sky_mat.set_shader_parameter("meteor_t",0.)
 
 func _check_triggers():
- if disabled or h.flying or h.state!="play" or scenic!=null or is_in_vignette():return
+ if disabled or h.state!="play" or Mode.current(h) not in [Mode.WALK,Mode.DRIVE]:return
  var p=h.player.position
  for ch in chapters:
   if not ch:continue
   for beat in ch.get_beats():
    var id=str(beat.id)
-   if triggered.has(id):continue
-   if beat.has("skip_if") and triggered.has(str(beat.skip_if)):continue
-   if beat.has("requires") and not triggered.has(str(beat.requires)):continue
+   if reached(id):continue
+   if beat.has("skip_if") and reached(str(beat.skip_if)):continue
+   if beat.has("requires") and not reached(str(beat.requires)):continue
    if bool(beat.get("wait_quiet",false)) and clip_playing:continue
    var bp:Vector3=beat.pos
    if absf(p.y-bp.y)>14.:continue
@@ -492,7 +572,7 @@ func _tick_subtitles(dt:float):
 func begin_dawn_transition():
  if not title_fx or not chapter:return
  title_fx.begin_dawn_flash(func():
-  chapter.snap_to_daytime()
+  if not reached("ep2_blizzard_start"):chapter.snap_to_daytime()
  )
 
 func _tick_scenic(dt:float):
@@ -547,7 +627,7 @@ func _tick_scenic(dt:float):
   skip_pill.tick(dt)
  sky_gaze=lerpf(sky_gaze,want_gaze,1.-exp(-dt*4.5))
 
-func apply_camera(dt:float):
+func apply_scenic_camera(_dt:float):
  # 1. Forced Scenic Focus Camera (highest priority during story scenic beats).
  if scenic!=null:
   var dur=float(scenic.get("dur",7.6))
@@ -566,12 +646,6 @@ func apply_camera(dt:float):
   h.cam.global_transform=Transform3D(Basis(q0.slerp(q1,w)),base_xf.origin.lerp(goal_xf.origin,w))
   h.cam.fov=lerpf(scenic_start_fov if scenic_t<ease_in else h.cam.fov,56.,w)
   return
- # 2. Episode 2 cozy interactive vignettes (Pipe Bath & Warehouse Campfire).
- if ch02 and ch02.apply_camera(dt):
-  return
- # 3. Over-the-shoulder aiming camera delegated to rifle28.gd.
- if rifle:rifle.apply_camera(dt)
-
 func update(dt:float):
  if disabled:return
  if rifle:rifle.update(dt)
