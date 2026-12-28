@@ -1,4 +1,4 @@
-extends RefCounted
+extends "res://story/chapter_base.gd"
 # Chapter 01 ("星空 / 战争" — Spacious Episode 1 exploration across Layer 1):
 # 01 Tunnel -> 02 Exit -> 03 Bridge-end Starry Sky scenic ->
 # X1 South-East Yard (scavenge Fuel drums) -> X2 North-East Yard (scavenge 6.5mm Rifle Ammo) ->
@@ -171,9 +171,7 @@ const BEATS=[
  },
 ]
 
-var h
-var dir_ref
-var root
+const CH1_PLAYLIST=["bgm_main","bgm_silence","bgm_end"]
 
 var fuel_built=false
 var fuel_taken=false
@@ -206,14 +204,149 @@ var rations_count=0
 var chapter_done=false
 var dawn_started=false
 var dawn_wait_t=-1.
+var dawn_bgm_faded=false
+var dawn_rest_t=0.
+var played_exit_starry=false
+var played_scenic_starry=false
+var played_war_cue=false
 
-func setup(host,story_dir,root_node):
- h=host
- dir_ref=story_dir
- root=root_node
+func chapter_id()->String:
+ return "ep01"
+
+func voice_dir()->String:
+ return "ep01"
 
 func get_beats()->Array:
  return BEATS
+
+func get_interactions()->Dictionary:
+ return {
+  "ep1_starry_sky":["range_talk"],
+  "ep1_crate_spot":["ration_open"],
+ }
+
+func get_playlist()->Array:
+ return CH1_PLAYLIST
+
+func is_done()->bool:
+ return chapter_done
+
+func on_progress_advance(id:String):
+ if dir_ref and end_order_idx>=0 and dir_ref.order.get(id,-1)>end_order_idx:
+  chapter_done=true
+  dawn_started=true
+
+func save_state(out:Dictionary):
+ out["day"]=chapter_done
+
+func load_state(data:Dictionary):
+ if data.get("day",false) or (dir_ref and dir_ref.reached("ep1_food_war")):
+  dawn_started=true
+  snap_to_daytime()
+
+func begin_dawn():
+ if not dir_ref or not dir_ref.title_fx:return
+ dir_ref.title_fx.begin_dawn_flash(func():
+  if not dir_ref or not dir_ref.reached_after(self):snap_to_daytime()
+ )
+
+func collect_callouts(want:Dictionary):
+ if can_pickup_fuel():
+  want["fuel"]={"pos":fuel_pos+Vector3(0.,.65,0.),"items":[{"key":"F","label":"捡起备用汽油"}],"seed":2.3}
+ if can_pickup_ammo():
+  want["ammo"]={"pos":ammo_pos+Vector3(0.,.45,0.),"items":[{"key":"F","label":"捡起步枪子弹"}],"seed":2.9}
+ if can_pickup_ration():
+  want["ration"]={"pos":ration_pos+Vector3(0.,.62,0.),"items":[{"key":"F","label":"打开补给箱"}],"seed":3.4}
+ if can_reset_cans():
+  want["cans"]={"pos":can_prompt_pos+Vector3(0.,.86,0.),"items":[{"key":"F","label":"重摆罐子"}],"seed":5.1}
+
+func handle_interact()->bool:
+ if pickup_fuel():
+  if dir_ref and dir_ref.guide:dir_ref.guide.pulse("fuel")
+  return true
+ if pickup_ammo():
+  if dir_ref and dir_ref.guide:dir_ref.guide.pulse("ammo")
+  return true
+ if pickup_ration():
+  if dir_ref and dir_ref.guide:dir_ref.guide.pulse("ration")
+  return true
+ if can_reset_cans() and (not dir_ref or not dir_ref.rifle or (not dir_ref.rifle.can_return() and not dir_ref.rifle.can_take())):
+  if dir_ref and dir_ref.guide:dir_ref.guide.pulse("cans")
+  reset_cans()
+  return true
+ return false
+
+func resolve_route_goal(p:Vector3)->Dictionary:
+ if chapter_done or p.y>=270. or not h or not h.city or h.city.chosen:return {}
+ if not dir_ref.reached("ep1_tunnel") and p.x>708.:
+  return {"pos":Vector3(722.,152.,1120.),"label":"隧道深处","direct":true}
+ if not dir_ref.reached("ep1_exit_tunnel") and p.x>508.:
+  return {"pos":Vector3(500.,154.,1165.),"label":"隧道出口","direct":false}
+ if not dir_ref.reached("ep1_starry_sky"):
+  return {"pos":Vector3(400.,152.,1105.),"label":"星空桥尽头","direct":false}
+ if not dir_ref.reached("range_talk") and not fuel_taken:
+  var fp=fuel_pos if fuel_built else FUEL_CACHE_POS
+  return {"pos":fp,"label":"东南空地 · 备用汽油","direct":true}
+ if not dir_ref.reached("range_talk") and not ammo_taken:
+  var ap=ammo_pos if ammo_built else AMMO_CACHE_POS
+  return {"pos":ap,"label":"东北空地 · 步枪子弹","direct":true}
+ if not dir_ref.reached("range_talk") and not explore_triggered:
+  if not dir_ref.yuuri_armed and h.bike and p.distance_to(RANGE_CAMP_POS)<38.:
+   return {"pos":h.bike.position if not h.driving else RANGE_CAMP_POS,"label":"中北空地 · 雪原靶场" if h.driving else "履带车取枪","direct":true}
+  if dir_ref.yuuri_armed and p.distance_to(RANGE_POS)<42.:
+   return {"pos":RANGE_POS,"label":"罐子靶场","direct":true}
+  return {"pos":RANGE_CAMP_POS,"label":"中北空地 · 雪原靶场","direct":true}
+ if not dir_ref.reached("ep1_weapons_field"):
+  return {"pos":Vector3(286.,152.5,1116.),"label":"武器墓场","direct":p.distance_to(Vector3(286.,152.5,1116.))<60.}
+ if not dir_ref.reached("ep1_airplane"):
+  return {"pos":Vector3(258.,152.2,1122.),"label":"巨型飞机残骸","direct":p.distance_to(Vector3(258.,152.2,1122.))<55.}
+ if not dir_ref.reached("ration_open") and not ration_taken:
+  var rp=ration_pos if supply_built else AIRPLANE_SUPPLY_POS
+  return {"pos":rp,"label":"飞机外补给箱","direct":p.distance_to(rp)<44.}
+ if not dir_ref.reached("ep1_food_war"):
+  return {"pos":Vector3(168.,152.5,1063.),"label":"雪原前路","direct":false}
+ return {}
+
+func update_bgm(dt:float,bgm)->bool:
+ if dawn_rest_t>0.:dawn_rest_t=maxf(0.,dawn_rest_t-dt)
+ if chapter_done and not dawn_bgm_faded:
+  dawn_bgm_faded=true
+  dawn_rest_t=24.0
+  # Extended 11.5s graceful farewell after Dawn White Flash so music lingers into bright morning air!
+  bgm.fade_to_silence(11.5,24.0)
+ if dawn_rest_t>0. and (not dir_ref or not dir_ref.reached_after(self)):
+  return true
+ var is_starry_scenic=dir_ref!=null and dir_ref.is_scenic() and dir_ref.scenic!=null and str(dir_ref.scenic.get("style",""))=="starry_anime"
+ if is_starry_scenic:
+  if bgm.cur_key=="bgm_starry":
+   bgm.target_db=-10.2
+  elif not played_scenic_starry:
+   played_scenic_starry=true
+   played_exit_starry=true
+   bgm.cue("bgm_starry",-10.2,1.8,2.4,.6,true)
+  return true
+ if not h or not h.player or h.player.position.y>=270.:
+  return false
+ var trig=dir_ref.triggered if dir_ref else {}
+ var px=h.player.position.x
+ var in_tunnel=px>515. and not trig.has("ep1_exit_tunnel") and not played_exit_starry
+ if in_tunnel:
+  # Original EP01 Dark Underground Tunnel: 100% silent musically (pure engine pipe echo!).
+  return true
+ if (trig.has("ep1_exit_tunnel") or px<=515.) and not played_exit_starry and not trig.has("ep1_weapons_field"):
+  played_exit_starry=true
+  bgm.cue("bgm_starry",-10.8,2.0,2.4,.6,true)
+  return true
+ if trig.has("ep1_food_war") and not played_war_cue:
+  played_war_cue=true
+  if bgm.is_silent():
+   bgm.cue("bgm_end",-14.8,3.4,3.4,1.5,false)
+  return true
+ if bgm.is_silent() and bgm.quiet_cd<=0.:
+  var armed_now=dir_ref!=null and dir_ref.yuuri_armed
+  if not armed_now:
+   bgm.play_next_from(CH1_PLAYLIST,-14.5,3.6)
+ return true
 
 func apply_sky(instant:bool=false):
  if not h or not h.city or chapter_done:return
@@ -503,9 +636,6 @@ func reset_cans():
 func pickup_ration()->bool:
  if not can_pickup_ration():return false
  ration_taken=true
- # Mark airplane & crate discovery done so 07/09a never replay after opening!
- dir_ref.triggered["ep1_airplane"]=true
- dir_ref.triggered["ep1_crate_spot"]=true
  # Phase 2: Immediately reveal the packed military rations on the opened crate as "是军用口粮吗？哇啊——！好多啊！" plays!
  if is_instance_valid(ration_node):
   ration_node.visible=true
@@ -521,7 +651,7 @@ func pickup_ration()->bool:
  if h.bag:h.bag.add_item("ration",2)
  if h.journey:
   h.journey.bag[0]=mini(h.journey.BAG,h.journey.bag[0]+2)
- dir_ref.play_clip(RATION_OPEN_VOICE,RATION_OPEN_CUES,0.)
+ dir_ref.play_interaction("ration_open",RATION_OPEN_VOICE,RATION_OPEN_CUES,0.)
  return true
 
 func find_aim_can(ray_origin:Vector3,ray_dir:Vector3)->Dictionary:
@@ -557,7 +687,7 @@ func on_shot(did_hit:bool):
  if did_hit:
   if cans_hit==3 and not explore_triggered:
    explore_triggered=true
-   dir_ref.play_clip(EXPLORE_VOICE,EXPLORE_CUES,0.)
+   dir_ref.play_interaction("range_talk",EXPLORE_VOICE,EXPLORE_CUES,0.)
   else:
    var key="ep01_hit_1" if hit_bark_idx%2==0 else "ep01_hit_2"
    hit_bark_idx+=1
@@ -570,7 +700,7 @@ func on_shot(did_hit:bool):
 func on_rifle_returned():
  if cans_hit>=1 and not explore_triggered:
   explore_triggered=true
-  dir_ref.play_clip(EXPLORE_VOICE,EXPLORE_CUES,2.9)
+  dir_ref.play_interaction("range_talk",EXPLORE_VOICE,EXPLORE_CUES,2.9)
 
 func update(dt:float):
  if not h.flying and h.state=="play":

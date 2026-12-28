@@ -205,6 +205,11 @@ func save_game():
  var f=FileAccess.open(SAVE,FileAccess.WRITE)
  if f:f.store_string(JSON.stringify({"mute":muted,"mono":monochrome}))
 
+func dam_water():
+ if city and city.places.size()>1:
+  return city.places[1].dam_water
+ return null
+
 func unload_world():
  camera_director.reset()
  if is_instance_valid(concert):concert.finish()
@@ -214,7 +219,11 @@ func unload_world():
  journey=null
  if story:story.dispose()
  story=null
+ if bag:bag.dispose()
  bag=null
+ var dw=dam_water()
+ if dw:dw.dispose()
+ if city and city.air:city.air.dispose()
  if city:city.dispose()
  city=null
  style.screen.set_shader_parameter("slit",0.)
@@ -677,10 +686,11 @@ func _unhandled_input(e):
    ui.visible=true
    bearing.refresh(self)
    return
-  if city and state=="play" and k==KEY_F5 and city.places.size()>1 and city.places[1].dam_water:
+  var dw_k=dam_water()
+  if city and state=="play" and k==KEY_F5 and dw_k:
    var dam_pos=city.places[1].position+Vector3(100.,15.,35.)
    if player.position.distance_to(dam_pos)<340.:
-    var on=city.places[1].dam_water.toggle_rainbow()
+    var on=dw_k.toggle_rainbow()
     say("水坝彩虹预览：淡淡浮现（正式剧情将由语音触发）" if on else "水坝彩虹预览：已隐藏",3.2)
     return
   if state=="daytrips" and k==KEY_ESCAPE:
@@ -993,8 +1003,9 @@ func _process(dt):
   toast.text=message if timer>0. else ""
   toast.tick(dt)
  bearing.tick(self,dt)
- if city.places.size()>1 and city.places[1].dam_water:
-  city.places[1].dam_water.sync_host(self,dt)
+ var dw_t=dam_water()
+ if dw_t:
+  dw_t.sync_host(self,dt)
  if journey:journey.hud()
 
 func leave():
@@ -1123,6 +1134,12 @@ func blizzard_demo():
  say("第二集试玩 · 穿越暴风雪前往第 72 地上发电所（按 Z 粉笔引路）",4.5)
 
 func package_check():
+ if "--ground46" in OS.get_cmdline_user_args():
+  await preload("res://qa46.gd").new().review(self)
+  return
+ if "--ground45" in OS.get_cmdline_user_args():
+  await preload("res://qa45.gd").new().review(self)
+  return
  if "--dev44" in OS.get_cmdline_user_args():
   await preload("res://qa44.gd").new().run(self)
   return

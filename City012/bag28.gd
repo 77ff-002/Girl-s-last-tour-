@@ -258,6 +258,11 @@ func close():
  if sfx_open and not h.silent_test:sfx_open.play()
  h.field()
 
+func dispose():
+ h=null
+ sfx_open=null
+ sfx_use=null
+
 func _select(id:String):
  selected_id=id
  _render()

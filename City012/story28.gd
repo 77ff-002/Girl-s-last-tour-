@@ -6,33 +6,31 @@ const Mode=preload("res://play_mode40.gd")
 
 const Sfx=preload("res://sfx_synth.gd")
 const Rifle=preload("res://rifle28.gd")
-const Ch01=preload("res://story/ch01_starry.gd")
-const Ch02=preload("res://story/ch02_bath.gd")
 const Guide=preload("res://guide28.gd")
 const TitleFx=preload("res://title_fx28.gd")
 const BgmMgr=preload("res://audio28.gd")
 const UiChalk=preload("res://ui_chalk28.gd")
 
+# Chapter plugin registry — to add Chapters 3..12, append preload("res://story/chXX_*.gd") here!
+const CHAPTER_SCRIPTS=[
+ preload("res://story/ch01_starry.gd"),
+ preload("res://story/ch02_bath.gd"),
+]
+
 var h
 var root
 var disabled=false
 var triggered={}
-# Narrative order follows the authored route, not the clip filenames (09a/b precede 08).
-# Keep missed cues out of triggered so skipped effects and item rewards never fire.
+# Narrative order built dynamically from registered chapter plugins (beats + sub-interactions).
 var order={}
 var furthest=""
-const INTERACTIONS={
- "ep1_starry_sky":["range_talk"],
- "ep1_crate_spot":["ration_open"],
- "ep2_hot_water":["bath_end","camp_end"],
- "ep2_rainbow_talk":["fish_talk"]
-}
 var manual_sky_override=false
 
 var rifle
+var chapters=[]
+# Compatibility aliases for legacy callers/QA (Ch01 = chapters[0], Ch02 = chapters[1]).
 var chapter
 var ch02
-var chapters=[]
 var guide
 var title_fx
 var bgm
@@ -103,15 +101,20 @@ func setup(host):
   sfx_pick=_make_3d_player(-10.,5.5,30.,1.45,7500.,Sfx.make_pick_wav())
  rifle=Rifle.new()
  rifle.setup(h,self,root)
- chapter=Ch01.new()
- chapter.setup(h,self,root)
- ch02=Ch02.new()
- ch02.setup(h,self,root)
- chapters=[chapter,ch02]
- for ch in chapters:
+ chapters.clear()
+ order.clear()
+ for ch_script in CHAPTER_SCRIPTS:
+  var ch=ch_script.new()
+  ch.setup(h,self,root)
+  chapters.append(ch)
+  var inter_map:Dictionary=ch.get_interactions()
   for beat in ch.get_beats():
    order[beat.id]=order.size()
-   for step in INTERACTIONS.get(beat.id,[]):order[step]=order.size()
+   for step in inter_map.get(beat.id,[]):
+    order[step]=order.size()
+  ch.end_order_idx=order.size()-1
+ chapter=chapters[0] if chapters.size()>0 else null
+ ch02=chapters[1] if chapters.size()>1 else null
  guide=Guide.new()
  guide.setup(h,self,root)
  title_fx=TitleFx.new()
@@ -120,14 +123,13 @@ func setup(host):
  bgm.setup(h,root)
 
 func dispose():
- # Chapters, the rifle and guide hold references back to this director.
- # A suspended film is parented to the host, outside the removable world.
- if ch02 and is_instance_valid(ch02.film):
-  ch02.film.free()
-  ch02.film=null
  if title_fx:title_fx.dawn_on_peak=Callable()
- for system in chapters+[guide,rifle]:
-  if system:system.dir_ref=null
+ for ch in chapters:
+  if ch:ch.dispose()
+ if guide:guide.dispose()
+ if rifle:rifle.dispose()
+ if bgm:bgm.dispose()
+ voice_cache.clear()
  h=null
 
 func _make_3d_player(vol_db:float,unit_sz:float,max_d:float,pan_s:float,cutoff:float,stream:AudioStream=null)->AudioStreamPlayer3D:
@@ -185,8 +187,9 @@ func play_pick(at_pos:Vector3=Vector3.INF):
   sfx_pick.play()
 
 func apply_chapter_sky(instant:bool=false):
- if disabled or manual_sky_override or not chapter:return
- chapter.apply_sky(instant)
+ if disabled or manual_sky_override:return
+ for ch in chapters:
+  if ch:ch.apply_sky(instant)
 
 func field():
  # Unified hand-drawn chalk subtitle ribbon (zero dark box, double-loop speaker oval, progressive stroke).
@@ -218,7 +221,8 @@ func field():
  h.ui.add_child(skip_pill)
 
  if guide:guide.field()
- if ch02:ch02.field()
+ for ch in chapters:
+  if ch:ch.field()
  if title_fx:title_fx.field()
  if rifle:rifle.field()
 
@@ -271,7 +275,14 @@ func _load_wav(path:String)->AudioStreamWAV:
 
 func resolve_voice(key:String)->AudioStreamWAV:
  if key=="":return null
- for base_dir in ["res://voices/ep01/","res://voices/ep02/","user://voices/ep01/","user://voices/ep02/","user://voices/"]:
+ var dirs=[]
+ for ch in chapters:
+  var vd=ch.voice_dir() if ch else ""
+  if vd!="":
+   dirs.append("res://voices/"+vd+"/")
+   dirs.append("user://voices/"+vd+"/")
+ dirs.append("user://voices/")
+ for base_dir in dirs:
   var p=base_dir+key+".wav"
   if FileAccess.file_exists(p):
    return _load_wav(p)
@@ -297,12 +308,12 @@ func play_clip(key:String,cues:Array=[],start_sec:float=0.)->bool:
  return true
 
 func trigger_dam_rainbow(delay_sec:float=.35):
- if h and h.city and h.city.places.size()>1 and h.city.places[1].dam_water:
-  h.city.places[1].dam_water.reveal_rainbow(delay_sec)
+ var dw=h.dam_water() if h else null
+ if dw:dw.reveal_rainbow(delay_sec)
 
 func trigger_dam_surge(delay_sec:float=0.,instant:bool=false):
- if h and h.city and h.city.places.size()>1 and h.city.places[1].dam_water:
-  h.city.places[1].dam_water.release_outfalls(delay_sec,instant)
+ var dw=h.dam_water() if h else null
+ if dw:dw.release_outfalls(delay_sec,instant)
 
 func queue_bark(key:String,delay_sec:float=.22):
  pending_bark_key=key
@@ -326,13 +337,33 @@ func is_scenic()->bool:
  return scenic!=null
 
 func is_in_vignette()->bool:
- return ch02!=null and ch02.is_in_vignette()
+ for ch in chapters:
+  if ch and ch.is_in_vignette():return true
+ return false
 
 func vignette_action():
- if ch02:ch02.vignette_action()
+ for ch in chapters:
+  if ch and ch.is_in_vignette():
+   ch.vignette_action()
+   return
 
 func vignette_exit():
- if ch02:ch02.vignette_exit()
+ for ch in chapters:
+  if ch and ch.is_in_vignette():
+   ch.vignette_exit()
+   return
+
+func apply_vignette_camera(dt:float)->bool:
+ for ch in chapters:
+  if ch and ch.apply_camera(dt):return true
+ return false
+
+func update_chapter_bgm(dt:float,bgm_mgr)->bool:
+ # Query registered chapters newest-first so active later chapters seamlessly take priority.
+ for idx in range(chapters.size()-1,-1,-1):
+  var ch=chapters[idx]
+  if ch and ch.update_bgm(dt,bgm_mgr):return true
+ return false
 
 func start_scenic(cfg:Dictionary):
  _start_scenic(cfg)
@@ -381,8 +412,16 @@ func _start_scenic(cfg:Dictionary):
  if h.city and h.city.pilot.active:h.city.pilot.stop(h)
 
 func reached(id:String)->bool:
- if chapter and chapter.chapter_done and order.has(id) and order[id]<order["ep2_blizzard_start"]:return true
+ if order.has(id):
+  var idx=int(order[id])
+  for ch in chapters:
+   if ch and ch.is_done() and ch.end_order_idx>=0 and idx<=ch.end_order_idx:
+    return true
  return triggered.has(id) or (order.has(id) and order.get(furthest,-1)>=order[id])
+
+func reached_after(ch)->bool:
+ if not ch or ch.end_order_idx<0:return false
+ return order.get(furthest,-1)>ch.end_order_idx
 
 func advance(id:String):
  if not order.has(id) or order[id]<=order.get(furthest,-1):return
@@ -390,13 +429,14 @@ func advance(id:String):
  if guide and guide.route_active:
   guide.route_active=false
   guide.route_mesh_node.visible=false
- if reached("ep2_blizzard_start"):
-  chapter.chapter_done=true
-  chapter.dawn_started=true
+ for ch in chapters:
+  if ch:ch.on_progress_advance(id)
 
 func progress_data()->Dictionary:
- return {"at":furthest,"heard":triggered.keys(),"day":chapter.chapter_done,
-  "bath":ch02.bath_done,"camp":ch02.camp_done,"fish":ch02.fish_picked,"end":ch02.ep2_done}
+ var out={"at":furthest,"heard":triggered.keys()}
+ for ch in chapters:
+  if ch:ch.save_state(out)
+ return out
 
 func restore_progress(data:Dictionary):
  if data.is_empty():return
@@ -405,21 +445,8 @@ func restore_progress(data:Dictionary):
    triggered[id]=true
    advance(id)
  advance(str(data.get("at","")))
- ch02.bath_done=bool(data.get("bath",false))
- ch02.camp_done=bool(data.get("camp",false))
- ch02.fish_picked=bool(data.get("fish",false))
- ch02.ep2_done=bool(data.get("end",false))
- if ch02.bath_done:advance("bath_end")
- if ch02.camp_done:advance("camp_end")
- if ch02.fish_picked or ch02.ep2_done:advance("fish_talk")
- if data.get("day",false) or reached("ep1_food_war"):
-  chapter.dawn_started=true
-  chapter.snap_to_daytime()
-  if triggered.has("ep2_blizzard_start") and not reached("camp_end"):
-   h.city.air.set_weather(h.city.air.Weather.BLIZZARD)
-  manual_sky_override=reached("ep2_blizzard_start")
- if reached("ep2_dam_arrive"):
-  trigger_dam_surge(0.,true)
+ for ch in chapters:
+  if ch:ch.load_state(data)
 
 func play_interaction(id:String,key:String,cues:Array,start_sec:float=0.):
  if reached(id):return
@@ -437,8 +464,8 @@ func trigger_beat(beat:Dictionary):
   h.city.air.set_light(int(beat.light))
  if beat.has("voice"):
   play_clip(str(beat.voice),beat.get("cues",[]),float(beat.get("start_sec",0.)))
- if ch02:
-  ch02.on_beat_triggered(beat)
+ for ch in chapters:
+  if ch:ch.on_beat_triggered(beat)
  if bool(beat.get("dam_surge",false)):
   trigger_dam_surge(float(beat.get("surge_delay",0.)),false)
  if bool(beat.get("dam_rainbow",false)):
@@ -500,17 +527,8 @@ func handle_interact()->bool:
  if is_in_vignette():
   vignette_action()
   return true
- if chapter and chapter.pickup_fuel():
-  if guide:guide.pulse("fuel")
-  return true
- if chapter and chapter.pickup_ammo():
-  if guide:guide.pulse("ammo")
-  return true
- if chapter and chapter.pickup_ration():
-  if guide:guide.pulse("ration")
-  return true
- if ch02 and ch02.handle_interact():
-  return true
+ for ch in chapters:
+  if ch and ch.handle_interact():return true
  if rifle and rifle.can_return():
   if guide:guide.pulse("bike")
   rifle.return_to_bike()
@@ -518,10 +536,6 @@ func handle_interact()->bool:
  if rifle and rifle.can_take():
   if guide:guide.pulse("bike")
   rifle.take_as_yuuri()
-  return true
- if chapter and chapter.can_reset_cans():
-  if guide:guide.pulse("cans")
-  chapter.reset_cans()
   return true
  return false
 
@@ -570,10 +584,7 @@ func _tick_subtitles(dt:float):
   sub_view.tick(dt)
 
 func begin_dawn_transition():
- if not title_fx or not chapter:return
- title_fx.begin_dawn_flash(func():
-  if not reached("ep2_blizzard_start"):chapter.snap_to_daytime()
- )
+ if chapter:chapter.begin_dawn()
 
 func _tick_scenic(dt:float):
  var want_gaze=0.
@@ -650,8 +661,8 @@ func update(dt:float):
  if disabled:return
  if rifle:rifle.update(dt)
  apply_chapter_sky(false)
- if chapter:chapter.update(dt)
- if ch02:ch02.update(dt)
+ for ch in chapters:
+  if ch:ch.update(dt)
  _check_triggers()
  _tick_scenic(dt)
  if title_fx:title_fx.tick_dawn(dt)

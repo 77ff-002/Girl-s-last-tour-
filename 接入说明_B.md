@@ -1,6 +1,6 @@
 # AI B 改动与交接报告书（给 AI A / Codex）
 
-- **交付轮次**：第 35 轮（彻底清除水坝落水点残留的实心蓝色条纹扁球穿帮并柔化落水雾气衔接；按原片第 2 集还原「小千说完『所以……差不多也该来了吧。』后 9 个圆形排水口才轰然开闸涌水」的动态泄洪演出；无头 + 实机 GPU + 全套回归全绿）
+- **交付轮次**：第 36 轮（面向 12 章节扩展的底层解耦重构：抽象统一章节插件基类 `story/chapter_base.gd`，彻底清空 `story28.gd`、`guide28.gd`、`audio28.gd` 中的全部 32 处硬编码章节 ID 与坐标逻辑，新增 `main.dam_water()` 单一服务入口并补齐全部子系统对称 `dispose()` 生命周期清理；游戏内表现 100% 保持不变，全套 28 项回归 + 实机 GPU 零报错）
 - **交付时间**：2026-12-26
 - **工作目录**：`C:\Users\33709\Documents\ChatGPT\comfyui\LastLight_Coop_0261\AgentB\LastLight_012`
 - **本地 Git 节点**（仅在 `AgentB\LastLight_012` 内部，未触碰父目录与 AI A 工作区）：
@@ -27,7 +27,8 @@
   - `v0.26.1-ambient-dawn-v1`：第 32 轮真实风声环境底床、半履带摩托引擎/履带 3D 音效与 11.5s 拂晓超长淡出版
   - `v0.26.1-vivid-starry-v1`：第 33 轮水彩银河、四层闪烁星场、新月流云与自然流星实机精调版
   - `v0.26.1-sky-cam-engine-v1`：第 34 轮星空剪影遮挡与疏密调优、标题页静音、第三人称视角与原片摩托音效版
-  - `v0.26.1-dam-surge-v1`：本轮水坝落水点扁球穿帮修复与原片语音触发泄洪演出版（当前最新）
+  - `v0.26.1-dam-surge-v1`：第 35 轮水坝落水点扁球穿帮修复与原片语音触发泄洪演出版
+  - `v0.26.1-chapter-plugin-arch-v1`：本轮面向 12 章扩展的章节插件化与零硬编码底层解耦版（当前最新）
 - **双人边界说明**：
   - B 职责改动：`City012/dam_water28.gd`（本轮瀑布音效升级 3D 方位发声）、`City012/art/water28.gdshader`、`City012/art/waterbed28.gdshader`、`City012/art/splash28.gdshader`、`City012/art/rainbow28.gdshader`、`City012/art/spray26.gdshader`、`City012/snow20.gd`、`City012/weather.gd`、`City012/art/snow24.gdshader`、`City012/art/flakes20.gdshader`、`City012/art/print.gdshader`、`City012/art/horizon.gdshader`、`City012/art/chalk28.gdshader`、`City012/horizon_pano.gd`、`City012/marks24.gd`、`City012/art/drift20.gdshader`
   - 跨边界 / 音频、剧情与系统模块（本轮更新 `sfx_synth.gd`、`walk18.gd`、`main.gd`、`story28.gd`、`rifle28.gd`、`audio28.gd`、`story/ch02_bath.gd`、`dam_water28.gd`、`qa28.gd`）：
@@ -40,17 +41,18 @@
 
 ---
 
-## 1. 本轮核心改动（第 35 轮 · 水坝落水穿帮修复与原片语音触发泄洪）
+## 1. 本轮核心改动（第 36 轮 · 面向 12 章节扩展的底层解耦重构，游戏表现 0 变更）
 
-1. **彻底移除水坝落水点的实心蓝色条纹扁球穿帮（`City012/terrain.gd` + `City012/art/water28.gdshader`）**
-   - 删除 `terrain.gd` 中遗留在 9 个排水口下方水面处的 4 层旧版实心不透明扁球（`w.ball(..., Color("a4cacc"))`，此前被描边着色器勾出粗黑边并带青色条纹，浮在新水面之上）。
-   - 优化 `water28.gdshader` 瀑布水柱底部渐隐（`UV.y 0.78→1.0`）与冲击白沫外缘柔化（`0.58→1.0`），让落水自然溶入翻涌白沫与上升水雾中。
-2. **还原原片第 2 集：小千说完「所以……差不多也该来了吧。」后才开闸涌水（`City012/dam_water28.gd` + `City012/art/water28.gdshader` + `City012/art/spray26.gdshader` + `City012/story28.gd` + `City012/story/ch02_bath.gd`）**
-   - 默认抵达水坝时，9 个巨型圆形排水口保持**干涸静谧**（隐藏水柱、冲击白沫、喷雾粒子与下游溢流，浅水池平静如镜，仅保留楼上热水泡澡管独立出水）。
-   - 当玩家触发 `ep2_dam_arrive`（`ep02_05`）并播到 `13.4s`（紧接小千说完*「所以……差不多也该来了吧。」*、尤莉问*「来？什么要来了？」*）时，自动触发 `release_outfalls()` 动态泄洪：
-     - 9 个排水口带轻微随机错峰，水柱实体从管口喷涌而出、沿抛物线砸向水面（`0→1.55s`）；
-     - 水柱落入浅水池瞬间激起翻涌白沫、冲天水雾（`OutfallSpray`）、向外扩散的物理水波涟漪，以及由静渐响的 3D 瀑布轰鸣声，并在 `2.2s` 后开启远端溢流跌水；
-     - 读档若已过 `ep2_dam_arrive` 则自动恢复泄洪态，并在 `ep2_dam_pool`/`ep2_dam_drain` 加设幂等兜底。
+1. **新增统一章节插件契约 `City012/story/chapter_base.gd` + 迁移 `ch01_starry.gd` / `ch02_bath.gd`**
+   - 定义标准章节生命周期与扩展接口：`chapter_id()`、`voice_dir()`、`get_beats()`、`get_interactions()`、`is_done()`、`collect_callouts()`、`handle_interact()`、`resolve_route_goal()`、`update_bgm()`、`save_state()` / `load_state()`、`on_progress_advance()`、`dispose()`。
+   - `ch01_starry.gd` 与 `ch02_bath.gd` 全面继承 `chapter_base.gd`，各自独立管理自身粉笔引路目标、交互气泡、配乐点位、存档字段与清场逻辑；今后新增第 3–12 章只需新建单个 `story/chXX_*.gd` 并在 `story28.gd` 的 `CHAPTER_SCRIPTS` 追加一行即可接入，无需改动三大公共导演脚本。
+2. **三大公共导演彻底章节无关化（`story28.gd` + `guide28.gd` + `audio28.gd`）**
+   - `story/` 目录外硬编码的 EP01/EP02 剧情 ID 由 **32 处降至 0 处**；
+   - `story28.gd` 改为按 `CHAPTER_SCRIPTS` 动态注册章节、自动合并叙事顺序表 `order` 与 `end_order_idx`、自动扫描各章 `voice_dir()`、多态分派交互/过场/存档/回收（保留 `chapter`/`ch02` 只读兼容别名，存档 JSON 结构与既有 QA 100% 兼容）；
+   - `guide28.gd`（精简 61 行）与 `audio28.gd`（精简 95 行）剥离全部章节专属逻辑、坐标判断（`px > 515` / `px < -15`）及天气魔法数字（`preset == 5`），退化为纯净的粉笔引导渲染器与单轨电影级顺序 OST 播放引擎。
+3. **单一服务入口 + 全子系统对称 `dispose()` 清理（`main.gd` + `walk18.gd` + `bag28.gd` + `rifle28.gd` + `dam_water28.gd` + `weather.gd`）**
+   - 在 `main.gd` 新增统一服务查询 `dam_water()`，收拢跨文件散落的 `places[1].dam_water` 硬编码访问；
+   - 为 `audio28`、`guide28`、`rifle28`、`bag28`、`dam_water28`、`weather` 与章节插件补齐对称 `dispose()` 回收钩子，并在 `main.unload_world()` 统一释放，防止多章节切换/反复进出地图产生音轨或引用残留。
 
 ---
 
@@ -58,9 +60,9 @@
 
 | 测试项 | 关键断言 / 结果 |
 | --- | --- |
-| `--map-check --story28`（无头 + 实机 OpenGL GPU） | `STORY_DAM_WALK true (surge=[true, true] water=true wade_fx=true)`、`STORY_EP02 true`，**`GPU_ERR_COUNT=0` / `STORY28 ERRORS 0`** |
-| `.\开发试玩.cmd --check`（全套 23 项回归） | 全部 **0 报错 / `CHECK OK`** |
-| 双人冲突检查（`对比双方改动.py --only-b`） | **冲突 0 项** |
+| 静态解耦指标复审 | `story/` 外硬编码章节 ID **`32 → 0`**，循环 `preload` **`0`**，全子系统 `dispose()` 覆盖率 **`100%`** |
+| `.\开发试玩.cmd --check`（全套 **28 项**回归） | `STORY28`、`AUDIT40`、`ROUTE38`、`DEV44`、`EP41`、`QA36`、`WALK25`、`CLIMATE27`、`snow45/tour46` 等全部 **0 报错 / `CHECK OK`** |
+| `--map-check --story28`（无头 + 实机 OpenGL GPU） | **`GPU_ERR_COUNT=0` / `STORY28 ERRORS 0`**，双人冲突检查 **`冲突 0 项`** |
 | `--map-check --path --drop15` | **`QA15 ERRORS 0`** |
 | `--map-check --path --feel20` | **`FEEL20 ERRORS 0`** |
 | `--map-check --path --ride24` | **`RIDE24 ERRORS 0`** |

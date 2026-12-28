@@ -43,6 +43,15 @@ func set_light(mode):
  if manual==Light.CYCLE:phase=0.
 func set_weather(mode):
  preset=clampi(mode,Weather.CLEAR,Weather.BLIZZARD)
+
+func dispose():
+ if is_instance_valid(ambient_wind_sfx) and ambient_wind_sfx.playing:ambient_wind_sfx.stop()
+ if is_instance_valid(blizzard_sfx) and blizzard_sfx.playing:blizzard_sfx.stop()
+ ambient_wind_sfx=null
+ blizzard_sfx=null
+ mats.clear()
+ pano_tex.clear()
+ h=null
 func interlayer():
  return manual==Light.INTERLAYER
 func preview_sunset():

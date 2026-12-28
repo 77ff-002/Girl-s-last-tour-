@@ -146,6 +146,14 @@ func field():
  aim_ui.visible=false
  h.ui.add_child(aim_ui)
 
+func dispose():
+ if is_instance_valid(aim_ui):
+  aim_ui.queue_free()
+  aim_ui=null
+ dir_ref=null
+ h=null
+ root=null
+
 func is_aiming()->bool:
  return aim_blend>.02
 

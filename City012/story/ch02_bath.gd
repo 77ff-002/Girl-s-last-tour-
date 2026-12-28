@@ -1,4 +1,4 @@
-extends RefCounted
+extends "res://story/chapter_base.gd"
 # Chapter 02 ("泡澡 / 日记 / 洗衣" — Episode 2 across Snow Blizzard, Layer 1 Power Plant & Sunlit Dam):
 # 01-03 Blizzard Snow Road -> 04 Broken Hot-Water Pipe ("是热水！") -> Interactive Pipe Bath ->
 # Interactive Warehouse Campfire (book-burning warmth & overnight rest -> Blizzard clears to Sunny Morning!) ->
@@ -232,9 +232,8 @@ class VignetteHint extends Control:
   UiChalk.draw_chalk_stroke(self,ov2,1.15,fade_a*.48,.10,boil_idx,69.7,UiChalk.CHALK_WHITE)
   UiChalk.draw_chalk_text(self,chalk_font,Vector2(c.x-tw*.5,c.y+7.),line_text,20,fade_a*.96,UiChalk.CHALK_WHITE)
 
-var h
-var dir_ref
-var root
+const CH2_PLAYLIST=["bgm_main","bgm_silence","bgm_eyes","bgm_end"]
+
 var props_root:Node3D
 var props_built=false
 
@@ -276,11 +275,31 @@ var fish_hide_t=-1.
 var ep2_done=false
 var ep2_done_wait=-1.
 var clock=0.
+var bliz_silenced=false
+var dam_arrived_t=-1.
+var played_rainbow_bgm=false
+var prev_bgm_vignette=""
 
-func setup(host,story_dir,root_node):
- h=host
- dir_ref=story_dir
- root=root_node
+func chapter_id()->String:
+ return "ep02"
+
+func voice_dir()->String:
+ return "ep02"
+
+func get_beats()->Array:
+ return BEATS
+
+func get_interactions()->Dictionary:
+ return {
+  "ep2_hot_water":["bath_end","camp_end"],
+  "ep2_rainbow_talk":["fish_talk"],
+ }
+
+func get_playlist()->Array:
+ return CH2_PLAYLIST
+
+func is_done()->bool:
+ return ep2_done
 
 func field():
  if is_instance_valid(hint_ui):
@@ -290,16 +309,126 @@ func field():
  hint_ui.chalk_font=h.font
  h.ui.add_child(hint_ui)
 
-func get_beats()->Array:
- return BEATS
-
 func is_in_vignette()->bool:
  return scene_mode!="" or transitioning
 
 func _dam_water():
- if h and h.city and h.city.places.size()>1:
-  return h.city.places[1].dam_water
- return null
+ return h.dam_water() if h else null
+
+func save_state(out:Dictionary):
+ out["bath"]=bath_done
+ out["camp"]=camp_done
+ out["fish"]=fish_picked
+ out["end"]=ep2_done
+
+func load_state(data:Dictionary):
+ bath_done=bool(data.get("bath",false))
+ camp_done=bool(data.get("camp",false))
+ fish_picked=bool(data.get("fish",false))
+ ep2_done=bool(data.get("end",false))
+ if dir_ref:
+  if bath_done:dir_ref.advance("bath_end")
+  if camp_done:dir_ref.advance("camp_end")
+  if fish_picked or ep2_done:dir_ref.advance("fish_talk")
+  if dir_ref.triggered.has("ep2_blizzard_start") and not dir_ref.reached("camp_end") and h and h.city:
+   h.city.air.set_weather(h.city.air.Weather.BLIZZARD)
+  if dir_ref.reached("ep2_blizzard_start"):
+   dir_ref.manual_sky_override=true
+  if dir_ref.reached("ep2_dam_arrive"):
+   dir_ref.trigger_dam_surge(0.,true)
+
+func collect_callouts(want:Dictionary):
+ if can_enter_bath():
+  want["bath"]={"pos":BATH_POS+Vector3(0.,.52,0.),"items":[{"key":"F","label":"泡个热水澡"}],"seed":6.1}
+ if can_enter_camp():
+  want["campfire"]={"pos":CAMP_POS+Vector3(0.,.62,0.),"items":[{"key":"F","label":"围火取暖"}],"seed":6.7}
+ if can_pickup_story_fish():
+  want["fish"]={"pos":STORY_FISH_POS+Vector3(0.,.46,0.),"items":[{"key":"F","label":"捞起水里的鱼"}],"seed":7.9}
+ elif can_catch_live_fish():
+  want["fish"]={"pos":live_fish_prompt_pos()+Vector3(0.,.46,0.),"items":[{"key":"F","label":"徒手抓鱼"}],"seed":7.9}
+
+func resolve_route_goal(p:Vector3)->Dictionary:
+ var ep2_on=dir_ref!=null and (dir_ref.reached("ep2_blizzard_start") or ep2_done or (dir_ref.chapter and dir_ref.chapter.is_done()))
+ if p.y>=270. or (not ep2_on and p.x>=50.):return {}
+ if ep2_done or fish_picked:
+  if h and h.city and not h.city.chosen:return {"all_done":true}
+  return {}
+ if not dir_ref.reached("ep2_blizzard_start") and p.x>-40.:
+  return {"pos":Vector3(-44.,152.,1148.),"label":"风雪前路","direct":false}
+ if not dir_ref.reached("ep2_find_shelter") and p.z<1185.:
+  return {"pos":Vector3(-262.,152.,1154.),"label":"第 72 地上发电所入口","direct":false}
+ if not dir_ref.reached("ep2_hot_water") and p.z<1220.:
+  return {"pos":Vector3(-272.,152.,1205.),"label":"破管热水","direct":p.distance_to(Vector3(-272.,152.,1205.))<45.}
+ if not dir_ref.reached("bath_end") and not bath_done and p.z<1235.:
+  return {"pos":BATH_POS,"label":"破管热水浴","direct":p.distance_to(BATH_POS)<45.}
+ if not dir_ref.reached("camp_end") and not camp_done and p.z<1310.:
+  return {"pos":CAMP_POS,"label":"仓库篝火 · 避风过夜","direct":p.distance_to(CAMP_POS)<65.}
+ if not dir_ref.reached("ep2_dam_arrive") and p.y>140.:
+  return {"pos":Vector3(-272.,152.,1368.),"label":"水坝高台","direct":p.distance_to(Vector3(-272.,152.,1368.))<130.}
+ if not dir_ref.reached("ep2_dam_pool") and p.y>140.:
+  return {"pos":DAM_EDGE_POS,"label":"坝顶护栏","direct":true}
+ if not dir_ref.reached("ep2_dam_stairs") and p.y>140.:
+  return {"pos":STAIRS_TOP_POS,"label":"下行钢梯","direct":true}
+ if p.y>132. and not dir_ref.reached("ep2_water_blue"):
+  return {"pos":BASIN_ENTRY_POS,"label":"顺钢梯走下浅水区","direct":true}
+ if not dir_ref.reached("ep2_water_blue"):
+  return {"pos":BASIN_ENTRY_POS,"label":"走进浅水","direct":true}
+ if not dir_ref.reached("ep2_rainbow_talk"):
+  return {"pos":RAINBOW_SPOT_POS,"label":"浅水区 · 水坝彩虹","direct":true}
+ if not fish_picked:
+  return {"pos":STORY_FISH_POS,"label":"捞起水里的鱼","direct":true}
+ return {}
+
+func update_bgm(dt:float,bgm)->bool:
+ # Sync gentle BGM fades directly with Pipe Bath / Warehouse Campfire visual transitions!
+ if scene_mode!=prev_bgm_vignette:
+  if scene_mode=="bath":
+   bgm.cue("bgm_silence",-16.0,3.2,1.4,.9,true)
+  elif scene_mode=="camp":
+   bgm.cue("bgm_end",-16.0,3.2,1.4,.9,true)
+  elif prev_bgm_vignette=="bath":
+   bgm.fade_to_silence(2.8,8.0)
+  elif prev_bgm_vignette=="camp":
+   bgm.fade_to_silence(2.6,10.0)
+  prev_bgm_vignette=scene_mode
+ if scene_mode=="bath" or scene_mode=="camp":
+  return true
+ var trig=dir_ref.triggered if dir_ref else {}
+ var in_ep2=trig.has("ep2_blizzard_start") or scene_mode!="" or (h and h.player and h.player.position.x<-15.)
+ if not in_ep2:
+  return false
+ var is_blizzard=h and h.city and h.city.air and h.city.air.preset==h.city.air.Weather.BLIZZARD
+ if is_blizzard:
+  # Original EP02 Blizzard: pure howling snowstorm wind & engine, zero BGM!
+  if not bliz_silenced:
+   bliz_silenced=true
+   if bgm.is_playing_or_breathing():
+    bgm.fade_to_silence(4.5,12.0)
+  return true
+ if trig.has("ep2_dam_arrive") and dam_arrived_t<0.:
+  dam_arrived_t=0.
+ if dam_arrived_t>=0.:
+  dam_arrived_t+=dt
+ var dw=_dam_water()
+ if trig.has("ep2_rainbow_talk") and dw and dw.rainbow_active and not played_rainbow_bgm:
+  played_rainbow_bgm=true
+  bgm.cue("bgm_eyes",-12.5,3.2,3.5,1.4,true)
+  return true
+ if bgm.is_silent() and bgm.quiet_cd<=0.:
+  if dam_arrived_t>=5.0 or not trig.has("ep2_dam_arrive"):
+   bgm.play_next_from(CH2_PLAYLIST,-14.5,3.6)
+ return true
+
+func dispose():
+ if is_instance_valid(film):
+  film.free()
+  film=null
+ if is_instance_valid(hint_ui):
+  hint_ui.queue_free()
+  hint_ui=null
+ if is_instance_valid(sfx_fire) and sfx_fire.playing:
+  sfx_fire.stop()
+ super.dispose()
 
 func _ensure_props():
  if props_built or not is_instance_valid(root):return

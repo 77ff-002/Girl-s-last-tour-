@@ -160,9 +160,7 @@ func play_jump_push(pos:Vector3):
  step_chito_3d.play()
 
 func _dam_water():
- if h and h.city and h.city.places.size()>1:
-  return h.city.places[1].dam_water
- return null
+ return h.dam_water() if h else null
 
 func floor_at(p,up=.54,down=.56):
  return space.intersect_ray(PhysicsRayQueryParameters3D.create(p+Vector3.UP*up,p-Vector3.UP*down,1,[h.player.get_rid()]))

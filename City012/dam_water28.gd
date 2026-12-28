@@ -571,6 +571,17 @@ func reset_outfalls():
  outfall_impact=0.
  surge_rip_sent=0
 
+func dispose():
+ if is_instance_valid(sfx_falls) and sfx_falls.playing:
+  sfx_falls.stop()
+ sfx_falls=null
+ fish_list.clear()
+ foam_nodes.clear()
+ spill_meshes.clear()
+ h=null
+ w=null
+ root=null
+
 func _tick_splashes(dt:float):
  if not splash_mm:return
  var any_alive=false

@@ -1,23 +1,13 @@
 extends RefCounted
-# Anime-Faithful Sequential OST Director (Girls' Last Tour EP01/EP02 Spotting):
-# - Zero simultaneous song crossfades: every mood shift uses a single-deck cinema transition
-#   (smooth perceptual fade-out -> brief ambient breath of silence -> gentle fade-in).
-# - Faithful to original anime pacing:
-#   * EP01 Dark Tunnel: pure silence + Kettenkrad engine echo (no abrupt cut when exiting!).
-#   * EP01 Tunnel Exit -> Bridge -> "星 空" Scenic: one unbroken 57s clean anime piano+strings cue
-#     (bgm_starry.ogg) that resolves gently to silence on its own final chord.
-#   * EP01 Shooting Range: respects quiet rifle/can acoustics while Yuuri is armed.
-#   * EP01 Snowfield / Bomber / War Talk: uninterrupted Kenichiro Suehiro studio tracks
-#     (bgm_main -> bgm_silence -> bgm_end) with 16s ambient breaths between songs.
-#   * EP01 Dawn White Flash: smooth 5.5s fade-out into quiet sunlit morning air.
-#   * EP02 Howling Blizzard: pure wind & snowstorm silence (just like EP02 opening!).
-#   * EP02 Pipe Bath & Warehouse Campfire: gentle cozy cues synced behind visual scene fades,
-#     fading cleanly out on exit / overnight sleep.
-#   * EP02 Sunlit Dam & Rainbow: fresh morning air -> bgm_main, then graceful breath into
-#     bgm_eyes (瞳ニ映ル景色) when the Dam Rainbow blooms.
+# Chapter-Agnostic Sequential Cinema OST Engine:
+# - Single-deck state machine (ST_PLAYING -> ST_FADING_OUT -> ST_BREATHING -> ST_PLAYING) guaranteeing
+#   zero simultaneous overlapping tracks and velvety perceptual fades.
+# - Zero hardcoded chapter beat IDs, world coordinates, or weather presets: each registered chapter
+#   plugin drives its own musical spotting via update_bgm(dt, bgm) -> cue() / fade_to_silence() / play_next_from().
+# - Supports packed .ogg/.mp3/.wav from res://bgm/ (with user://bgm/ drop-in override) and asymmetric
+#   broadcast voice auto-ducking (-6.0 dB attack, smooth slow release).
 
-const CH1_EXPLORE=["bgm_main","bgm_silence","bgm_end"]
-const CH2_EXPLORE=["bgm_main","bgm_silence","bgm_eyes","bgm_end"]
+const DEFAULT_PLAYLIST=["bgm_main","bgm_silence","bgm_end"]
 
 const ST_SILENT=0
 const ST_PLAYING=1
@@ -30,7 +20,6 @@ var player:AudioStreamPlayer
 var cache={}
 var enabled=true
 
-# Single-deck sequential transition state (mathematically zero overlapping tracks!).
 var state=ST_SILENT
 var cur_key=""          # Logical active track ("" immediately when fading out to silence)
 var active_key=""       # Physical stream currently loaded in player
@@ -43,29 +32,15 @@ var fade_out_dur=3.4
 var breath_t=0.
 var quiet_cd=0.
 
-# Queued next track waiting for current track to fade out & breathe in silence first.
 var queued_key=""
 var queued_db=-14.5
 var queued_fade_in=3.4
 var queued_breath=1.5
 
-# Smooth volume & asymmetric broadcast voice auto-ducking.
 var target_db=-14.5
 var cur_db=-14.5
 var duck_db=0.
-
-# Anime story spotting flags (one-shot beats so driving around never re-triggers cuts!).
-var ch1_idx=0
-var ch2_idx=0
-var played_exit_starry=false
-var played_scenic_starry=false
-var played_war_cue=false
-var dawn_faded=false
-var dawn_rest_t=0.
-var bliz_silenced=false
-var dam_arrived_t=-1.
-var played_rainbow=false
-var prev_vignette=""
+var playlist_idx=0
 
 func setup(host,root_node):
  h=host
@@ -74,6 +49,20 @@ func setup(host,root_node):
  player=AudioStreamPlayer.new()
  player.volume_db=-80.
  root.add_child(player)
+
+func dispose():
+ if is_instance_valid(player):
+  if player.playing:player.stop()
+  player=null
+ cache.clear()
+ h=null
+ root=null
+
+func is_silent()->bool:
+ return state==ST_SILENT
+
+func is_playing_or_breathing()->bool:
+ return state==ST_PLAYING or state==ST_BREATHING
 
 func _load_wav_stream(path:String)->AudioStreamWAV:
  var f=FileAccess.open(path,FileAccess.READ)
@@ -112,7 +101,6 @@ func _load_wav_stream(path:String)->AudioStreamWAV:
 func resolve_bgm(key:String)->AudioStream:
  if key=="":return null
  if cache.has(key):return cache[key]
- # Support user drop-in custom BGM (.ogg / .mp3 / .wav) in user://bgm/ first, then packed res://bgm/.
  for base_dir in ["user://bgm/","res://bgm/"]:
   var p_ogg=base_dir+key+".ogg"
   if FileAccess.file_exists(p_ogg):
@@ -140,16 +128,17 @@ func resolve_bgm(key:String)->AudioStream:
     return wav
  return null
 
-func _next_from(list:Array,is_ch2:bool)->String:
- if list.is_empty():return "bgm_main"
- for _tries in list.size():
-  var idx=ch2_idx if is_ch2 else ch1_idx
-  var pick=str(list[idx%list.size()])
-  if is_ch2:ch2_idx=(ch2_idx+1)%list.size()
-  else:ch1_idx=(ch1_idx+1)%list.size()
-  if pick!=last_key or list.size()==1:
-   return pick
- return str(list[0])
+func play_next_from(list:Array,base_db:float=-14.5,f_in:float=3.6):
+ var pick="bgm_main"
+ if not list.is_empty():
+  pick=str(list[0])
+  for _tries in list.size():
+   var cand=str(list[playlist_idx%list.size()])
+   playlist_idx=(playlist_idx+1)%list.size()
+   if cand!=last_key or list.size()==1:
+    pick=cand
+    break
+ cue(pick,base_db,f_in,3.4,1.5,false)
 
 func _start_stream(key:String,base_db:float,f_in:float):
  var stream=resolve_bgm(key)
@@ -174,7 +163,7 @@ func _start_stream(key:String,base_db:float,f_in:float):
   player.volume_db=-80.
   player.play()
 
-func cue(key:String,base_db:float=-12.8,f_in:float=2.6,f_out:float=3.2,breath:float=1.4,interrupt:bool=false):
+func cue(key:String,base_db:float=-14.5,f_in:float=2.6,f_out:float=3.2,breath:float=1.4,interrupt:bool=false):
  if key=="":
   fade_to_silence(f_out,breath)
   return
@@ -190,7 +179,6 @@ func cue(key:String,base_db:float=-12.8,f_in:float=2.6,f_out:float=3.2,breath:fl
   queued_fade_in=f_in
   if interrupt:breath_t=minf(breath_t,maxf(.2,breath))
   return
- # Currently PLAYING or FADING_OUT another track.
  if not interrupt and state==ST_PLAYING:
   return
  queued_key=key
@@ -218,15 +206,9 @@ func fade_to_silence(f_out:float=3.8,quiet_after:float=12.0):
   if player and not h.silent_test and player.playing:
    player.stop()
 
-func _is_dam_rainbow_active()->bool:
- if h and h.city and h.city.places.size()>1 and h.city.places[1].dam_water:
-  return bool(h.city.places[1].dam_water.rainbow_active)
- return false
-
 func update(dt:float,story_dir):
  if not enabled or not h:return
  if quiet_cd>0.:quiet_cd=maxf(0.,quiet_cd-dt)
- if dawn_rest_t>0.:dawn_rest_t=maxf(0.,dawn_rest_t-dt)
 
  # 1. Advance sequential single-deck state machine (PLAYING -> FADING_OUT -> BREATHING -> PLAYING).
  if state==ST_PLAYING:
@@ -241,7 +223,6 @@ func update(dt:float,story_dir):
    track_elapsed=0.
    track_dur=0.
    state=ST_SILENT
-   # Natural anime-like ambient breath after a track finishes on its own final chord.
    quiet_cd=14.0 if last_key=="bgm_starry" else 17.5
  elif state==ST_FADING_OUT:
   track_elapsed+=dt
@@ -265,89 +246,13 @@ func update(dt:float,story_dir):
    else:
     state=ST_SILENT
 
- # 2. Determine anime-faithful musical spotting (event & mood driven — zero brittle coord thrashing!).
- var trig=story_dir.triggered if story_dir else {}
- var ch_done=story_dir!=null and story_dir.chapter!=null and bool(story_dir.chapter.chapter_done)
- if ch_done and not dawn_faded:
-  dawn_faded=true
-  dawn_rest_t=24.0
-  # Extended 11.5s graceful farewell after the Dawn White Flash so music lingers into the bright morning air!
-  fade_to_silence(11.5,24.0)
-
- var sm=story_dir.ch02.scene_mode if (story_dir and story_dir.ch02) else ""
- var in_ep2=story_dir!=null and story_dir.ch02!=null and (trig.has("ep2_blizzard_start") or sm!="" or (h.player and h.player.position.x<-15.))
- var is_blizzard=h.city!=null and h.city.air!=null and int(h.city.air.preset)==5
- var is_starry_scenic=story_dir!=null and story_dir.is_scenic() and story_dir.scenic!=null and str(story_dir.scenic.get("style",""))=="starry_anime"
-
- # Sync gentle BGM fades directly with Episode 2 Pipe Bath / Warehouse Campfire visual transitions!
- if sm!=prev_vignette:
-  if sm=="bath":
-   cue("bgm_silence",-16.0,3.2,1.4,.9,true)
-  elif sm=="camp":
-   cue("bgm_end",-16.0,3.2,1.4,.9,true)
-  elif prev_vignette=="bath":
-   fade_to_silence(2.8,8.0)
-  elif prev_vignette=="camp":
-   fade_to_silence(2.6,10.0)
-  prev_vignette=sm
-
+ # 2. Delegate chapter-specific musical spotting to registered chapter plugins!
  if h.state=="concert":
   if state!=ST_SILENT:fade_to_silence(.3,2.0)
- elif sm=="bath" or sm=="camp":
-  # Stay gently inside cozy vignette score (handled on transition above).
-  pass
- elif dawn_rest_t>0. and not in_ep2:
-  # Chapter 1 Dawn White Flash -> unhurried 11.5s fade-out into quiet morning breeze.
-  pass
- elif is_starry_scenic:
-  # "星 空" scenic reveal: if bgm_starry already entered on tunnel exit, keep flowing seamlessly!
-  if cur_key=="bgm_starry":
-   target_db=-10.2
-  elif not played_scenic_starry:
-   played_scenic_starry=true
-   played_exit_starry=true
-   cue("bgm_starry",-10.2,1.8,2.4,.6,true)
- elif in_ep2:
-  if is_blizzard:
-   # Original EP02 Blizzard: pure howling snowstorm wind & engine, zero BGM!
-   if not bliz_silenced:
-    bliz_silenced=true
-    if state==ST_PLAYING or state==ST_BREATHING:
-     fade_to_silence(4.5,12.0)
-  else:
-   # Sunlit Dam & Shallow Water (after overnight rest clears the blizzard).
-   if trig.has("ep2_dam_arrive") and dam_arrived_t<0.:
-    dam_arrived_t=0.
-   if dam_arrived_t>=0.:
-    dam_arrived_t+=dt
-   if trig.has("ep2_rainbow_talk") and _is_dam_rainbow_active() and not played_rainbow:
-    played_rainbow=true
-    cue("bgm_eyes",-12.5,3.2,3.5,1.4,true)
-   elif state==ST_SILENT and quiet_cd<=0.:
-    if dam_arrived_t>=5.0 or not trig.has("ep2_dam_arrive"):
-     cue(_next_from(CH2_EXPLORE,true),-14.5,3.6,3.4,1.5,false)
- elif h.player and h.player.position.y<270.:
-  var px=h.player.position.x
-  var in_tunnel=px>515. and not trig.has("ep1_exit_tunnel") and not played_exit_starry
-  if in_tunnel:
-   # Original EP01 Dark Underground Tunnel: 100% silent musically (pure engine pipe echo!).
-   pass
-  elif (trig.has("ep1_exit_tunnel") or px<=515.) and not played_exit_starry and not trig.has("ep1_weapons_field"):
-   # Emerging from tunnel onto bridge: start the single 57s clean EP01 Starry Sky piano+strings cue!
-   played_exit_starry=true
-   cue("bgm_starry",-10.8,2.0,2.4,.6,true)
-  elif trig.has("ep1_food_war") and not played_war_cue:
-   played_war_cue=true
-   # Only gently enter bgm_end solo violin if currently silent (NEVER rudely cut a playing song!).
-   if state==ST_SILENT:
-    cue("bgm_end",-14.8,3.4,3.4,1.5,false)
-  elif state==ST_SILENT and quiet_cd<=0.:
-   # Respect quiet rifle & tin-can acoustics while Yuuri is armed at the shooting range (just like EP01!).
-   var armed_now=story_dir!=null and story_dir.yuuri_armed
-   if not armed_now:
-    cue(_next_from(CH1_EXPLORE,false),-14.5,3.6,3.4,1.5,false)
- elif state==ST_SILENT and quiet_cd<=0.:
-  cue(_next_from(CH1_EXPLORE,false),-14.5,3.6,3.4,1.5,false)
+ else:
+  var handled=story_dir!=null and story_dir.update_chapter_bgm(dt,self)
+  if not handled and state==ST_SILENT and quiet_cd<=0.:
+   play_next_from(DEFAULT_PLAYLIST,-14.5,3.6)
 
  # 3. Apply velvety perceptual gain curve + natural end-tail fade + broadcast voice auto-ducking.
  var armed_dip=-2.5 if (story_dir!=null and story_dir.yuuri_armed and state==ST_PLAYING) else 0.

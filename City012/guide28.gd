@@ -1,4 +1,5 @@
 extends RefCounted
+const Mode=preload("res://play_mode40.gd")
 # Hand-drawn chalk/sketch diegetic UI & on-demand 3D path guidance:
 # 1. World-space sketchy chalk interaction callouts (floating double-loop ovals + pointer stem,
 #    draw-in & erase-out stroke animation, 4.5 FPS hand-drawn boil, e.g. "F 拿枪" / "E 驾驶").
@@ -108,66 +109,27 @@ func _ground_y(p:Vector3,fallback_y:float)->float:
  var hit=space.intersect_ray(PhysicsRayQueryParameters3D.create(Vector3(p.x,fallback_y+6.5,p.z),Vector3(p.x,fallback_y-9.5,p.z),1,[h.player.get_rid()]))
  return hit.position.y if hit else fallback_y
 
+func dispose():
+ if is_instance_valid(canvas):
+  canvas.queue_free()
+  canvas=null
+ callouts.clear()
+ route_points.clear()
+ dir_ref=null
+ h=null
+ root=null
+
 func _resolve_goal()->Dictionary:
  var p=h.player.position
- var ch=dir_ref.chapter if dir_ref else null
- var ch2=dir_ref.ch02 if dir_ref else null
- # Episode 2 route guide (active once Chapter 1 finishes OR when west of x < 50 heading into 第 72 地上发电所 & Dam!).
- if ch2 and p.y<270. and ((ch and ch.chapter_done) or p.x<50.):
-  if not ch2.ep2_done:
-   if not dir_ref.triggered.has("ep2_blizzard_start") and p.x>-40.:
-    return {"pos":Vector3(-44.,152.,1148.),"label":"风雪前路","direct":false}
-   if not dir_ref.triggered.has("ep2_find_shelter") and p.z<1185.:
-    return {"pos":Vector3(-262.,152.,1154.),"label":"第 72 地上发电所入口","direct":false}
-   if not dir_ref.triggered.has("ep2_hot_water") and p.z<1220.:
-    return {"pos":Vector3(-272.,152.,1205.),"label":"破管热水","direct":p.distance_to(Vector3(-272.,152.,1205.))<45.}
-   if not ch2.bath_done and p.z<1235.:
-    return {"pos":ch2.BATH_POS,"label":"破管热水浴","direct":p.distance_to(ch2.BATH_POS)<45.}
-   if not ch2.camp_done and p.z<1310.:
-    return {"pos":ch2.CAMP_POS,"label":"仓库篝火 · 避风过夜","direct":p.distance_to(ch2.CAMP_POS)<65.}
-   if not dir_ref.triggered.has("ep2_dam_arrive") and p.y>140.:
-    return {"pos":Vector3(-272.,152.,1368.),"label":"水坝高台","direct":p.distance_to(Vector3(-272.,152.,1368.))<130.}
-   if not dir_ref.triggered.has("ep2_dam_pool") and p.y>140.:
-    return {"pos":ch2.DAM_EDGE_POS,"label":"坝顶护栏","direct":true}
-   if not dir_ref.triggered.has("ep2_dam_stairs") and p.y>140.:
-    return {"pos":ch2.STAIRS_TOP_POS,"label":"下行钢梯","direct":true}
-   if p.y>132.:
-    return {"pos":ch2.BASIN_ENTRY_POS,"label":"顺钢梯走下浅水区","direct":true}
-   if not dir_ref.triggered.has("ep2_water_blue"):
-    return {"pos":ch2.BASIN_ENTRY_POS,"label":"走进浅水","direct":true}
-   if not dir_ref.triggered.has("ep2_rainbow_talk"):
-    return {"pos":ch2.RAINBOW_SPOT_POS,"label":"浅水区 · 水坝彩虹","direct":true}
-   if not ch2.fish_picked:
-    return {"pos":ch2.STORY_FISH_POS,"label":"捞起水里的鱼","direct":true}
- # Chapter 1 spacious exploration order across all 3 open yards -> shooting range -> airplane -> west road.
- if ch and p.y<270. and h.city and not h.city.chosen:
-  if not dir_ref.triggered.has("ep1_tunnel") and p.x>708.:
-   return {"pos":Vector3(722.,152.,1120.),"label":"隧道深处","direct":true}
-  if not dir_ref.triggered.has("ep1_exit_tunnel") and p.x>508.:
-   return {"pos":Vector3(500.,154.,1165.),"label":"隧道出口","direct":false}
-  if not dir_ref.triggered.has("ep1_starry_sky"):
-   return {"pos":Vector3(400.,152.,1105.),"label":"星空桥尽头","direct":false}
-  if not ch.fuel_taken:
-   var fp=ch.fuel_pos if ch.fuel_built else ch.FUEL_CACHE_POS
-   return {"pos":fp,"label":"东南空地 · 备用汽油","direct":true}
-  if not ch.ammo_taken:
-   var ap=ch.ammo_pos if ch.ammo_built else ch.AMMO_CACHE_POS
-   return {"pos":ap,"label":"东北空地 · 步枪子弹","direct":true}
-  if not ch.explore_triggered:
-   if not dir_ref.yuuri_armed and h.bike and p.distance_to(ch.RANGE_CAMP_POS)<38.:
-    return {"pos":h.bike.position if not h.driving else ch.RANGE_CAMP_POS,"label":"中北空地 · 雪原靶场" if h.driving else "履带车取枪","direct":true}
-   if dir_ref.yuuri_armed and p.distance_to(ch.RANGE_POS)<42.:
-    return {"pos":ch.RANGE_POS,"label":"罐子靶场","direct":true}
-   return {"pos":ch.RANGE_CAMP_POS,"label":"中北空地 · 雪原靶场","direct":true}
-  if not dir_ref.triggered.has("ep1_weapons_field"):
-   return {"pos":Vector3(286.,152.5,1116.),"label":"武器墓场","direct":p.distance_to(Vector3(286.,152.5,1116.))<60.}
-  if not dir_ref.triggered.has("ep1_airplane"):
-   return {"pos":Vector3(258.,152.2,1122.),"label":"巨型飞机残骸","direct":p.distance_to(Vector3(258.,152.2,1122.))<55.}
-  if not ch.ration_taken:
-   var rp=ch.ration_pos if ch.supply_built else ch.AIRPLANE_SUPPLY_POS
-   return {"pos":rp,"label":"飞机外补给箱","direct":p.distance_to(rp)<44.}
-  if not dir_ref.triggered.has("ep1_food_war"):
-   return {"pos":Vector3(168.,152.5,1063.),"label":"雪原前路","direct":false}
+ # Query registered chapter plugins newest-first (zero hardcoded chapter IDs in guide28.gd!).
+ if dir_ref:
+  for idx in range(dir_ref.chapters.size()-1,-1,-1):
+   var ch=dir_ref.chapters[idx]
+   if not ch:continue
+   var goal:Dictionary=ch.resolve_route_goal(p)
+   if not goal.is_empty():
+    if bool(goal.get("all_done",false)):return {}
+    return goal
  # Fallback / whole-city navigation via city.gd's AStar3D graph.
  if h.city:
   var g_idx=clampi(h.city.goal,0,h.city.gates.size()-1)
@@ -213,8 +175,11 @@ func _query_waypoints(start_p:Vector3,goal_info:Dictionary)->Array:
 
 func trigger_route()->bool:
  if not h or h.state!="play" or h.flying or (dir_ref and dir_ref.is_scenic()):return false
- if h.city and (h.city.lifting or h.city.trip.climb!=""):return false
+ if h.city and (Mode.riding(h.city) or h.city.trip.climb!=""):return false
  var goal_info=_resolve_goal()
+ if goal_info.is_empty():
+  h.say("当前剧情已完成 · 可在地图上选择目的地",2.4)
+  return true
  var target:Vector3=goal_info.pos
  var anchor=h.bike.position if h.driving else h.player.position
  var fwd=(-h.player.basis.z).slide(Vector3.UP)
@@ -417,12 +382,11 @@ func _collect_interactables()->Dictionary:
   return want
  if dir_ref and dir_ref.rifle and dir_ref.rifle.aiming:
   return want
- if h.city and (h.city.lifting or h.city.trip.climb!=""):
+ if h.city and (Mode.riding(h.city) or h.city.trip.climb!=""):
   return want
  if h.stroll and h.stroll.active and h.stroll.mounting.boarding:
   return want
 
- var ch=dir_ref.chapter if dir_ref else null
  var rifle=dir_ref.rifle if dir_ref else null
 
  # 1. Kettenkrad callout (matches Image 1: stacked "F 拿枪" / "F 放回枪" above "E 驾驶"!).
@@ -439,29 +403,10 @@ func _collect_interactables()->Dictionary:
   var b_anchor=h.bike.global_position+Vector3(0.,1.22,0.)-h.bike.global_basis.z*.12
   want["bike"]={"pos":b_anchor,"items":items,"seed":1.7}
 
- # 2. Scavengable Fuel (X1 SE yard), 6.5mm Rifle Ammo (X2 NE yard), and Airplane Exterior Supply Crate.
- if ch and ch.can_pickup_fuel():
-  want["fuel"]={"pos":ch.fuel_pos+Vector3(0.,.65,0.),"items":[{"key":"F","label":"捡起备用汽油"}],"seed":2.3}
- if ch and ch.can_pickup_ammo():
-  want["ammo"]={"pos":ch.ammo_pos+Vector3(0.,.45,0.),"items":[{"key":"F","label":"捡起步枪子弹"}],"seed":2.9}
- if ch and ch.can_pickup_ration():
-  want["ration"]={"pos":ch.ration_pos+Vector3(0.,.62,0.),"items":[{"key":"F","label":"打开补给箱"}],"seed":3.4}
-
- # 3. Shooting range tin-can reset crate.
- if ch and ch.can_reset_cans():
-  want["cans"]={"pos":ch.can_prompt_pos+Vector3(0.,.86,0.),"items":[{"key":"F","label":"重摆罐子"}],"seed":5.1}
-
- # 3b. Episode 2 setpiece interactables: Pipe Bath, Warehouse Campfire, Shallow-Water Fish!
- var ch2=dir_ref.ch02 if dir_ref else null
- if ch2:
-  if ch2.can_enter_bath():
-   want["bath"]={"pos":ch2.BATH_POS+Vector3(0.,.52,0.),"items":[{"key":"F","label":"泡个热水澡"}],"seed":6.1}
-  if ch2.can_enter_camp():
-   want["campfire"]={"pos":ch2.CAMP_POS+Vector3(0.,.62,0.),"items":[{"key":"F","label":"围火取暖"}],"seed":6.7}
-  if ch2.can_pickup_story_fish():
-   want["fish"]={"pos":ch2.STORY_FISH_POS+Vector3(0.,.46,0.),"items":[{"key":"F","label":"捞起水里的鱼"}],"seed":7.9}
-  elif ch2.can_catch_live_fish():
-   want["fish"]={"pos":ch2.live_fish_prompt_pos()+Vector3(0.,.46,0.),"items":[{"key":"F","label":"徒手抓鱼"}],"seed":7.9}
+ # 2. Chapter-specific interactables (delegated polymorphically to registered chapters — zero chapter IDs here!).
+ if dir_ref:
+  for ch in dir_ref.chapters:
+   if ch:ch.collect_callouts(want)
 
  # 4. Relay Tower elevator lift.
  if h.city and h.city.near_lift and h.driving:
