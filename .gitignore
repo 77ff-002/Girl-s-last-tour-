@@ -34,3 +34,21 @@ Preview/
 *.pyc
 *.tmp
 __pycache__/
+
+# Small, versioned Sculta assemblies for the first chapter
+!City012/field33.citybin
+!City012/rooms34.citybin
+!City012/lift37.citybin
+!City012/kanazawa41.citybin
+
+# First-tier street replacement, loaded with ground45.citydata
+!City012/ground45.citybin
+!City012/ground46.citybin
+
+# Offline aerial plates and tileable mist used by the in-game atlas
+!City012/atlas48_*.citybin
+!City012/mist48.citybin
+
+# Lower city scenery and the matching island surface / physics overlay
+!City012/lower54.citybin
+!City012/trim54.citybin

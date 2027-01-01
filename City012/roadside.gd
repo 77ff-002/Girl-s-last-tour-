@@ -62,21 +62,14 @@ func populate(c):
  # Ravine rubble, tank yard, high pressure mains curving toward the lift.
  for i in 75:
   var p=Vector3(rng.randf_range(-805,-748),152,966+(1 if i%2 else -1)*rng.randf_range(6.5,10.))
+  if p.x< -793. and p.z>966.:p.z-=16.
+  if p.x> -771.:p.y-=1.97
   var m=w.block(p,Vector3(rng.randf_range(.3,2.3),rng.randf_range(.4,2.1),1.1),ash if i%4 else rust,false,rng.randf()*PI)
   m.rotation.z=rng.randf_range(-.6,.6)
- for x in [-1036,-1050,-1064]:
-  tank(Vector3(x,150,989),5,12+abs(x)%9)
- for j in 3:
-  var y=154.5+j*1.62
-  tube(Vector3(-1085,y,972.7),.71,54,iron,1)
-  for k in 12:
-   var a=(k+.5)*PI/24
-   var p=Vector3(-1110-32.7*sin(a),y,940+32.7*cos(a))
-   var pipe=tube(p,.71,4.46,iron,1)
-   pipe.rotation=Vector3(0,-a,PI/2)
-  tube(Vector3(-1142.7,y,910),.71,60,iron,2)
-  for z in range(884,940,8):tube(Vector3(-1142.7,y,z),.83,.36,rust,2)
- for z in [929,895]:gantry(-1136,152,z,7,8)
+ # Keep the fuel yard inside its apron. The mains now turn down into the
+ # north portal wall instead of cutting diagonally through the new arcade.
+ for x in [-1035,-1046,-1057]:
+  tank(Vector3(x,150,982),4.6,12+abs(x)%9)
  for item in w.get_children():
   if not item is MeshInstance3D:continue
   if item.mesh is BoxMesh and item.scale.y>2. and item.scale.x>.35:

@@ -118,6 +118,8 @@ func _make_3d_sfx(vol_db:float,unit_sz:float,max_d:float,stream:AudioStream=null
 
 func _is_snow_ground(pos:Vector3)->bool:
  if not h or not h.city:return false
+ var snow=h.city.air.snow
+ if not snow.legacy_sheet:return snow.fixed.depth_at(pos)>.007
  var k=h.city.kind
  if k in ["snow","grave","flurry","last","boards"]:return true
  if h.city.at in [11,12,13]:return true

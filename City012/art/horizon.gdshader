@@ -1,4 +1,5 @@
 shader_type sky;
+#include "res://art/air56.gdshaderinc"
 uniform sampler2D paper:repeat_enable,filter_linear_mipmap;
 uniform sampler2D pano_near:repeat_enable,filter_linear_mipmap;
 uniform sampler2D pano_far:repeat_enable,filter_linear_mipmap;
@@ -146,8 +147,7 @@ void sky(){
  vec3 dir=normalize(EYEDIR);
  float h=max(0.,dir.y);
  float u0=atan(dir.x,dir.z)/TAU+.5;
- float base_y=-clamp(cam_y/14000.,0.,.082);
- float rel_y0=dir.y-base_y;
+ float rel_y0=elevation56(dir.y,cam_y);
 
  // 1. Base Sky & Clouds (overcast, dusk, night)
  vec2 uv=dir.xz/(h+.16)*vec2(.074,.22);
@@ -311,22 +311,21 @@ void sky(){
   }
  }
 
- // 2. Clean Serene Anime Daylight Sky (Image 2 & 3: smooth rich cerulean blue -> glowing milky pale horizon!)
+ // 2. Clean Serene Anime Daylight Sky (smooth cerulean zenith -> airy pale blue -> soft atmospheric mist!)
  if(wash>.001){
-  vec2 plane=dir.xz/(h+.32);
-  vec2 at=plane*vec2(.11,.21)+vec2(.28*wind,.17);
-  float shape=texture(paper,at*.45).g;
-  float plume=texture(paper,at*vec2(1.1,2.0)+.015*shape).r;
-  // Gentle soft anime cloud wisps ONLY high in the sky — keeps the horizon clean and dreamy like Image 2!
-  float cirrus=smoothstep(.62,.84,shape*.72+plume*.28)*smoothstep(.16,.40,h);
-  vec3 zenith=vec3(.22,.52,.83);
-  vec3 mid_sky=vec3(.48,.74,.91);
-  vec3 low_glow=vec3(.88,.948,.965);
-  vec3 blue=mix(low_glow,mid_sky,smoothstep(.02,.24,h));
-  blue=mix(blue,zenith,smoothstep(.20,.78,h));
-  vec3 cloud_tint=mix(vec3(.88,.95,.99),vec3(1.,1.,.996),smoothstep(.58,.75,plume));
-  vec3 day=mix(blue,cloud_tint,.36*cirrus+.018*n.r);
-  day+=vec3(.22,.19,.12)*exp(-r*4.2)+vec3(1.34,.88,.58)*(1.-smoothstep(.02,.024,r));
+  vec2 plane=dir.xz/(h+.30);
+  vec2 at=plane*vec2(.10,.20)+vec2(.26*wind,.17);
+  float shape=texture(paper,at*.42).g;
+  float plume=texture(paper,at*vec2(1.05,1.95)+.018*shape).r;
+  float cirrus=smoothstep(.56,.82,shape*.68+plume*.32)*smoothstep(.10,.36,h);
+  vec3 zenith=vec3(.23,.52,.82);
+  vec3 mid_sky=vec3(.50,.75,.90);
+  vec3 low_glow=RIM_DAY56;
+  vec3 blue=mix(low_glow,mid_sky,smoothstep(.0,.28,h));
+  blue=mix(blue,zenith,smoothstep(.20,.80,h));
+  vec3 cloud_tint=mix(vec3(.86,.94,.98),vec3(.98,.99,1.),smoothstep(.56,.76,plume));
+  vec3 day=mix(blue,cloud_tint,.38*cirrus+.016*n.r);
+  day+=vec3(.20,.17,.11)*exp(-r*4.2)+vec3(1.30,.86,.56)*(1.-smoothstep(.02,.024,r));
   sky=mix(sky,day,wash);
  }
 
@@ -336,67 +335,67 @@ void sky(){
  red+=vec3(3.,2.4,2.3)*(1.-smoothstep(.057,.059,r));
  sky=mix(sky,red,slit);
 
- // 3. Seamless Lower Mist & Cloud-Sea Transition (zero hard line at horizon!)
- vec3 horiz_mist=mix(mist_col,vec3(.86,.24,.18),slit);
- vec3 lower_sea=mix(horiz_mist*vec3(.87,.94,.96),horiz_mist*.82,smoothstep(0.,-.35,rel_y0));
- float below_band=1.-smoothstep(-.018,.045,rel_y0);
- sky=mix(sky,mix(horiz_mist,lower_sea,smoothstep(.01,-.22,rel_y0)),below_band);
+ // 3. Silky Wide Atmospheric Horizon & Lower Cloud-Sea Transition (zero harsh white ribbon!)
+ vec3 horiz_mist=horizon56(mist_col,slit);
+ vec3 lower_sea=depth_air56(horiz_mist,rel_y0,wash);
+ float below_band=1.-smoothstep(-.045,.075,rel_y0);
+ sky=mix(sky,lower_sea,below_band*mix(.92,1.,smoothstep(.04,.25,-rel_y0)));
 
- // 4. THREE-DEPTH PAINTED ANIME MEGACITY COMPOSITE (reuses pre-sampled s3/s2/s1 for zero duplicate fetches!)
+ // 4. THREE-DEPTH PAINTED ANIME MEGACITY COMPOSITE (soft watercolor aerial perspective, zero harsh black stumps!)
  if(city_vis>.005 && rel_y0>-.12){
-  vec3 ink_day=vec3(.34,.51,.62);
-  vec3 ink_ovc=vec3(.30,.38,.44);
-  vec3 ink_dusk=vec3(.39,.24,.32);
+  vec3 ink_day=INK_DAY56;
+  vec3 ink_ovc=vec3(.36,.44,.50);
+  vec3 ink_dusk=vec3(.44,.29,.37);
   vec3 ink_night=vec3(.05,.10,.17);
   vec3 city_ink=mix(ink_ovc,ink_dusk,dusk);
   city_ink=mix(city_ink,ink_night,night);
   city_ink=mix(city_ink,ink_day,wash*(1.-night)*(1.-dusk));
   city_ink=mix(city_ink,vec3(.23,.05,.07),slit);
-  vec3 roof_lit=mix(vec3(.92,.96,.98),vec3(1.,.78,.58),dusk)*(1.-.62*night);
+  vec3 roof_lit=mix(vec3(.88,.94,.97),vec3(1.,.78,.58),dusk)*(1.-.62*night);
   float grain_tex=texture(paper,vec2(u0*24.,rel_y0*26.)).b-.5;
 
   // === DEPTH 3 (ULTRA-FAR / 极远巨构) ===
   if(s3.r>.005){
    float wisp3=texture(paper,vec2(u0*5.+wind*.22,ur3.y*5.5+.2)).r;
-   float vf3=smoothstep(-.01,.075+.03*wisp3,ur3.y)*(1.-.62*smoothstep(.12,.27,ur3.y));
+   float vf3=smoothstep(-.018,.085+.03*wisp3,ur3.y)*(1.-.65*smoothstep(.11,.26,ur3.y));
    float shade3=clamp(s3.g/max(s3.r,.15),.2,.95);
-   float ultra_k=mix(.16,.24,smoothstep(220.,780.,cam_y))*(1.-.45*haze);
-   vec3 col3=mix(horiz_mist,city_ink*(.84+.24*shade3),ultra_k);
-   float a3=clamp(s3.r*1.08,0.,1.)*mix(vf3*(.68+.32*wisp3),smoothstep(-.01,.04,ur3.y)*(1.-.32*smoothstep(.18,.28,ur3.y)),night*.72)*city_vis;
-   sky=mix(sky,col3+grain_tex*.007,a3);
+   float ultra_k=mix(.14,.21,smoothstep(220.,780.,cam_y))*(1.-.45*haze);
+   vec3 col3=mix(horiz_mist,city_ink*(.88+.20*shade3),ultra_k);
+   float a3=clamp(s3.r*1.04,0.,1.)*mix(vf3*(.65+.35*wisp3),smoothstep(-.01,.04,ur3.y)*(1.-.32*smoothstep(.18,.28,ur3.y)),night*.72)*city_vis;
+   sky=mix(sky,col3+grain_tex*.006,a3);
   }
 
-  // Wide dreamy cloud-mist valley separating Ultra-Far Massifs from Far City
-  float mv32=puff_mist(u0,rel_y0,.048,.066,wind*.24,3.8);
-  sky=mix(sky,horiz_mist,mv32*.56*city_vis);
+  // Soft wide mist veil separating Ultra-Far Massifs from Far City
+  float mv32=puff_mist(u0,rel_y0,.042,.068,wind*.24,3.6);
+  sky=mix(sky,horiz_mist,mv32*.44*city_vis);
 
   // === DEPTH 2 (FAR / 更远远景) ===
   if(s2.r>.005){
    float wisp2=texture(paper,vec2(u0*7.-wind*.18,ur2.y*6.+.4)).g;
-   float vf2=smoothstep(-.015,.032+.018*wisp2,ur2.y)*(1.-.32*smoothstep(.10,.18,ur2.y));
+   float vf2=smoothstep(-.018,.042+.020*wisp2,ur2.y)*(1.-.38*smoothstep(.09,.17,ur2.y));
    float shade2=clamp(s2.g/max(s2.r,.15),.2,.95);
-   vec3 col2=mix(horiz_mist,mix(city_ink*(.72+.34*shade2),roof_lit,smoothstep(.76,.95,shade2)*.26),.35*(1.-.48*haze));
-   float a2=clamp(s2.r*1.10,0.,1.)*mix(vf2,smoothstep(-.015,.02,ur2.y),night*.85)*city_vis;
-   sky=mix(sky,col2+grain_tex*.011,a2);
+   vec3 col2=mix(horiz_mist,mix(city_ink*(.78+.28*shade2),roof_lit,smoothstep(.76,.95,shade2)*.22),.27*(1.-.45*haze));
+   float a2=clamp(s2.r*1.06,0.,1.)*mix(vf2,smoothstep(-.015,.02,ur2.y),night*.85)*city_vis;
+   sky=mix(sky,col2+grain_tex*.009,a2);
   }
 
-  // Bright milky mist valley separating Far City from Mid-Far Skyline
-  float mv21=puff_mist(u0+.33,rel_y0,.018,.032,-wind*.20,5.5);
-  sky=mix(sky,horiz_mist,mv21*.52*city_vis);
+  // Gentle misty valley between Far City and Mid-Far Skyline
+  float mv21=puff_mist(u0+.33,rel_y0,.014,.034,-wind*.20,5.2);
+  sky=mix(sky,horiz_mist,mv21*.38*city_vis);
 
   // === DEPTH 1 (MID-FAR / 远景) ===
   if(s1.r>.005){
-   float vf1=smoothstep(-.012,.015,ur1.y);
+   float vf1=smoothstep(-.016,.024,ur1.y)*(1.-.22*smoothstep(.075,.12,ur1.y));
    float shade1=clamp(s1.g/max(s1.r,.15),.2,.95);
-   vec3 col1=mix(horiz_mist,mix(city_ink*(.62+.42*shade1),roof_lit,smoothstep(.76,.95,shade1)*.34),.58*(1.-.50*haze));
-   sky=mix(sky,col1+grain_tex*.014,clamp(s1.r*1.12,0.,1.)*vf1*city_vis);
+   vec3 col1=mix(horiz_mist,mix(city_ink*(.72+.34*shade1),roof_lit,smoothstep(.76,.95,shade1)*.28),.38*(1.-.48*haze));
+   sky=mix(sky,col1+grain_tex*.011,clamp(s1.r*1.08,0.,1.)*vf1*city_vis);
   }
 
-  // === FOREGROUND ROLLING MILKY WATERLINE MIST / FLUFFY CLOUD-SEA PUFFS ===
-  float base_puff=puff_mist(u0+.61,rel_y0,-.006,.019,wind*.30,7.5);
-  float seam_soft=exp(-pow((rel_y0+.004)/.012,2.))*.65;
-  float alt_cloud=smoothstep(260.,940.,cam_y)*smoothstep(.030,-.055,rel_y0)*(.42+.32*base_puff);
-  sky=mix(sky,horiz_mist,clamp(max(base_puff*.86,seam_soft)+alt_cloud,0.,.94)*(1.-.3*slit));
+  // === SOFT FEATHERED WATERLINE ATMOSPHERE (smooth veil, NO sharp opaque white line!) ===
+  float base_puff=puff_mist(u0+.61,rel_y0,-.008,.026,wind*.26,6.2);
+  float seam_soft=exp(-pow((rel_y0+.006)/.028,2.))*.46;
+  float alt_cloud=smoothstep(260.,940.,cam_y)*smoothstep(.035,-.065,rel_y0)*(.36+.28*base_puff);
+  sky=mix(sky,horiz_mist,clamp(max(base_puff*.58,seam_soft)+alt_cloud,0.,.78)*(1.-.3*slit));
  }
 
  COLOR=sky;

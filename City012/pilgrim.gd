@@ -59,26 +59,27 @@ func shore(model):
  plant()
  stairs()
 func plant():
- # Plate 030. Pipe bath and open-front tank shed, separate from the discharge wall.
+ # Plate 030. Interior fittings. The outer shell and headers are in enclosures35.gd.
  for side in [-1,1]:
   for i in range(5):
    var x=128+side*(4.2+i*1.6)
    w.pipe(Vector3(x,32.7,-185),.65,31,steel,0,PI/2)
-   w.box(x,33.32,-185,.63,.15,31,snow)
+   for z in [-199.,-171.]:w.box(x,33.31,z,.57,.11,2.24,snow)
    for z in [-198,-186,-174]:
     w.pipe(Vector3(x,32.7,z),.76,.24,rim,0,PI/2)
     w.pipe(Vector3(x,35,z),.19,7,steel)
   for z in range(-202,-169,5):
    w.box(128+side*11,34.2,z,.3,6,.34,steel)
    w.box(128+side*5.5,37,z,11,.36,.43,steel)
- w.pipe(Vector3(132,33,-185),.33,3.47,rim,PI/2)
- # Animated pouring stream, clear warm bath water & rising steam are rendered by dam_water28.gd.
- w.pipe(Vector3(131.42,33.55,-185),.14,1.2,steel)
- w.pipe(Vector3(131.42,34.13,-185),.42,.09,rim)
- for i in 4:
-  w.pipe(Vector3(130.4+i*.52,33,-185),.411,.086,steel,PI/2)
+ # A sheared outlet at the back of the trough. Leave the bore open towards the camera.
+ w.pipe(Vector3(132.28,33.27,-185),.197,1.77,steel,PI/2)
+ w.pipe(Vector3(132.66,33.91,-185),.103,1.48,steel)
+ w.pipe(Vector3(132.66,34.63,-185),.31,.055,rim)
+ for x in [131.52,131.69,132.28]:
+  w.pipe(Vector3(x,33.27,-185),.266,.083,rim,PI/2)
+ w.pipe(Vector3(131.388,33.27,-185),.166,.021,Color("101619"),PI/2)
  for i in 8:
-  w.pipe(Vector3(130.34,33+.36*cos(i*PI/4),-185+.36*sin(i*PI/4)),.039,.13,rim,PI/2)
+  w.pipe(Vector3(131.49,33.27+.223*cos(i*PI/4),-185+.223*sin(i*PI/4)),.025,.123,steel,PI/2)
  for x in [129.67,131.69]:w.box(x,31.97,-185,.14,.78,3,rim,true)
  for z in [-183.5,-186.5]:w.box(130.68,31.97,z,2.1,.78,.14,rim,true)
  w.light(Vector3(130.3,33,-185),2.8,Color("98cee9"),5)
@@ -90,6 +91,7 @@ func plant():
   for z in [-147,-139,-131]:
    w.box(128+s*7,35.75,z,.43,8,.43,steel,true)
    w.box(128+s*6.5,39.9,z,13,.29,.33,steel)
+   if s<0:continue # Horizontal receiver on west side
    w.pipe(Vector3(128+s*9.7,35,z),2.31,7,steel)
    for y in [32,36,38]:w.pipe(Vector3(128+s*9.7,y,z),2.46,.18,rim)
   for z in [-150,-128]:w.box(128+s*3,41.42,z,6,2.84,.31,w.trim)
@@ -99,12 +101,25 @@ func plant():
  w.prop("Rations",131.6,31.66,-138.5)
  w.prop("Case",133,31.66,-140)
  w.prop("TinCup",130,31.66,-138.5)
- for j in 13:
-  var a=j*TAU/13
-  w.ball(Vector3(131+.59*cos(a),31.72,-139+.59*sin(a)),Vector3(.33,.24,.32),steel)
-  var ember=w.ball(Vector3(131+.21*cos(a),31.95,-139+.21*sin(a)),Vector3(.19,.6,.18),Color("ff9536") if j%2 else Color("ffe17b"),true)
-  w.fire.append(ember)
- w.light(Vector3(131,32.51,-139),6.4,Color("ff9a43"),12)
+ # The iron brazier is part of rooms34. Translucent tongues occupy its interior.
+ for j in 4:
+  var flame=MeshInstance3D.new()
+  var m=QuadMesh.new()
+  m.size=Vector2(.81,.65+.09*sin(j*4.))
+  flame.mesh=m
+  flame.position=Vector3(131.+.14*cos(j*PI*.5),32.255,-139.+.18*sin(j*PI*.5))
+  flame.rotation.y=j*PI*.25
+  var fire_mat=ShaderMaterial.new()
+  fire_mat.shader=preload("res://art/hearth34.gdshader")
+  fire_mat.set_shader_parameter("seed",j*6.17)
+  fire_mat.render_priority=115
+  flame.material_override=fire_mat
+  flame.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+  w.add_child(flame)
+ w.light(Vector3(131,32.46,-139),4.15,Color("ffa353"),8)
+ # Small fixed work lights pick up the edge of the service wall.
+ w.light(Vector3(129,33.45,-185),1.75,Color("9cc7cd"),5)
+ w.light(Vector3(122,36,-139),.83,Color("9baab9"),11)
  for x in [115,141]:
   for z in [-148,-139,-130]:
    for dx in [-1,1]:w.box(x+dx*.56,39,z,.15,16,.15,steel)

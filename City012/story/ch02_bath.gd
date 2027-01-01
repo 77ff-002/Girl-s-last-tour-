@@ -351,7 +351,6 @@ func resolve_route_goal(p:Vector3)->Dictionary:
  var ep2_on=dir_ref!=null and (dir_ref.reached("ep2_blizzard_start") or ep2_done or (dir_ref.chapter and dir_ref.chapter.is_done()))
  if p.y>=270. or (not ep2_on and p.x>=50.):return {}
  if ep2_done or fish_picked:
-  if h and h.city and not h.city.chosen:return {"all_done":true}
   return {}
  if not dir_ref.reached("ep2_blizzard_start") and p.x>-40.:
   return {"pos":Vector3(-44.,152.,1148.),"label":"风雪前路","direct":false}
@@ -877,7 +876,7 @@ func _finish_camp_morning():
  if h.bag:
   h.bag.hunger=minf(100.,h.bag.hunger+15.)
   h.bag.thirst=minf(100.,h.bag.thirst+15.)
- h.say("暴风雪停了，迎来了大晴天 · 驶向南侧水坝",3.8)
+ h.say("暴风雪停了，迎来了大晴天 · 驶向北侧水坝",3.8)
 
 # ---------- Vignette Controls (F = Cozy Action, Space = Finish / Rest) ----------
 
@@ -1117,4 +1116,3 @@ func update(dt:float):
    ep2_done_wait-=dt
    if ep2_done_wait<=0.:
     ep2_done=true
-    h.say("第二集 · 泡澡 / 日记 / 洗衣  完",4.2)

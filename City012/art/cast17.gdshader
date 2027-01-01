@@ -81,15 +81,19 @@ vec3 face(vec3 base,vec2 pos,bool y){
  if(say>.22)paper=mix(paper,vec3(.96,.55,.52),oval(lips+vec2(0.,3.),vec2(width-3.,say*7.),aa));
  return paper;
 }
+#include "res://art/kanazawa44.gdshaderinc"
 void fragment(){
  vec3 n=normalize(world_normal);
  float key=dot(n,normalize(light_dir));
  float edge=1.-clamp(dot(NORMAL,VIEW),0.,1.);
  float sun=smoothstep(-.24,-.17,key);
  float sky=.5+.5*n.y;
- bool skin=paint==2. || paint==3.;
+ bool skin=paint==2. || paint==3. || paint==7.;
  vec3 c=color;
- if(skin && point.z>.06)c=face(c,point.xy*1000.,paint==3.);
+ if(paint==7.){
+  if(point.z>.06)c=surveyor_face(c,point.xy*1000.);
+ }else if(paint==8.)c=surveyor_glass(c,point,normalize(CAMERA_POSITION_WORLD-MODEL_MATRIX[3].xyz)*mat3(MODEL_MATRIX));
+ else if(skin && point.z>.06)c=face(c,point.xy*1000.,paint==3.);
  float level=paint==0.?.68+.16*sky+.21*sun:.75+.07*sky+.18*sun;
  if(skin){
   level=.95+.045*sun-.115*smoothstep(.042,.068,point.y);

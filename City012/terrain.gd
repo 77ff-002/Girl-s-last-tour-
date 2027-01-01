@@ -37,32 +37,26 @@ func bank(w):
   w.box(k*161,31.52,-47,8,.12,92,ice)
   w.box(k*164,-51,58,2,103,118,dark,true)
   w.box(k*163,.2,57,2,.4,116,stone,true)
-  # Flanking channels below street level.
-  w.box(k*186,-62,-19,41,119,275,stone)
-  var channel=w.box(k*186,-2.32,-19,40,.45,275,Color("396872"))
-  channel.material_override.resource_name="water"
- # Water continues down past the cranes. The collector below is inferred.
+ # Water continues down past the cranes into an open misty lower expanse (flanking tanks & sea dikes removed).
  var curtain=w.box(0,-59.5,118.68,290,119.,1.34,Color("467d80"))
  curtain.material_override.resource_name="cascade"
  var lip=w.box(0,-.11,117.97,290,.28,2.4,Color("8abec0"))
  lip.material_override.resource_name="foam"
- var channel=w.box(0,-120.5,391,411,4,550,Color("386772"))
- channel.material_override.resource_name="water"
- channel.rotation.x=.012
- for k in [-1,1]:
-  w.box(k*207,-117,304,6,12,378,stone)
-  for i in 12:
-   w.box(k*207,-114,130+31*i,10,10,6,dark)
-   w.box(k*207,-109,130+31*i,10.1,.6,6.1,ice)
- for k in 27:
-  var x=-139.+k*10.6
-  var foam=w.ball(Vector3(x,-115.4,123.+sin(k*1.4)),Vector3(17,1.9,11),Color("b7ceca"))
-  foam.material_override.resource_name="foam"
+ # The integrated spillway now ends over an open drop. Retain the original
+ # landing pool only in the standalone district.
+ if not w.integrated:
+  var channel=w.box(0,-120.5,391,680,4,680,Color("386772"))
+  channel.material_override.resource_name="water"
+  channel.rotation.x=.012
+  for k in 27:
+   var x=-139.+k*10.6
+   var foam=w.ball(Vector3(x,-115.4,123.+sin(k*1.4)),Vector3(17,1.9,11),Color("b7ceca"))
+   foam.material_override.resource_name="foam"
  for j in range(12):
   var x=178+j*17
   w.box(x,29,-140,17.1,5,42,stone,true)
   w.box(x,31.53,-140,17.1,.14,42,ice)
-func relay(w):
+func relay(w,street):
  for m in w.tower.find_children("*","MeshInstance3D",true,false):
   var id=str(m.name).left(2)
   if id in ["01","02","05"]:m.scale.y=200./740.
@@ -72,29 +66,28 @@ func relay(w):
  w.solid(Vector3(256,199.6,78),Vector3(9,.8,6))
  w.solid(Vector3(256,200.6,81.2),Vector3(9,1.2,.3))
  w.solid(Vector3(256,.6,81.2),Vector3(9,1.2,.3))
+ # Follow the actual curved, arched Way deck. The former straight railing
+ # cut across the carriageway at the farewell stop and floated off both edges.
  for side in [-1,1]:
-  w.box(256+side*5,200.56,63,.32,1.12,26,w.trim,true)
-  w.box(256+side*5,201.13,63,.34,.12,26,w.wall)
- for j in range(9):
-  var x=254-j*16
-  for s in [-1,1]:
-   var z=22+6.6*s
-   # Span the lower carriageway instead of planting a pier in its bend.
-   if j>1:w.box(x,99,z,3,199,2,w.trim)
-   else:w.box(x,181,z,3,36,2,w.trim)
-   if j==0:
-    w.box(249,163,z,44,4,3,w.trim)
-    w.box(270,80,z,5,163,3,w.trim)
-   if j>=1:
-    w.box(x-8,200.55,z,16,.15,.13,w.black)
-    for off in range(0,16,3):w.box(x-off,200.27,z,.12,.62,.12,w.black)
-   if j%2==1:w.light(Vector3(x,205,z-s*1.2),3.4,Color("9ddfef"),13)
-   w.box(x,199,z,16.2,1.8,1.4,w.trim)
-   w.box(x,203,z,.21,6.1,.21,w.black)
-   w.block(Vector3(x,206,z-s*.5),Vector3(.6,.25,1.2),Color("bae4e9"),false,0,true)
-   for k in range(-3,4):
-    var a=k*.38
-    w.block(Vector3(x-8+7*cos(a+PI/2),189+7*cos(a),z),Vector3(3,2,1.26),w.trim).rotation.z=a
+  var prev=null
+  for j in range(25):
+   var center=w.to_local(street[j])
+   var tangent=w.to_local(street[j+1])-w.to_local(street[maxi(0,j-1)])
+   var normal=tangent.slide(Vector3.UP).normalized().cross(Vector3.UP)*side
+   var foot=center+normal*4.52
+   if prev!=null:
+    var delta=foot-prev
+    var yaw=atan2(delta.x,delta.z)
+    for y in [.44,.97]:
+     w.block((foot+prev)*.5+Vector3.UP*y,Vector3(.094,.093,delta.length()+.06),w.black,false,yaw)
+    for off in 3:
+     w.block(prev.lerp(foot,off/3.)+Vector3.UP*.46,Vector3(.11,1.04,.11),w.black)
+   prev=foot
+   if j%2:continue
+   w.block(foot+Vector3.UP*2.93,Vector3(.21,6.1,.21),w.black,true)
+   w.block(foot+Vector3.UP*5.95-normal*.44,Vector3(.42,.19,1.18),w.trim,false,atan2(normal.x,normal.z))
+   w.block(foot+Vector3.UP*5.8-normal*.75,Vector3(.6,.25,.71),Color("bae4e9"),false,0,true)
+   if (j+side+1)%4==0:w.light(foot+Vector3.UP*5.-normal,2.35,Color("9ddfef"),13)
  # Extend the platform of the upper streets into the original slab.
  w.box(120,195,250,56,9,375,w.trim)
  for z in range(95,426,45):
@@ -115,7 +108,7 @@ func relay(w):
    w.light(Vector3(120+side*6,205,z),4.5,Color("a5dfed"),14)
 func view(w):
  w.start(0,0,0)
- w.mark(0,0,-5,"下车走到层板边，向东看")
+ w.mark(0,0,-5,"下车走到层板边，向西看")
 
 
  # Replacement planks between the last intact slab and the east yard.

@@ -149,78 +149,90 @@ static func build(sky:ShaderMaterial)->Array:
  var rng=RandomNumberGenerator.new()
  rng.seed=20171006
 
- # --- LAYER 1 (Mid-Far, R=9km): Delicate, fine-grained industrial skyline with breathing gaps ---
+ # --- LAYER 1 (Mid-Far, R=9km): Cohesive industrial megacity horizon with continuous lower plinth (zero floating specks!) ---
  var img1=Image.create(W,H,false,Image.FORMAT_RG8)
  img1.fill(Color(0.,0.,0.,1.))
+ # Continuous stepped lower city-deck plinth so no tower or bridge ever looks disconnected in the mist.
+ var bx=0
+ while bx<W:
+  var bw=rng.randi_range(26,74)
+  var bh=rng.randi_range(24,58)
+  _wrap_rect(img1,bx,H-bh,bw+2,bh,Color(1.,rng.randf_range(.38,.52),0.,1.))
+  bx+=bw
  var towers1=[]
  var x=12
  while x<W-14:
   var u=float(x)/float(W)
-  var cluster=pow(.5+.5*sin(u*TAU*3.+.5),1.35)*.72+.28*(.5+.5*cos(u*TAU*7.-1.1))
-  if rng.randf()<lerpf(.42,.08,cluster):
-   x+=rng.randi_range(26,78)
+  var cluster=pow(.5+.5*sin(u*TAU*3.+.5),1.25)*.68+.32*(.5+.5*cos(u*TAU*6.-1.1))
+  if rng.randf()<lerpf(.30,.06,cluster):
+   x+=rng.randi_range(20,54)
    continue
-  var w=rng.randi_range(10,30)
-  var is_hero=rng.randf()<.12 and cluster>.58
-  var h=int(rng.randf_range(250.,405.)*(.55+.45*cluster)) if is_hero else int(rng.randf_range(65.,215.)*(.30+.78*cluster))
+  var w=rng.randi_range(16,42)
+  var is_hero=rng.randf()<.14 and cluster>.52
+  var h=int(rng.randf_range(185.,315.)*(.58+.42*cluster)) if is_hero else int(rng.randf_range(68.,185.)*(.38+.72*cluster))
   var cx=x+w/2
   var info=_paint_block(img1,cx,H,w,h,rng,true)
   towers1.append([x,x+w,h,info[2]])
-  if rng.randf()<.16 and cluster>.45:
-   _paint_crane(img1,x+w+rng.randi_range(2,8),H-int(float(h)*.40),rng.randi_range(34,74),1 if rng.randf()<.5 else -1,.46)
-  x+=w+rng.randi_range(5,26)
+  if rng.randf()<.14 and cluster>.48 and h>115:
+   _paint_crane(img1,x+w+rng.randi_range(2,6),H-int(float(h)*.52),rng.randi_range(28,56),1 if rng.randf()<.5 else -1,.46)
+  x+=w+rng.randi_range(4,20)
  for i in towers1.size():
   var a=towers1[i]
   var b=towers1[(i+1)%towers1.size()]
   var gap=(b[0]-a[1]) if i+1<towers1.size() else (W-a[1]+b[0])
   var min_h=mini(a[2],b[2])
-  if gap>=7 and gap<=68 and min_h>95 and rng.randf()<.68:
-   var ty=H-int(float(min_h)*rng.randf_range(.48,.76))
-   var th=rng.randi_range(12,24)
+  # Only anchor trusses between tall neighboring towers so they never float isolated in horizon fog.
+  if gap>=6 and gap<=44 and min_h>120 and rng.randf()<.52:
+   var ty=H-int(float(min_h)*rng.randf_range(.54,.72))
+   var th=rng.randi_range(10,18)
    _paint_truss(img1,a[1]-2,a[1]+gap+2,ty,th,.48)
-   if min_h>185 and rng.randf()<.40:
-    _paint_truss(img1,a[1]-2,a[1]+gap+2,ty+th+rng.randi_range(10,22),maxi(10,th-4),.42)
  img1.generate_mipmaps()
  var t1=ImageTexture.create_from_image(img1)
 
- # --- LAYER 2 (Far, R=18km): Sparse, wide-spaced misty tiered industrial silhouettes ---
+ # --- LAYER 2 (Far, R=18km): Broad atmospheric tiered megacity silhouette ---
  var img2=Image.create(W,H,false,Image.FORMAT_RG8)
  img2.fill(Color(0.,0.,0.,1.))
+ bx=0
+ while bx<W:
+  var bw=rng.randi_range(40,110)
+  var bh=rng.randi_range(34,76)
+  _wrap_rect(img2,bx,H-bh,bw+2,bh,Color(1.,rng.randf_range(.40,.54),0.,1.))
+  bx+=bw
  var towers2=[]
  x=24
  while x<W-24:
   var u=float(x)/float(W)
-  var cluster=pow(.5+.5*sin(u*TAU*3.+2.6),1.6)
-  if cluster<.26 or rng.randf()<.38:
-   x+=rng.randi_range(75,180)
+  var cluster=pow(.5+.5*sin(u*TAU*3.+2.6),1.35)
+  if cluster<.18 or rng.randf()<.28:
+   x+=rng.randi_range(52,130)
    continue
-  var w=rng.randi_range(28,74)
-  var h=int(rng.randf_range(145.,365.)*(.38+.70*cluster))
+  var w=rng.randi_range(34,88)
+  var h=int(rng.randf_range(135.,325.)*(.44+.66*cluster))
   _paint_block(img2,x+w/2,H,w,h,rng,true)
   towers2.append([x,x+w,h])
-  x+=w+rng.randi_range(18,68)
+  x+=w+rng.randi_range(14,48)
  for i in towers2.size():
   var a=towers2[i]
   var b=towers2[(i+1)%towers2.size()]
   var gap=(b[0]-a[1]) if i+1<towers2.size() else (W-a[1]+b[0])
   var min_h=mini(a[2],b[2])
-  if gap>=14 and gap<=140 and min_h>140 and rng.randf()<.55:
-   var ty=H-int(float(min_h)*rng.randf_range(.50,.76))
-   _paint_truss(img2,a[1]-3,a[1]+gap+3,ty,rng.randi_range(16,28),.50)
+  if gap>=12 and gap<=96 and min_h>160 and rng.randf()<.45:
+   var ty=H-int(float(min_h)*rng.randf_range(.54,.72))
+   _paint_truss(img2,a[1]-3,a[1]+gap+3,ty,rng.randi_range(14,24),.50)
  img2.generate_mipmaps()
  var t2=ImageTexture.create_from_image(img2)
 
- # --- LAYER 3 (Ultra-Far, R=36km): 5 rare monumental colossal massifs with wide empty sky valleys ---
+ # --- LAYER 3 (Ultra-Far, R=36km): Monumental misty upper-stratum massifs ---
  var img3=Image.create(W,H,false,Image.FORMAT_RG8)
  img3.fill(Color(0.,0.,0.,1.))
  var anchors=[.08,.29,.53,.74,.91]
  for k in anchors.size():
   var cx=int(float(W)*anchors[k])
-  var cw=rng.randi_range(185,295)
-  var ch=rng.randi_range(300,450)
+  var cw=rng.randi_range(195,305)
+  var ch=rng.randi_range(260,390)
   _paint_citadel(img3,cx,H,cw,ch,rng)
   var side=1 if k%2==0 else -1
-  _paint_citadel(img3,cx+side*int(float(cw)*.82),H,int(float(cw)*.56),int(float(ch)*.62),rng)
+  _paint_citadel(img3,cx+side*int(float(cw)*.80),H,int(float(cw)*.58),int(float(ch)*.64),rng)
  img3.generate_mipmaps()
  var t3=ImageTexture.create_from_image(img3)
 

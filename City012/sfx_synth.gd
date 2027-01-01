@@ -530,7 +530,10 @@ static func make_track_clatter_wav()->AudioStreamWAV:
  return s
 
 static func load_wav_loop(path:String)->AudioStreamWAV:
- # Load a raw packed 16-bit PCM WAV (e.g. genuine anime Kettenkrad engine loop) with seamless LOOP_FORWARD.
+ return load_pcm(path,true)
+
+# Packed effects share the same PCM reader. Only continuous ambience and engines loop.
+static func load_pcm(path:String,loop:bool=false)->AudioStreamWAV:
  var f=FileAccess.open(path,FileAccess.READ)
  if not f:return null
  var buf=f.get_buffer(f.get_length())
@@ -562,7 +565,121 @@ static func load_wav_loop(path:String)->AudioStreamWAV:
  wav.stereo=channels>=2
  wav.data=pcm
  var frame_bytes=maxi(1,(bits/8)*channels)
- wav.loop_mode=AudioStreamWAV.LOOP_FORWARD
- wav.loop_begin=0
- wav.loop_end=int(pcm.size()/frame_bytes)
+ if loop:
+  wav.loop_mode=AudioStreamWAV.LOOP_FORWARD
+  wav.loop_begin=0
+  wav.loop_end=int(pcm.size()/frame_bytes)
  return wav
+
+static func make_wrench_wav()->AudioStreamWAV:
+ # Metallic wrench clank + industrial breaker engagement buzz for elevator repair.
+ var s=AudioStreamWAV.new()
+ s.format=AudioStreamWAV.FORMAT_16_BITS
+ s.mix_rate=22050
+ var dur=1.25
+ var n=int(dur*22050.)
+ var buf=PackedByteArray()
+ buf.resize(n*2)
+ var rng=RandomNumberGenerator.new()
+ rng.seed=9301
+ var lp=0.
+ for i in n:
+  var t=float(i)/22050.
+  var wn=rng.randf_range(-1.,1.)
+  lp=lerpf(lp,wn,.18)
+  var v=0.
+  for hit_t in [0.02,0.28,0.56]:
+   var dt=t-hit_t
+   if dt>=0.:
+    v+=(sin(TAU*680.*dt)*.36+sin(TAU*1420.*dt)*.22+sin(TAU*2380.*dt)*.14+wn*.38)*exp(-dt*24.)
+  if t>.72:
+   var bt=t-.72
+   var hum=(sin(TAU*100.*bt)*.28+sin(TAU*200.*bt)*.14+lp*.35)*smoothstep(0.,.06,bt)*exp(-bt*2.4)
+   v+=hum
+  var tail=1.-smoothstep(dur-.06,dur,t)
+  buf.encode_s16(i*2,int(clampf(v*tail*.85,-1.,1.)*25000.))
+ s.data=buf
+ return s
+
+static func make_cable_snap_wav()->AudioStreamWAV:
+ # Violent elevator rail snag + steel cable whip-snap + groaning metal tilt + brake slam.
+ var s=AudioStreamWAV.new()
+ s.format=AudioStreamWAV.FORMAT_16_BITS
+ s.mix_rate=22050
+ var dur=3.1
+ var n=int(dur*22050.)
+ var buf=PackedByteArray()
+ buf.resize(n*2)
+ var rng=RandomNumberGenerator.new()
+ rng.seed=9302
+ var lp=0.
+ var mid=0.
+ var ph=0.
+ for i in n:
+  var t=float(i)/22050.
+  var wn=rng.randf_range(-1.,1.)
+  lp=lerpf(lp,wn,.035)
+  mid=lerpf(mid,wn,.22)
+  var f_whip=lerpf(420.,110.,minf(1.,t*3.2))
+  ph+=TAU*f_whip/22050.
+  var snap=(wn*.85+sin(ph)*.55)*exp(-t*14.)
+  var sub=sin(TAU*(58.-22.*minf(1.,t*1.4))*t)*exp(-t*2.6)*.65
+  var groan=(sin(TAU*(178.+18.*sin(t*7.))*t)*.22+sin(TAU*315.*t)*.14+mid*.45)*smoothstep(.04,.22,t)*exp(-t*1.15)
+  var clang=0.
+  if t>.55:
+   var ct=t-.55
+   clang=(sin(TAU*240.*ct)*.35+sin(TAU*590.*ct)*.22+wn*.45)*exp(-ct*9.5)
+  var v=(snap+sub+groan+clang+lp*2.2*exp(-t*1.1))*.82
+  var tail=1.-smoothstep(dur-.15,dur,t)
+  buf.encode_s16(i*2,int(clampf(v*tail,-1.,1.)*29000.))
+ s.data=buf
+ return s
+
+static func make_paper_flutter_wav()->AudioStreamWAV:
+ # Dozens of folded paper maps bursting into the canyon wind and fluttering away.
+ var s=AudioStreamWAV.new()
+ s.format=AudioStreamWAV.FORMAT_16_BITS
+ s.mix_rate=22050
+ var dur=3.6
+ var n=int(dur*22050.)
+ var buf=PackedByteArray()
+ buf.resize(n*2)
+ var rng=RandomNumberGenerator.new()
+ rng.seed=9303
+ var lp1=0.
+ var lp2=0.
+ for i in n:
+  var t=float(i)/22050.
+  var wn=rng.randf_range(-1.,1.)
+  lp1=lerpf(lp1,wn,.08)
+  lp2=lerpf(lp2,wn,.42)
+  var paper_band=lp2-lp1
+  var flut=.48+.52*absf(sin(TAU*11.5*t+sin(t*4.1)*1.8)*cos(TAU*7.2*t))
+  var env=smoothstep(0.,.18,t)*exp(-maxf(0.,t-.55)*.78)
+  var gust=lp1*1.4*smoothstep(0.,.35,t)*exp(-maxf(0.,t-.8)*.55)
+  var v=(paper_band*1.85*flut*env+gust*.55)
+  var tail=1.-smoothstep(dur-.25,dur,t)
+  buf.encode_s16(i*2,int(clampf(v*tail,-1.,1.)*22000.))
+ s.data=buf
+ return s
+
+static func make_lamp_switch_wav()->AudioStreamWAV:
+ # Crisp high-voltage streetlamp relay clack + cold fluorescent ballast hum.
+ var s=AudioStreamWAV.new()
+ s.format=AudioStreamWAV.FORMAT_16_BITS
+ s.mix_rate=22050
+ var dur=.48
+ var n=int(dur*22050.)
+ var buf=PackedByteArray()
+ buf.resize(n*2)
+ var rng=RandomNumberGenerator.new()
+ rng.seed=9304
+ for i in n:
+  var t=float(i)/22050.
+  var wn=rng.randf_range(-1.,1.)
+  var clack=(wn*.55+sin(TAU*1280.*t)*.45+sin(TAU*2650.*t)*.25)*exp(-t*65.)
+  var hum=(sin(TAU*120.*t)*.22+sin(TAU*240.*t)*.11)*smoothstep(.008,.045,t)*exp(-t*5.5)
+  var tail=1.-smoothstep(dur-.04,dur,t)
+  buf.encode_s16(i*2,int(clampf((clack+hum)*tail,-1.,1.)*21000.))
+ s.data=buf
+ return s

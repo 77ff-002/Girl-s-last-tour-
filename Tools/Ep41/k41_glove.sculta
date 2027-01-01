@@ -1,0 +1,7 @@
+# k41_glove / Last Light / metre / Z up
+a001 = sphere(0.5,segs=16,rings=8) | scale(0.098,0.079,0.128) | move(0,0,0.04) | smooth(angle=62) | mat("c443831",color=(0.2666667,0.2196078,0.1921569))
+a002 = sphere(0.5,segs=16,rings=8) | scale(0.026,0.043,0.084) | rot(11,0,0) | move(-0.033,-0.007,0.087) | smooth(angle=62) | mat("c443831",color=(0.2666667,0.2196078,0.1921569))
+a003 = sphere(0.5,segs=16,rings=8) | scale(0.026,0.043,0.091) | rot(11,0,0) | move(-0.011,-0.007,0.092) | smooth(angle=62) | mat("c443831",color=(0.2666667,0.2196078,0.1921569))
+a004 = sphere(0.5,segs=16,rings=8) | scale(0.026,0.043,0.084) | rot(11,0,0) | move(0.011,-0.007,0.087) | smooth(angle=62) | mat("c443831",color=(0.2666667,0.2196078,0.1921569))
+a005 = sphere(0.5,segs=16,rings=8) | scale(0.026,0.043,0.077) | rot(11,0,0) | move(0.033,-0.007,0.082) | smooth(angle=62) | mat("c443831",color=(0.2666667,0.2196078,0.1921569))
+a006 = sphere(0.5,segs=16,rings=8) | scale(0.041,0.039,0.083) | rot(30,13,0) | move(0.039,-0.026,0.047) | smooth(angle=62) | mat("c554639",color=(0.3333333,0.2745098,0.2235294))

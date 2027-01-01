@@ -15,6 +15,7 @@ const UiChalk=preload("res://ui_chalk28.gd")
 const CHAPTER_SCRIPTS=[
  preload("res://story/ch01_starry.gd"),
  preload("res://story/ch02_bath.gd"),
+ preload("res://story/ch03_kanazawa.gd"),
 ]
 
 var h
@@ -28,9 +29,10 @@ var manual_sky_override=false
 
 var rifle
 var chapters=[]
-# Compatibility aliases for legacy callers/QA (Ch01 = chapters[0], Ch02 = chapters[1]).
+# Compatibility aliases for legacy callers/QA (Ch01 = chapters[0], Ch02 = chapters[1], Ch03 = chapters[2]).
 var chapter
 var ch02
+var ch03
 var guide
 var title_fx
 var bgm
@@ -45,6 +47,9 @@ var clip_playing=false
 var cur_speaker=-1
 var last_voice_speaker=0
 var cur_text=""
+# Additive offsets to the existing smoothed targets, scoped to this world.
+var scene_motor_db=0.
+var scene_wind_db=0.
 var pending_bark_key=""
 var pending_bark_t=-1.
 var voice_player:AudioStreamPlayer3D
@@ -115,6 +120,7 @@ func setup(host):
   ch.end_order_idx=order.size()-1
  chapter=chapters[0] if chapters.size()>0 else null
  ch02=chapters[1] if chapters.size()>1 else null
+ ch03=chapters[2] if chapters.size()>2 else null
  guide=Guide.new()
  guide.setup(h,self,root)
  title_fx=TitleFx.new()
@@ -123,7 +129,7 @@ func setup(host):
  bgm.setup(h,root)
 
 func dispose():
- if title_fx:title_fx.dawn_on_peak=Callable()
+ if title_fx:title_fx.dispose()
  for ch in chapters:
   if ch:ch.dispose()
  if guide:guide.dispose()
@@ -145,6 +151,16 @@ func _make_3d_player(vol_db:float,unit_sz:float,max_d:float,pan_s:float,cutoff:f
  return a
 
 func speaker_world_pos(spk:int)->Vector3:
+ if ch03 and ch03.acting and ch03.acting.mode!="":
+  var cast=ch03.acting
+  if spk==2:return cast.man.head.global_position
+  if spk in [0,1]:return cast.girls[spk].head.global_position
+ if spk==2 and h and h.city and h.city.breach and h.city.breach.guest:
+  var kg=h.city.breach.guest
+  if is_instance_valid(kg.head) and is_instance_valid(kg.body) and kg.body.visible:
+   return kg.head.global_position
+  if is_instance_valid(kg.body) and kg.body.visible:
+   return kg.body.global_position+Vector3.UP*.85
  if h and h.stroll and h.stroll.active:
   var w=h.stroll.yuuri if spk==1 else h.stroll.chito
   if w:
@@ -463,7 +479,23 @@ func trigger_beat(beat:Dictionary):
  if beat.has("light") and h.city:
   h.city.air.set_light(int(beat.light))
  if beat.has("voice"):
-  play_clip(str(beat.voice),beat.get("cues",[]),float(beat.get("start_sec",0.)))
+  var movie=false
+  for ch in chapters:
+   if ch and ch.try_play_film(beat):
+    movie=true
+    break
+  if movie:
+   if voice_player:voice_player.stop()
+   if bark_player:bark_player.stop()
+   pending_bark_t=-1.
+   pending_bark_key=""
+   clip_playing=false
+   cur_clip_key=""
+   cur_cues=[]
+   cur_text=""
+   cur_speaker=-1
+  else:
+   play_clip(str(beat.voice),beat.get("cues",[]),float(beat.get("start_sec",0.)))
  for ch in chapters:
   if ch:ch.on_beat_triggered(beat)
  if bool(beat.get("dam_surge",false)):
@@ -482,9 +514,13 @@ func trigger_beat(beat:Dictionary):
 
 func _check_triggers():
  if disabled or h.state!="play" or Mode.current(h) not in [Mode.WALK,Mode.DRIVE]:return
+ if h.story_preview and clip_playing:return
  var p=h.player.position
  for ch in chapters:
   if not ch:continue
+  if ch.has_method("check_route_events"):
+   ch.check_route_events(p)
+   continue
   for beat in ch.get_beats():
    var id=str(beat.id)
    if reached(id):continue
@@ -522,6 +558,12 @@ func trigger_route_guide()->bool:
  if disabled or not guide:return false
  return guide.trigger_route()
 
+func handle_lift_interact()->bool:
+ if disabled:return false
+ for ch in chapters:
+  if ch and ch.handle_lift_interact():return true
+ return false
+
 func handle_interact()->bool:
  if disabled or scenic!=null:return false
  if is_in_vignette():
@@ -529,6 +571,7 @@ func handle_interact()->bool:
   return true
  for ch in chapters:
   if ch and ch.handle_interact():return true
+ if h.city and h.city.pillars.activate(h):return true
  if rifle and rifle.can_return():
   if guide:guide.pulse("bike")
   rifle.return_to_bike()
@@ -578,8 +621,8 @@ func _tick_subtitles(dt:float):
  _update_voice_spatial(dt,false)
  if is_instance_valid(sub_view):
   var show_sub=txt!="" and h.state=="play"
-  var who="尤莉" if spk==1 else "千户"
-  var col=UiChalk.CHALK_WARM if spk==1 else UiChalk.CHALK_WHITE
+  var who="金泽" if spk==2 else ("尤莉" if spk==1 else "千户")
+  var col=UiChalk.CHALK_COOL if spk==2 else (UiChalk.CHALK_WARM if spk==1 else UiChalk.CHALK_WHITE)
   sub_view.set_line(who,col,txt,show_sub)
   sub_view.tick(dt)
 
@@ -661,6 +704,8 @@ func update(dt:float):
  if disabled:return
  if rifle:rifle.update(dt)
  apply_chapter_sky(false)
+ scene_motor_db=0.
+ scene_wind_db=0.
  for ch in chapters:
   if ch:ch.update(dt)
  _check_triggers()

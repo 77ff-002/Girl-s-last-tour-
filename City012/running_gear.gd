@@ -324,6 +324,11 @@ func _resolve_hull_contacts(space,excl,com_w:Vector3,b:Basis)->Vector3:
   if not any_hit:break
  return new_com
 
+# Steering inputs supplied by a path follower must rotate the physical hull too.
+func follow_yaw(previous,current):
+ var delta=angle_difference(previous,current)
+ if absf(delta)>.0001:ori=(Quaternion(Vector3.UP,delta)*ori).normalized()
+
 func step_physics(host,dt,throttle,steering,fast,braking):
  if not active_sim:
   sync_pose(host.bike.position,host.bike.rotation.y)
@@ -464,6 +469,10 @@ func step_physics(host,dt,throttle,steering,fast,braking):
  var sub_dt=dt/float(substeps)
  var k_total=MASS*9.81/EQ_COMP
  var target_v=host.speed
+ if host.city and host.city.breach.hold and (host.city.breach.joined or target_v*fwd_road0.x<0. or target_v*fwd_road0.z<0.):
+  target_v=0.
+  host.speed=0.
+  braking=true
  var grip_scale=clampf(float(track_hit_cnt)/4.,0.35,1.0)
  var com_w=pos+b0*COM_LOCAL
  wall_headon=false

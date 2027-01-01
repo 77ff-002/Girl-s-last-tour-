@@ -37,11 +37,7 @@ func test_site(gate,angle,dist,width,depth):
 func survey():
  sweep.shape=BoxShape3D.new()
  sweep.exclude=[h.player.get_rid()]
- var stops=[]
- for g in c.gates:stops.append(c.vertices[g])
- stops.append(Vector3(731,152,1120))
- for row in [[3,49],[8,58],[11,47],[14,30],[16,112],[20,20],[22,29],[27,48],[28,92],[32,30],[35,45],[38,130],[39,21]]:
-  stops.append(c.runs[row[0]][row[1]])
+ var stops=c.layout.supply_stops(c)
  for i in stops.size():
   var g=stops[i]
   c.sync(g)

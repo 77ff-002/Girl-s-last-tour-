@@ -175,7 +175,7 @@ func find_page(key,y):
  if load_page(row):return row
  return null
 
-func press(p,axis,r,amount):
+func press(p,axis,r,amount,sole=false):
  var uv=Vector2(p.x,p.z)*SCALE-Vector2(.5,.5)
  var across=Vector2(-axis.y,axis.x)
  var radius=ceili(r.length()*SCALE)+1
@@ -187,6 +187,7 @@ func press(p,axis,r,amount):
    var u=absf(d.dot(axis))/size.x
    var v=absf(d.dot(across))/size.y
    var edge=1.-smoothstep(.73,1.22,maxf(u,v)+.18*minf(u,v)*minf(u,v))
+   if sole:edge=1.-smoothstep(.68,1.15,sqrt(u*u+v*v))
    if edge<.01:continue
    var k=Vector2i(x>>8,y>>8)
    if page==null or page.key!=k:page=find_page(k,p.y)

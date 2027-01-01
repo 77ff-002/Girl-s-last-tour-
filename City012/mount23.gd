@@ -189,7 +189,7 @@ func board_tick(w,dt):
    if i:w.foot_sound.play()
    else:h.audio.step.play()
  h.riders.animate(h.elapsed,false,0.,0.)
- camera(w)
+ h.camera_director.boarding(w)
  if elapsed>=duration:
   var boom=h.handling.boom
   w.stop()

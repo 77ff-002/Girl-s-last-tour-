@@ -220,9 +220,7 @@ func tick(dt):
  var after=.56 if climb=="up" else (0. if climb=="in" else (-PI/2 if outside else -2.36))
  h.player.rotation.y=lerp_angle(lerp_angle(initial_yaw,yaw,smoothstep(0.,.19,step)),after,smoothstep(.77,1.,step))
  h.pitch=lerpf(lerpf(initial_pitch,.78 if top else -.93,smoothstep(0.,.28,step)),-.22 if climb=="up" else 0.,smoothstep(.69,1.,step))
- h.cam.position=h.player.position+Vector3.UP*.67
- h.cam.rotation=Vector3(h.pitch,h.player.rotation.y,0.)
- h.cam.fov=65.
+ h.camera_director.ladder(h)
  if step==1.:
   climb=""
   if end==sub.TOP:h.say("向前走到圆舱口，按 F 下舱。",4)

@@ -340,6 +340,7 @@ func titles():
  for y in [0,762]:
   var bar=ColorRect.new()
   bar.color=Color("0c1318")
+  bar.material=UiChalk.slate()
   bar.position=Vector2(0,y)
   bar.size=Vector2(1440,48)
   overlay.add_child(bar)
@@ -359,11 +360,7 @@ func label(y,px,color):
  a.size=Vector2(1440,44)
  a.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
  a.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
- a.add_theme_font_override("font",h.font)
- a.add_theme_font_size_override("font_size",px)
- a.add_theme_color_override("font_color",color)
- a.add_theme_color_override("font_outline_color",Color("14212cc2"))
- a.add_theme_constant_override("outline_size",5)
+ UiChalk.letter(a,h.font,px,color,5)
  overlay.add_child(a)
  return a
 func show_at(t):

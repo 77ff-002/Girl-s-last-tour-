@@ -13,12 +13,40 @@ const CHALK_WARN=Color(.965,.600,.520,1.)
 const CHALK_SHADOW=Color(.032,.064,.094,1.)
 const SLATE_WASH=Color(.026,.052,.072,.90)
 
+static var board_material:ShaderMaterial
+static func slate():
+ if board_material==null:
+  board_material=ShaderMaterial.new()
+  board_material.shader=preload("res://art/slate49.gdshader")
+  board_material.set_shader_parameter("grain",preload("res://art/paper.png"))
+ return board_material
+
+static var heading:Font
+static func headline():
+ if not heading:
+  var face=SystemFont.new()
+  face.font_names=PackedStringArray(["STXingkai","华文行楷","FZShuTi","方正舒体","KaiTi","Kaiti SC","Noto Serif CJK SC"])
+  heading=face
+ return heading
+
+static func letter(n:Label,f:Font,sz:int,col:Color,stroke:int=4):
+ n.add_theme_font_override("font",headline() if sz>=30 else f)
+ n.add_theme_font_size_override("font_size",sz)
+ n.add_theme_color_override("font_color",col)
+ n.add_theme_color_override("font_outline_color",Color(.025,.055,.082,.62))
+ n.add_theme_constant_override("outline_size",stroke)
+ n.mouse_filter=Control.MOUSE_FILTER_IGNORE
+
 # ---------- Shared Chalk Typography & Procedural Stroke Engine ----------
 
 class Pen:
  static func make_chalk_font()->SystemFont:
   var f=SystemFont.new()
-  f.font_names=PackedStringArray(["Ink Free","FZShuTi","方正舒体","STXingkai","华文行楷","Segoe Print","YouYuan","KaiTi","Microsoft YaHei UI","Noto Sans CJK SC","SimHei"])
+  # The first matching Latin family otherwise falls straight back to the OS sans face.
+  f.font_names=PackedStringArray(["Ink Free","Segoe Print","Comic Sans MS"])
+  var chinese=SystemFont.new()
+  chinese.font_names=PackedStringArray(["KaiTi","楷体","STKaiti","华文楷体","Kaiti SC","FZShuTi","Noto Serif CJK SC","Microsoft YaHei UI"])
+  f.fallbacks=[chinese]
   f.subpixel_positioning=TextServer.SUBPIXEL_POSITIONING_AUTO
   f.antialiasing=TextServer.FONT_ANTIALIASING_GRAY
   return f
@@ -241,10 +269,34 @@ class ChalkPanel extends Control:
   if border_alpha>.02:
    Pen.draw_chalk_box(self,Rect2(Vector2(1.,1.),size-Vector2(2.,2.)),border_w,border_alpha,.14,boil_idx,seed_v,border_col,4.5,double_border)
 
+class ChalkEntry extends LineEdit:
+ var seed_v=1.
+ func configure(f,idx):
+  seed_v=4.5+idx*5.3
+  add_theme_font_override("font",f)
+  add_theme_font_size_override("font_size",21)
+  add_theme_color_override("font_color",CHALK_WHITE)
+  add_theme_color_override("caret_color",CHALK_WARM)
+  add_theme_color_override("selection_color",Color(.34,.49,.55,.84))
+  var empty=StyleBoxEmpty.new()
+  empty.set_content_margin_all(6.)
+  for key in ["normal","focus","read_only"]:add_theme_stylebox_override(key,empty)
+  alignment=HORIZONTAL_ALIGNMENT_CENTER
+  focus_entered.connect(queue_redraw)
+  focus_exited.connect(queue_redraw)
+ func _draw():
+  var active=has_focus()
+  var col=CHALK_WARM if active else CHALK_COOL
+  var line=Pen.make_sketch_line(Vector2(1.,size.y-5.),size-Vector2(0.,6.),13,1.3,0,seed_v)
+  Pen.draw_chalk_stroke(self,line,2.,.98 if active else .66,.16,0,seed_v,col)
+  if active:Pen.draw_chalk_box(self,Rect2(0.,1.,size.x,size.y-6.),1.3,.67,.13,0,seed_v,col)
+
 class ChalkButton extends Button:
  var chalk_font:Font
  var primary:bool=false
  var oval_mode:bool=false
+ var list_row:bool=false
+ var tint_idle=CHALK_WHITE
  var label_text:String=""
  var font_sz:int=21
  var seed_v:float=2.3
@@ -288,11 +340,14 @@ class ChalkButton extends Button:
   var w=size.x
   var hh=size.y
   var c=Vector2(w*.5,hh*.5)
-  var tint=CHALK_WARM if (primary or hover_t>.35) else CHALK_WHITE
+  var tint=CHALK_WARM if (primary or hover_t>.35) else tint_idle
   var active_boil=boil_idx if (hover_t>.05 or primary or press_t>.05) else int(floor(seed_v*3.))
   var pulse=1.+press_t*.035
 
-  if oval_mode:
+  if list_row and not primary and hover_t<.05:
+   var line=Pen.make_sketch_line(Vector2(7.,hh-2.),Vector2(w-8.,hh-3.),11,.85,active_boil,seed_v)
+   Pen.draw_chalk_stroke(self,line,1.,.25,.02,active_boil,seed_v,tint)
+  elif oval_mode:
    var rx=w*.47*pulse
    var ry=hh*.44*pulse
    if primary or hover_t>.02:
@@ -318,7 +373,7 @@ class ChalkButton extends Button:
     Pen.draw_chalk_star(self,Vector2(15.,hh*.5),5.2*hover_t,hover_t*.9,active_boil,seed_v+41.,CHALK_WARM)
 
   if label_text!="" and chalk_font:
-   var t_col=CHALK_WARM if (primary or hover_t>.3) else CHALK_WHITE
+   var t_col=CHALK_WARM if (primary or hover_t>.3) else tint_idle
    var use_sz=font_sz
    while use_sz>14 and chalk_font.get_string_size(label_text,HORIZONTAL_ALIGNMENT_LEFT,-1,use_sz).x>w-24.:
     use_sz-=1
@@ -480,6 +535,7 @@ class ChalkToast extends Control:
 class ChalkSkipPill extends Control:
  var chalk_font:Font
  var label_text:String="Space  跳过镜头"
+ var top_right=false
  var fade_a:float=0.
  var active:bool=false
  var clock:float=0.
@@ -515,8 +571,9 @@ class ChalkSkipPill extends Control:
   if fade_a<=.005 or chalk_font==null:return
   var vp=size
   if vp.x<10.:vp=Vector2(1440.,810.)
-  var c=Vector2(vp.x-118.,vp.y-42.)
-  var rx=78.
+  var rx=maxf(78.,chalk_font.get_string_size(label_text,HORIZONTAL_ALIGNMENT_LEFT,-1,16).x*.5+23.)
+  var c=Vector2(vp.x-rx-40.,49. if top_right else vp.y-42.)
+  Pen.draw_soft_wash(self,c,rx*1.24,29.,Color(.01,.03,.05,fade_a*.64))
   var ry=18.5
   var l1=Pen.make_sketch_oval(c,rx,ry,-.03,boil_idx,43.1,0)
   Pen.draw_chalk_stroke(self,l1,1.35,fade_a*.68,.16,boil_idx,43.1,CHALK_MUTE)

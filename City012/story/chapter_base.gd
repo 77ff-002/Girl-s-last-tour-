@@ -40,6 +40,10 @@ func apply_sky(_instant:bool=false):
 func update(_dt:float):
  pass
 
+# Return true only if a movie owns this beat's dialogue and subtitles.
+func try_play_film(_beat:Dictionary)->bool:
+ return false
+
 func on_beat_triggered(_beat:Dictionary):
  pass
 
@@ -50,6 +54,9 @@ func collect_callouts(_want:Dictionary):
  pass
 
 func handle_interact()->bool:
+ return false
+
+func handle_lift_interact()->bool:
  return false
 
 func resolve_route_goal(_pos:Vector3)->Dictionary:

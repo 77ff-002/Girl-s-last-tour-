@@ -6,7 +6,10 @@ static var sun_dir=Vector3.UP
 static var materials=[]
 static func load_parts():
  if not library.is_empty():return
- var f=FileAccess.open("res://cast17.citybin",FileAccess.READ)
+ read_pack("res://cast17.citybin")
+ read_pack("res://kanazawa41.citybin")
+static func read_pack(path):
+ var f=FileAccess.open(path,FileAccess.READ)
  var ink=ShaderMaterial.new()
  ink.shader=preload("res://art/ink17.gdshader")
  for k in f.get_32():

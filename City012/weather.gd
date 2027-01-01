@@ -170,6 +170,7 @@ func update(dt,p,id,lifting,progress):
    var voice_duck=-2.5 if (h.story and h.story.clip_playing) else 0.
    var base_amb=lerpf(-18.5,-13.8,gust_wave)+spd_wind*3.2
    var goal_amb=base_amb+roof_damp+bliz_cede+voice_duck
+   if h.story:goal_amb+=h.story.scene_wind_db
    ambient_wind_sfx.volume_db=lerpf(ambient_wind_sfx.volume_db,goal_amb,1.-exp(-dt*3.2))
    var goal_pitch=(.78 if roofed else .92)+.16*gust_wave+spd_wind*.12
    ambient_wind_sfx.pitch_scale=lerpf(ambient_wind_sfx.pitch_scale,goal_pitch,1.-exp(-dt*2.8))
@@ -276,7 +277,7 @@ func update(dt,p,id,lifting,progress):
  h.style.screen.set_shader_parameter("basin",dock*wash)
  sky.set_shader_parameter("wash",wash)
  var horiz_mist=tint("c2d0cf","e48e6c","233a4c").lerp(Color("b6c7ce"),haze*.78)
- horiz_mist=horiz_mist.lerp(Color(.88,.948,.965),wash)
+ horiz_mist=horiz_mist.lerp(Color(.738,.878,.943),wash)
  sky.set_shader_parameter("mist_col",horiz_mist)
  h.style.screen.set_shader_parameter("mist_col",horiz_mist)
  h.style.screen.set_shader_parameter("cam_y",h.cam.global_position.y)
@@ -301,6 +302,7 @@ func update(dt,p,id,lifting,progress):
  # Its sky and sun are enabled explicitly, never by crossing its coordinates.
  var glow=smoothstep(0.,.024,sun_angle)*amber*(1.-night)*(1.-haze) if interlayer() else 0.
  sky.set_shader_parameter("slit",glow)
+ if h.city and h.city.lower_city.mat:h.city.lower_city.update(self,haze,glow,horiz_mist)
  h.style.screen.set_shader_parameter("slit",glow)
  if absf(prev_glow-glow)>.008 or (glow==0. and prev_glow!=0.):
   prev_glow=glow

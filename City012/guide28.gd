@@ -423,6 +423,7 @@ func _collect_interactables()->Dictionary:
   }
   if vmap.has(act):
    want["voyage"]={"pos":h.player.position+Vector3(0.,1.05,0.),"items":[{"key":"F","label":vmap[act]}],"seed":9.2}
+ if h.city:h.city.pillars.hint(h,want)
  return want
 
 func update(dt:float):
@@ -434,7 +435,7 @@ func update(dt:float):
  for id in want:
   var info=want[id]
   if not callouts.has(id):
-   callouts[id]={"prog":0.,"active":true,"pos":info.pos,"items":info.items,"seed":info.seed,"pulse":0.}
+   callouts[id]={"prog":0.,"active":true,"pos":info.pos,"items":info.items,"seed":float(info.get("seed",5.5)),"pulse":0.}
   else:
    var c=callouts[id]
    c.active=true
@@ -523,8 +524,8 @@ func _draw_overlay(ctrl:Control):
   var cur_y=sp.y-stem_len-18.*sc
   for idx in items.size():
    var item=items[idx]
-   var key_s=str(item.key)
-   var lbl_s=str(item.label)
+   var key_s=str(item.get("key","")) if item is Dictionary else (str(item[0]) if item is Array and item.size()>0 else "")
+   var lbl_s=str(item.get("label","")) if item is Dictionary else (str(item[1]) if item is Array and item.size()>1 else "")
    var b_rev=smoothstep(.12+float(idx)*.12,.68+float(idx)*.14,p)
    if b_rev<=.005:continue
    var t_alpha=smoothstep(.42+float(idx)*.12,.86+float(idx)*.12,p)

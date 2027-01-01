@@ -1,4 +1,5 @@
 extends RefCounted
+const Mode=preload("res://play_mode40.gd")
 const RANGE=6500.
 const CAN=2100.
 const BAG=10
@@ -62,14 +63,14 @@ func close_car():
 func poor():
  return water<=0. or meal<=0.
 func can_stop():
- return h.player.is_on_floor() and not h.flying and absf(h.speed)<1.2 and not h.city.lifting and h.city.trip.climb==""
+ return h.player.is_on_floor() and not h.flying and absf(h.speed)<1.2 and not Mode.riding(h.city) and h.city.trip.climb==""
 func ring(notes):
  bell=notes.duplicate()
  alarm=0.
 func notify(words):
  h.city.trip.speak(words)
 func update(dt,dist):
- if h.flying or h.city.lifting or h.city.trip.climb!="":return
+ if h.flying or Mode.riding(h.city) or h.city.trip.climb!="":return
  if not bell.is_empty():
   alarm-=dt
   if alarm<=0.:
@@ -181,7 +182,7 @@ func clue(it):
  if it.title.contains("工厂"):return "有点像烤饼的味道。"
  return "那儿还有只没开过的箱子。"
 func prompt(text):
- if h.flying or h.city.lifting or h.city.trip.climb!="":return text
+ if h.flying or Mode.riding(h.city) or h.city.trip.climb!="":return text
  if held:return "正在翻找　"+"●".repeat(clampi(ceili((1.3-remaining)*3.),1,4))+"　"+held.title
  var hint=h.city.trip.hint()
  if hint in ["up","down","out","in","show","end","song"] or h.city.near_lift:return text
@@ -326,7 +327,7 @@ func hud():
  elif meal<24. or water<24.:tip.text="N　分食 / 喝水　 ·　 B  问问尤莉"
  elif fuel<1250.:tip.text="油量偏低　N 加油　·　B 找补给"
 func open_bag(switch=false,msg=""):
- if h.flying or h.city.lifting or h.city.trip.climb!="":return
+ if h.flying or Mode.riding(h.city) or h.city.trip.climb!="":return
  if held:
   h.say("还在翻找，稍等一下")
   return

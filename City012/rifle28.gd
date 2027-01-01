@@ -297,7 +297,7 @@ func fire()->bool:
  if mag<=0:
   if not start_reload():
    _play_at_muzzle(sfx_dry)
-   h.say("没有子弹 · 按 Z 去东北空地捡 6.5mm 子弹",2.4)
+   h.say("没有子弹 · 按 Z 去西南空地捡 6.5mm 子弹",2.4)
   return false
  mag-=1
  fire_cd=.86 # Authentic Type 38 bolt-action cadence

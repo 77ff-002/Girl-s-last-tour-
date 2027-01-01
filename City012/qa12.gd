@@ -38,7 +38,9 @@ func run(game):
  for j in 2:await h.get_tree().physics_frame
  for j in range(1,14):
   print("LINK ",j," ",c.graph.get_point_path(c.gates[j-1],c.gates[j]).size())
- if "--climate27" in args:await climate_check()
+ if "--route38" in args:await preload("res://qa38.gd").new().run(self)
+ elif "--incline37" in args:await preload("res://qa37.gd").new().run(self)
+ elif "--climate27" in args:await climate_check()
  elif "--walk25" in args:await preload("res://qa25.gd").new().run(self)
  elif "--ride24" in args:await preload("res://qa24.gd").new().run(self)
  elif "--mount23" in args:await preload("res://qa23.gd").new().run(self)
@@ -128,6 +130,9 @@ func sweep():
  q.shape.size=Vector3(2.48,1.98,2.48)
  q.exclude=[h.player.get_rid()]
  for id in c.runs.size():
+  if id in [29,30]:
+   c.incline.set_travel(1. if id==29 else 0.,0.)
+   await h.get_tree().physics_frame
   var r=c.runs[id]
   var err=0
   var last=""
@@ -688,6 +693,6 @@ func climate_check():
  for i in 3:await h.get_tree().physics_frame
  frames(33)
  c.air.update(20.,h.player.position,c.at,false,0.)
- verify27("explicit short trip",c.trip.short_trip and c.air.interlayer() and c.air.prev_glow>.99)
+ verify27("short trip starts below",c.trip.short_trip and not c.air.interlayer() and c.air.prev_glow==0. and h.player.position.y<506.)
  print("CLIMATE27 ERRORS ",errors)
 

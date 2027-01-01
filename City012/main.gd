@@ -1,5 +1,7 @@
 extends Node3D
 const Mode=preload("res://play_mode40.gd")
+var story_preview=false
+var jumps=preload("res://story_jump51.gd").new()
 var dev=preload("res://developer44.gd").new()
 var camera_director=preload("res://camera40.gd").new()
 const WORLD=preload("res://world.gd")
@@ -8,7 +10,7 @@ const UiChalk=preload("res://ui_chalk28.gd")
 const NOTES=["熄掉车灯，才发现头顶还有星星。","水声很响。坐在这里，不说话也很好。","一路都看得见的那座塔，现在就在脚下。","水面晃了一下，天花板也跟着动了。","杯子、锅和铁皮屋顶，今天一起开了场音乐会。","跑道到了尽头，天空还很远。","把最后一块留着，明天早晨就有值得期待的事。","绕了这么久，总算比刚才高了一点。","玻璃的另一边，也有谁在看我们吧。","我们等了一会儿，最后还是决定自己走。","只要往旁边挪两步，太阳又从柱子后面出来了。","风经过这里的时候，终于有了形状。","雪地里多了两道车辙。还要再走一段吗？"]
 const TRIPS=[
  ["机房尽头的星空",0,0,.12,"沿着管线走，看到夜空时留意下方的断桥。"],
- ["雪下的阵地",3,1,.34,"在积雪里绕开残骸，往南拐进发电所。"],
+ ["雪下的阵地",3,1,.34,"在积雪里绕开残骸，往北拐进发电所。"],
  ["断崖与联络塔",6,2,.04,"穿过楼间街口，沿沟岸前进。等楼倒下，再转上外墙驶向联络塔。"],
  ["背街里的小像",8,3,.49,"绕过高墙，在小像旁寻找莲池的入口。"],
  ["屋檐下听雨",12,4,.65,"从斜梁底下穿过去，进雨棚按 F 听《雨滴之歌》。"],
@@ -326,6 +328,9 @@ func home():
  light.visible=false
  clean()
  panel(0,0,1440,810,Color(.032,.067,.081,.96))
+ var sketch=preload("res://frontispiece49.gd").new()
+ sketch.material=UiChalk.slate()
+ ui.add_child(sketch)
  txt("L A S T    L I G H T      /      D E V",62,81,17,GOLD)
  txt("层间晚照",58,121,66)
  txt("开发版 · 地图 / 人物 / 剧情统一入口",64,223,18,MUTE)
@@ -336,7 +341,7 @@ func home():
  if has_save:button("从起点重新进入",62,456,360,city_start.bind(true))
  button("恢复声音" if muted else "静音",62,534,170,func():toggle_audio();home())
  button("离开",252,534,170,leave)
- txt("Z 粉笔引路   ·   F3 显示世界坐标   ·   F4 复制坐标   ·   G 飞行   ·   Tab 路线图   ·   Esc 暂停",64,736,16,MUTE)
+ txt("Z 粉笔引路   ·   F3 显示世界坐标   ·   F4 复制坐标   ·   G 飞行   ·   Tab 分层地图   ·   Esc 暂停",64,736,16,MUTE)
 
 func day_trips():
  state="daytrips"
@@ -364,6 +369,7 @@ func panel(x,y,w,h,c):
  if x<=0 and y<=0 and w>=1440 and h>=810:
   var bg=UiChalk.ChalkBackdrop.new()
   bg.bg_col=c
+  bg.material=UiChalk.slate()
   ui.add_child(bg)
   return bg
  var n=UiChalk.ChalkPanel.new()
@@ -385,12 +391,7 @@ func txt(s,x,y,sz=20,col=PAPER,w=1050):
  n.position=Vector2(x,y)
  n.size.x=w
  n.text=s
- n.add_theme_font_override("font",font)
- n.add_theme_font_size_override("font_size",sz)
- n.add_theme_color_override("font_color",col)
- n.add_theme_color_override("font_outline_color",Color(.025,.055,.082,.62))
- n.add_theme_constant_override("outline_size",4)
- n.mouse_filter=Control.MOUSE_FILTER_IGNORE
+ UiChalk.letter(n,font,sz,col)
  return n
 
 func button(s,x,y,w,action,primary=false):
@@ -439,8 +440,9 @@ func menu():
   button("行囊背包    N",510,204,420,menu_bag)
  button("快捷传送选点",510,272,420,day_trips)
  if city and Mode.can_move(self):
-  button("打开路线图    Tab",510,340,420,atlas)
+  button("打开分层地图    Tab",510,340,420,atlas)
   button("开发者模式    F2",964,340,288,dev.open.bind(self))
+  button("剧情跳转    F8",964,408,288,jumps.open.bind(self))
   button("回到记录点    R",510,408,420,func():if flying:cancel_flight();reset();if city:city.sync(checkpoint);field())
  button("恢复声音" if muted else "静音",510,476,420,func():toggle_audio();menu())
  button("返回标题",510,544,420,func():if city:city.persist();unload_world();home())
@@ -659,7 +661,7 @@ func _input(e):
    pitch=clampf(pitch-m.y,-1.49,1.49)
 
 func _unhandled_input(e):
- if state in ["survey44","dev44"]:return
+ if state in ["survey44","dev44","jump51"]:return
  if state=="capture":return
  if e is InputEventKey and e.pressed and not e.echo:
   var k=e.keycode
@@ -788,7 +790,10 @@ func _physics_process(dt):
   stroll.mounting.board_tick(stroll,dt)
   return
  if stroll and stroll.active and city.climb_frame:stroll.ladder()
- if mode in [Mode.FLIGHT,Mode.TOWER,Mode.LADDER]:return
+ if mode==Mode.TOWER:
+  if story:story.update(dt)
+  return
+ if mode in [Mode.FLIGHT,Mode.LADDER]:return
  var old_speed=speed
  var starting_heading=player.rotation.y
  var throttle=float(Input.is_key_pressed(KEY_W))-float(Input.is_key_pressed(KEY_S))
@@ -984,6 +989,7 @@ func _process(dt):
    audio.motor.volume_db=-45.
    audio.motor.play()
   var goal_mot_db=lerpf(-17.0,-8.2,pow(throttle_u,.72))+(2.2 if in_tunnel_echo else 0.)+voice_eng_duck
+  if story:goal_mot_db+=story.scene_motor_db
   audio.motor.volume_db=lerpf(audio.motor.volume_db,goal_mot_db,1.-exp(-dt*5.0))
   audio.motor.pitch_scale=lerpf(audio.motor.pitch_scale,.76+throttle_u*.48+(.03 if in_tunnel_echo else 0.),1.-exp(-dt*4.2))
  else:
@@ -1084,7 +1090,9 @@ func start_concert():
  add_child(concert)
  concert.begin(self)
 
-func city_start(fresh=false,short_trip=false,selection=11,trek=false,snapshot={}):
+func city_start(fresh=false,short_trip=false,selection=11,trek=false,snapshot={},preview=false):
+ story_preview=preview
+ if not preview:jumps.clear()
  state="play"
  hud=true
  load_city()
@@ -1134,6 +1142,30 @@ func blizzard_demo():
  say("第二集试玩 · 穿越暴风雪前往第 72 地上发电所（按 Z 粉笔引路）",4.5)
 
 func package_check():
+ if "--clip60" in OS.get_cmdline_user_args():
+  await preload("res://qa60.gd").new().run(self)
+  return
+ if "--survey59" in OS.get_cmdline_user_args() or "--snow59" in OS.get_cmdline_user_args():
+  await preload("res://qa59.gd").new().run(self)
+  return
+ if "--lower54" in OS.get_cmdline_user_args():
+  await preload("res://qa54.gd").new().run(self)
+  return
+ if "--ep52" in OS.get_cmdline_user_args():
+  await preload("res://qa52.gd").new().run(self)
+  return
+ if "--ep51" in OS.get_cmdline_user_args():
+  await preload("res://qa51.gd").new().run(self)
+  return
+ if "--atlas48" in OS.get_cmdline_user_args():
+  await preload("res://qa48.gd").new().run(self)
+  return
+ if "--bake48" in OS.get_cmdline_user_args():
+  await preload("res://bake48.gd").new().run(self)
+  return
+ if "--pillar47" in OS.get_cmdline_user_args():
+  await preload("res://qa47.gd").new().run(self)
+  return
  if "--ground46" in OS.get_cmdline_user_args():
   await preload("res://qa46.gd").new().review(self)
   return

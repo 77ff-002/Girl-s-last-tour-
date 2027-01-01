@@ -1,4 +1,5 @@
 extends RefCounted
+const Mode=preload("res://play_mode40.gd")
 # Route controller. Only the throttle and yaw rate are commanded here.
 # Physics, suspension, collisions, saves and the lift are the same as for manual driving.
 var active=false
@@ -8,6 +9,28 @@ var destination=-1
 var path=[]
 var cursor=0
 var lift_at_end=false
+var incline_dock=-1
+var settle_time=0.
+var grade_zones=[]
+# Plan steep transitions in both directions. Extend the reduced speed beyond
+# each segment until the back of the tracked vehicle has cleared the crest.
+func plan_grades():
+ grade_zones.clear()
+ for j in range(1,path.size()):
+  var delta=path[j]-path[j-1]
+  var span=flat(delta).length()
+  if span<.05 or absf(delta.y)/span<.32:continue
+  grade_zones.append([j,path[j-1],path[j]])
+
+func grade_limit(p,limit):
+ for zone in grade_zones:
+  if zone[0]<cursor-2 or zone[0]>cursor+5:continue
+  var foot=Geometry3D.get_closest_point_to_segment(p,zone[1],zone[2])
+  var distance=flat(foot-p).length()
+  if distance<20.:
+   limit=minf(limit,sqrt(9.+9.*maxf(0.,distance-5.)))
+ return limit
+
 var waiting=0.
 var stuck=0.
 var state_text=""
@@ -41,7 +64,7 @@ func start(c,continuous=false):
  if h.journey and h.journey.fuel<=0.:
   h.say("需要先加油，按 N 打开背包")
   return
- if not h.driving or h.flying or c.lifting or c.trip.climb!="":
+ if Mode.current(h)!=Mode.DRIVE:
   h.say("请先把车停到路面上")
   return
  if h.air_time>.06 or not h.player.is_on_floor():
@@ -79,6 +102,8 @@ func plan(c):
  destination=c.goal
  cursor=0
  lift_at_end=false
+ incline_dock=-1
+ settle_time=0.
  path=[]
  stuck=0.
  waiting=0.
@@ -88,14 +113,18 @@ func plan(c):
  path.append(prev)
  for j in range(1,c.nav.size()):
   var v=c.nav[j]
+  if c.incline.crosses(prev,v):
+   incline_dock=0 if prev==c.incline.TOP else 1
+   break
   if absf(prev.y-v.y)>100. and flat(prev-v).length()<1.:
    lift_at_end=true
    break
   if v.distance_to(prev)>.04:
    path.append(v)
    prev=v
+ plan_grades()
  var terminal=c.vertices[c.gates[destination]]
- if not lift_at_end and prev.distance_to(terminal)>.1:
+ if incline_dock<0 and not lift_at_end and prev.distance_to(terminal)>.1:
   stop(h,"路线不连通，已停车",true)
   return
  # When taking over at speed, merge towards the next bend instead of turning
@@ -107,9 +136,20 @@ func arrive(c):
  var h=c.host
  h.speed=0.
  h.rudder=0.
+ if incline_dock>=0:
+  if c.incline.dock_at(h)!=incline_dock or c.incline.fraction!=incline_dock:
+   stop(h,"请手动驶上斜行升降台",true)
+   return
+  c.incline.action(h)
+  path.clear()
+  state_text="乘梯"
+  return
  if lift_at_end:
   if not c.near_lift:
    stop(h,"请手动驶上升降台",true)
+   return
+  if h.story and h.story.handle_lift_interact():
+   stop(h,"请先完成塔下的剧情，再按 P 继续",true)
    return
   c.begin_lift()
   path.clear()
@@ -148,6 +188,10 @@ func update(c,dt):
  if h.flying or not h.driving:
   stop(h)
   return
+ if c.breach.hold:
+  h.speed=move_toward(h.speed,0.,dt*13.)
+  state_text="等金泽上车" if c.breach.joined else "等待落石停下"
+  return
  if h.air_time>.22:
   stop(h,"车辆已离开路面，请接管驾驶",true)
   return
@@ -163,6 +207,13 @@ func update(c,dt):
    plan(c)
   return
  var p=h.player.position-Vector3.UP*.79
+ if incline_dock>=0 and p.distance_to(path[-1])<43.:
+  var m=c.incline
+  if not m.running and m.fraction!=incline_dock:m.dispatch(h,incline_dock)
+  if m.running:
+   h.speed=move_toward(h.speed,0.,7.6*dt)
+   state_text="候梯"
+   return
  var last=path.size()-1
  var tol=.61
  while cursor<last:
@@ -173,6 +224,12 @@ func update(c,dt):
  var delta=path[cursor]-p
  var gap=flat(delta).length()
  if cursor==last and gap<.45 and absf(delta.y)<2.:
+  # Keep braking until the suspended rig has actually stopped on the deck/apron.
+  if h.gear and settle_time<.65 and flat(h.gear.lin_vel).length()>.055:
+   h.speed=0.
+   h.rudder=0.
+   settle_time+=dt
+   return
   arrive(c)
   return
  if cursor>0:
@@ -182,6 +239,7 @@ func update(c,dt):
    return
  var target=path[cursor]
  var max_speed=10.6 if Input.is_key_pressed(KEY_SHIFT) else 7.6
+ max_speed=grade_limit(p,max_speed)
  var remaining=gap
  var heading=flat(delta).normalized()
  var preview=clampf(1.42+absf(h.speed)*.28,1.42,4.2)

@@ -153,17 +153,16 @@ func drive(game):
  key(KEY_SHIFT,false)
  await start(c.lower_route[0],Vector3.LEFT)
  key(KEY_W,true)
- var path=c.lower_route.slice(1,c.lower_route.size()-4)
- for j in range(1,13):
-  var angle=j*PI/24.
-  path.append(Vector3(-1110-26*sin(angle),152,940+26*cos(angle)))
+ var path=c.lower_route.slice(1,c.lower_route.size()-1)
  path.append(Vector3(-1136,152,889))
  for target in path:
   for step in 950:
    var delta=target-h.player.position
    delta.y=0
    if delta.length()<.53:break
+   var prior=h.player.rotation.y
    h.player.rotation.y=atan2(-delta.x,-delta.z)
+   h.gear.follow_yaw(prior,h.player.rotation.y)
    h._physics_process(.05)
    if step==949:print("BLOCKED ",target," ",h.player.position);errors+=1
  key(KEY_W,false)

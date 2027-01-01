@@ -80,7 +80,7 @@ func run(t):
  await snap("steps")
  var snow=c.air.snow
  print("DEPTH ",snow.surface," steps ",snow.steps," tread ",snow.tread," probes ",snow.probes)
- test("prints",snow.steps>=6 and snow.tread>70 and snow.sheet.visible)
+ test("prints",snow.steps>=6 and snow.tread>70 and snow.had_contact and not snow.sheet.visible)
  fixed_cam(p+Vector3(1.88,1.78,3.8),p+Vector3(0,.08,2.6),56.)
  await snap("boots")
  q.frames(247)
@@ -119,21 +119,22 @@ func run(t):
  q.key(KEY_S,false)
  await q.park(Vector3(738,152,1120),Vector3.LEFT)
  q.frames(180)
- test("indoor",not snow.sheet.visible and not snow.cloud[0].visible)
+ test("indoor",not snow.had_contact and not snow.sheet.visible and not snow.cloud[0].visible)
  await snap("roof")
  await q.park(Vector3(350,682,-1136),Vector3.FORWARD)
  q.frames(249)
  h.look=.27
  q.frames(1)
- test("outdoor",snow.cloud[0].visible and snow.sheet.visible)
+ test("outdoor",snow.cloud[0].visible and snow.had_contact and not snow.sheet.visible)
  await snap("storm")
  c.air.preset=1
  q.frames(760)
- test("settled",not snow.cloud[0].visible and snow.sheet.visible)
+ test("settled",not snow.cloud[0].visible and snow.had_contact and not snow.sheet.visible)
  await snap("clear")
  c.air.preset=3
  q.frames(438)
  var strength=c.air.frost
+ var original_depth=snow.fixed.depth_at(origin)
  var shelter=StaticBody3D.new()
  var ceiling=CollisionShape3D.new()
  ceiling.shape=BoxShape3D.new()
@@ -144,8 +145,9 @@ func run(t):
  await h.get_tree().physics_frame
  await h.get_tree().physics_frame
  q.frames(362)
- print("LOCAL ",snow.anchor," ",c.air.shelter," ",snow.grid.get_pixel(31,31)," ",snow.grid.get_pixel(31,37)," ",c.air.frost," ",c.kind," ",c.at)
- test("local roof",snow.grid.get_pixel(31,31).b<.1 and snow.grid.get_pixel(31,37).b>.95 and c.air.frost>=strength and strength>.9 and c.air.shelter>.9)
+ # A newly placed roof shelters the rider without melting settled snow or changing the preset.
+ print("LOCAL ",c.air.shelter," ",original_depth," ",c.air.frost," ",c.kind," ",c.at)
+ test("local roof",original_depth>.007 and snow.fixed.depth_at(origin)==original_depth and c.air.frost>=strength and strength>.9 and c.air.shelter>.9)
  shelter.queue_free()
  await h.get_tree().physics_frame
  c.air.preset=1

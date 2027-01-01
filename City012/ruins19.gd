@@ -41,17 +41,14 @@ func build(h):
  scene=h
  scene.style.cache.clear()
  var c=h.city
- var stops=[]
- for g in c.gates:stops.append(c.vertices[g])
- stops.append(Vector3(731,152,1120))
- for row in [[3,49],[8,58],[11,47],[14,30],[16,112],[20,20],[22,29],[27,48],[28,92],[32,30],[35,45],[38,130],[39,21]]:
-  stops.append(c.runs[row[0]][row[1]])
+ var stops=c.layout.supply_stops(c)
  for row in SITES:
   var g=stops[row[0]]
   var a=deg_to_rad(row[2])
   var w=make(h,g-Basis(Vector3.UP,a).z*row[1],a)
   var kind=row[3]
   var large=kind not in ["case","tap"]
+  if row[0]==c.layout.PLANT:filter_plinth(w)
   if large:room(w,row[0],kind)
   var p=Vector3(.97,0,-1.42) if large else Vector3.ZERO
   if row[0] in [3,9]:p.x=1.91
@@ -131,6 +128,16 @@ func machine(w,p,kind):
   w.pipe(p+Vector3(0,1.90,0),.052,1.2,DARK)
   w.pipe(p+Vector3(0,2.34,.17),.226,.29,ASH,0,PI/2)
   w.pipe(p+Vector3(0,2.34,.32),.187,.02,DARK,0,PI/2)
+func filter_plinth(w):
+ # The utility annex sits on a slab two metres below the approach road.
+ # Carry both the machine and the walkway on one continuous footing.
+ w.box(0,-1.08,1.97,5.78,2.16,9.56,Color("565e60"),true)
+ for side in [-1,1]:
+  w.box(side*2.72,.048,4.46,.27,.16,4.42,ASH,true)
+  for j in 4:w.box(side*2.72,.142,2.52+1.2*j,.20,.035,.43,GOLD)
+  w.box(side*2.78,-1.03,.1,.42,2.09,5.51,IRON)
+ for j in 8:w.box(0,.006,2.45+.53*j,4.87,.014,.043,DARK)
+
 func room(w,id,kind):
  if id in [3,9]:
   arcade(w,id)

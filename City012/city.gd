@@ -6,7 +6,14 @@ const FILE="res://layers.citybin"
 var data=JSON.parse_string(FileAccess.get_file_as_string("res://districts.citydata"))
 var batches=[]
 var last_center=Vector3.INF
+const LowerCity=preload("res://lower54.gd")
+var lower_city=LowerCity.new()
 var host
+var layout=preload("res://layout40.gd").new()
+var incline=preload("res://incline37.gd").new()
+var breach=preload("res://breach41.gd").new()
+var cartography=preload("res://atlas48.gd").new()
+var pillars=preload("res://pillars47.gd").new()
 var trip=preload("res://voyage.gd").new()
 var climb_frame=false
 var active={}
@@ -17,13 +24,16 @@ func vec(p):
  return Vector3(p[0],p[2],-p[1])
 func init(h):
  host=h
+ cartography.configure(data.layers)
  root=h.world
  var m=ShaderMaterial.new()
  m.shader=preload("res://art/road.gdshader")
  m.set_shader_parameter("city_layer",true)
  m.set_shader_parameter("paper",preload("res://art/paper.png"))
+ incline.read_cells()
  var file=FileAccess.open(FILE,FileAccess.READ)
  var count=file.get_32()
+ var trims=LowerCity.read_trim(count)
  var total=0
  for i in count:
   var level=file.get_32()
@@ -31,7 +41,20 @@ func init(h):
   var size=file.get_32()
   var low=Vector3(file.get_float(),file.get_float(),file.get_float())
   var high=Vector3(file.get_float(),file.get_float(),file.get_float())
-  var bytes=file.get_buffer(size)
+  var bytes:PackedByteArray
+  if trims.has(i) and trims[i][0]==n and trims[i][1]==size and not incline.cells[0].has(i):
+   file.seek(file.get_position()+size)
+   n=trims[i][2]
+   if not n:continue
+   bytes=trims[i][3]
+  else:
+   if trims.has(i):push_error("Stale trim54 cell %d"%i)
+   bytes=file.get_buffer(size)
+  if incline.cells[0].has(i):
+   var cut=incline.cells[0][i]
+   n=cut[0]
+   bytes=cut[2]
+   if not n:continue
   var raw=bytes.decompress(n*20,FileAccess.COMPRESSION_DEFLATE)
   if raw.size()!=n*20:
    push_error("Invalid city cell "+str(i))
@@ -45,7 +68,7 @@ func init(h):
   var node=MeshInstance3D.new()
   node.mesh=mesh
   node.material_override=m
-  var bound=AABB(low,high-low)
+  var bound=mesh.get_aabb() if trims.has(i) else AABB(low,high-low)
   var dist=[270.,1800.,10500.,11500.][level]+bound.size.length()*.5
   node.visibility_range_end=dist
   node.visibility_range_end_margin=14.
@@ -59,14 +82,30 @@ func init(h):
  host.sun.shadow_enabled=false
  host.env.fog_sky_affect=.12
  build_network()
+ incline.build(self)
  var dressing=preload("res://roadside.gd").new()
  dressing.populate(self)
  preload("res://works16.gd").new().fit(self)
  for district in places:
   if district.weather:district.weather.emitting=false;district.weather.visible=false
  set_time(0)
+ breach.build(self)
+ preload("res://banks42.gd").new().build(self)
+ layout.Quay.new().build(self)
+ Ward.new().build(self)
+ RelayYard.new().build(self)
+ lower_city.build(host)
  air.init(host)
  trip.init(host,self)
+ if "--survey47" not in OS.get_cmdline_user_args():pillars.build(self)
+func dispose():
+ lower_city.dispose(host)
+ if fade and fade.is_valid():fade.kill()
+ if breach:breach.dispose()
+ trip.c=null
+ trip.h=null
+ host=null
+
 func set_time(mode):
  time_mode=mode
  var h=host
@@ -118,10 +157,17 @@ var lift_phase=0.
 var rise=0.
 var down=false
 var entry=Vector3.ZERO
+var lift_tilt_rad=0.
+var lift_shake=0.
+var lift_paused_by_story=false
+var lift_story_locked=false
+var lift_rate_scale=1.
 var path_edges=[]
 var lower=Vector3(-1136,152,882)
 var upper_port=Vector3(-1136,352,882)
-var lower_route=[Vector3(-806,152,966),Vector3(-811,152.28,966),Vector3(-814,153.11,966),Vector3(-838,163.41,966),Vector3(-841,163.7,966),Vector3(-919,163.7,966),Vector3(-922,163.41,966),Vector3(-946,153.11,966),Vector3(-949,152.28,966),Vector3(-952,152,966),Vector3(-1006,152,966),Vector3(-1089,152,966),Vector3(-1110,152,966),Vector3(-1128,152,958),Vector3(-1136,152,940),Vector3(-1136,152,894),Vector3(-1136,152,882)]
+const RelayYard=preload("res://relay_yard52.gd")
+const Ward=preload("res://ward51.gd")
+var lower_route=[Vector3(-806,152,966),Vector3(-811,152.28,966),Vector3(-814,153.11,966),Vector3(-838,163.41,966),Vector3(-841,163.7,966),Vector3(-919,163.7,966),Vector3(-922,163.41,966),Vector3(-946,153.11,966),Vector3(-949,152.28,966),Vector3(-952,152,966),Vector3(-1006,152,966)]+Ward.route()+[Vector3(-1136,152,894),Vector3(-1136,152,882)]
 func connect_station():
  path_edges=edges.duplicate()
  var route=lower_route+[upper_port,Vector3(-1136,352,885)]
@@ -136,23 +182,40 @@ func position_lift(y):
  t.set_height_m(y)
  t.cables.scale.y=205.76-y
 func ride_tick(dt):
- if not host.hold:lift_phase=minf(1.,lift_phase+dt*(.18 if Input.is_key_pressed(KEY_SHIFT) else .036))
+ if not host.hold and not lift_paused_by_story:
+  var fast_ok=Input.is_key_pressed(KEY_SHIFT) and not lift_story_locked
+  lift_phase=minf(1.,lift_phase+dt*(.18 if fast_ok else .036*lift_rate_scale))
  var u=smoothstep(.085,.965,lift_phase)
  position_lift(200.*(1.-u if down else u))
+ var t_node=places[2].tower
+ if t_node and t_node.cabin:
+  t_node.cabin.rotation.z=lift_tilt_rad
  var pad=lower+Vector3.UP*rise
  var v=smoothstep(0.,.085,lift_phase)
  var floor_pos=entry.lerp(pad,v)
- host.player.position=floor_pos+Vector3.UP*.79
- host.bike.position=floor_pos+Vector3.UP*.035
- host.bike.rotation.y=PI
- host.cam.position=floor_pos+Vector3(1.45,1.8,0)
- host.cam.rotation=Vector3(host.pitch,PI+host.look,0)
+ var jx=sin(host.elapsed*47.)*lift_shake*.085
+ var jy=cos(host.elapsed*53.)*lift_shake*.065
+ host.player.position=floor_pos+Vector3.UP*.79+Vector3(jx,jy,0.)
+ host.bike.position=floor_pos+Vector3.UP*.035+Vector3(jx,jy,0.)
+ host.bike.basis=Basis(Vector3.BACK,lift_tilt_rad)*Basis(Vector3.UP,PI)
+ host.camera_director.tower(host,floor_pos+Vector3(jx,jy,0.))
+ if absf(lift_tilt_rad)>.001 or lift_shake>.001:
+  host.cam.rotation.z+=lift_tilt_rad*.52+sin(host.elapsed*39.)*lift_shake*.045
+  host.cam.rotation.x+=cos(host.elapsed*43.)*lift_shake*.03
  host.light.visible=false
  if lift_phase>=1.:
   lifting=false
+  lift_tilt_rad=0.
+  lift_shake=0.
+  lift_paused_by_story=false
+  lift_story_locked=false
+  lift_rate_scale=1.
+  if t_node and t_node.cabin:t_node.cabin.rotation.z=0.
+  host.bike.rotation=Vector3(0.,PI,0.)
   host.checkpoint=pad
   host.last_yaw=PI
   host.reset()
+  if host.gear:host.gear.sync_pose(pad,PI,Vector3.ZERO)
   host.look=0.
   sync(pad)
   nav_clock=0.
@@ -185,7 +248,7 @@ func vertex(p):
   graph.add_point(i,p)
  return i
 var kind=""
-var names_by_kind={"duct":"地下机房","pipe":"管线迷宫","truss":"出口桁桥","snow":"雪下的阵地","bank":"深沟东岸","fracture":"倒楼断面","tower":"拱桥灯列","alleys":"背街","shrine":"小像与引桥","tenement":"住宅夹道","rain":"积水大道","field":"立柱原野","mains":"输送管群","tube":"圆形干道","silos":"筒仓群","grave":"无名墓墙","shaft":"螺旋井外廊","moon":"月下废墟","water":"水路检修桥","rail":"旧轨道","railcut":"车站背面","gallery":"暗行通道","dawn":"升降道背面","vista":"层间夕阳","ring":"环形遗迹","gear":"齿轮街","boards":"白色板阵","mesh":"网架斜桥","flurry":"深雪开阔地","last":"楼边雪路","high":"上层旧运道","ferry":"风口"}
+var names_by_kind={"duct":"地下机房","pipe":"管线迷宫","truss":"出口桁桥","snow":"雪下的阵地","bank":"深沟西岸","fracture":"倒楼断面","tower":"拱桥灯列","alleys":"背街","shrine":"小像与引桥","tenement":"住宅夹道","rain":"积水大道","field":"立柱原野","mains":"输送管群","tube":"圆形干道","silos":"筒仓群","grave":"无名墓墙","shaft":"螺旋井外廊","moon":"月下废墟","water":"水路检修桥","rail":"旧轨道","railcut":"车站背面","gallery":"暗行通道","dawn":"下层机房","vista":"层间夕阳","ring":"环形遗迹","gear":"齿轮街","boards":"白色板阵","mesh":"网架斜桥","flurry":"深雪开阔地","last":"楼边雪路","high":"上层旧运道","ferry":"风口"}
 var turn_note=""
 var forks=[]
 var edge_names=[]
@@ -193,23 +256,58 @@ var runs=[]
 var pavement=ShaderMaterial.new()
 func load_passage():
  var f=FileAccess.open("res://passage.citybin",FileAccess.READ)
+ var ground=FileAccess.open("res://ground45.citybin",FileAccess.READ)
+ # Sparse replacements and additions. Keep a file offset instead of retaining
+ # the entire compressed city in memory during mesh and collision creation.
+ var extra=FileAccess.open("res://ground46.citybin",FileAccess.READ)
+ var replaced={}
+ for slot in extra.get_32():
+  var id=extra.get_32()
+  var n=extra.get_32()
+  var k=extra.get_32()
+  var length=extra.get_32()
+  replaced[id]=true
+  var block=extra.get_buffer(length)
+  if n:install_surface(id,n,k,block)
  var count=f.get_32()
  for i in count:
   var n=f.get_32()
   var k=f.get_32()
   var size=f.get_32()
-  var low=Vector3(f.get_float(),f.get_float(),f.get_float())
-  var high=Vector3(f.get_float(),f.get_float(),f.get_float())
-  var raw=f.get_buffer(size).decompress(n*20+k*12,FileAccess.COMPRESSION_DEFLATE)
+  f.seek(f.get_position()+24) # original bounds, refreshed by install_surface
+  if replaced.has(i):
+   f.seek(f.get_position()+size)
+   continue
+  var encoded=f.get_buffer(size)
+  # The replacement cells carry both the rendered mesh and its collision.
+  if i>=13 and i<=37:
+   n=ground.get_32()
+   k=ground.get_32()
+   encoded=ground.get_buffer(ground.get_32())
+   if n==0:continue
+  if layout.Quay.replaces(i,n):continue
+  if incline.cells[1].has(i):
+   var cut=incline.cells[1][i]
+   n=cut[0]
+   k=cut[1]
+   encoded=cut[2]
+   if not n:continue
+  install_surface(i,n,k,encoded)
+ print("ROAD MESH ",count," original slots, ",replaced.size()," overlay slots")
+
+func install_surface(i,n,k,encoded):
+  var raw=encoded.decompress(n*20+k*12,FileAccess.COMPRESSION_DEFLATE)
   var arrays=[]
   arrays.resize(Mesh.ARRAY_MAX)
-  arrays[Mesh.ARRAY_VERTEX]=raw.slice(0,n*12).to_vector3_array()
+  var verts=raw.slice(0,n*12).to_vector3_array()
+  RelayYard.clear_span(i,verts)
+  arrays[Mesh.ARRAY_VERTEX]=verts
   arrays[Mesh.ARRAY_TEX_UV]=raw.slice(n*12,n*20).to_vector2_array()
   var node=MeshInstance3D.new()
   node.mesh=ArrayMesh.new()
   node.mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
   node.material_override=pavement
-  node.visibility_range_end=1780.+(high-low).length()*.5
+  node.visibility_range_end=1780.+node.mesh.get_aabb().size.length()*.5
   node.visibility_range_end_margin=35.
   node.name="Way_%03d"%i
   root.add_child(node)
@@ -221,12 +319,12 @@ func load_passage():
    col.shape=shape
    col.name="Lane_%03d"%i
    root.base.add_child(col)
- print("ROAD MESH ",count," batches")
 
 func build_network():
  pavement.shader=preload("res://art/road.gdshader")
  pavement.set_shader_parameter("paper",preload("res://art/paper.png"))
  load_passage()
+ layout.configure(net)
  for row in net.paths:
   var run=[]
   var prev=-1
@@ -243,6 +341,7 @@ func build_network():
   if row.spur:forks.append(run[0])
  for p in net.gates:gates.append(vertex(pt(p)))
  connect_station()
+ graph.connect_points(vertex(incline.TOP+incline.DROP),vertex(incline.TOP))
  var terrain=preload("res://terrain.gd").new()
  for i in 13:
   var row=net.sites[i]
@@ -258,7 +357,7 @@ func build_network():
    terrain.lower_bank(w)
   if i==5:terrain.airfield(w)
   if i==2:
-   terrain.relay(w)
+   terrain.relay(w,runs[layout.index["tower"]])
    for part in w.find_children("*","MeshInstance3D",true,false):
     if part.name.begins_with("08_EdgeFacades") or part.name.begins_with("09_Services"):part.free()
   if i==10:terrain.view(w)
@@ -283,35 +382,49 @@ func build_network():
  host.style.apply_world(summit,-1,null,host.env)
  places.append(summit)
  print("NETWORK ",places.size()," sites / ",edges.size()," connections")
-func depart(fresh,trip_row=[]):
+func trip_spawn(row):
+ if row[2]==12:return [Vector3(350,682,-1136),0.]
+ var line=runs[row[1]]
+ var i=clampi(roundi(row[3]*(line.size()-1)),1,line.size()-2)
+ var d=line[i+1]-line[i]
+ return [line[i],atan2(-d.x,-d.z)]
+
+func depart(fresh,trip_row=[],snapshot={}):
  var p=Vector3(738,152,1120)
  var yaw=PI/2
  var path=STORE if FileAccess.file_exists(STORE) else fallback_store
- if trip.short_trip and trip_row.size()>0 and trip_row[2]!=12:
-  var line=runs[trip_row[1]]
-  var i=clampi(roundi(trip_row[3]*(line.size()-1)),1,line.size()-2)
-  p=line[i]
-  var d=line[i+1]-line[i]
-  yaw=atan2(-d.x,-d.z)
-  goal=trip_row[2]
-  chosen=false
- elif trip.short_trip:
-  p=Vector3(350,682,-1136)
-  yaw=0.
-  goal=12
-  chosen=true
- elif not fresh and (not host.silent_test or host.journey) and FileAccess.file_exists(path):
-  var saved=JSON.parse_string(FileAccess.get_file_as_string(path))
+ if trip.short_trip and snapshot.is_empty():
+  var row=trip_row if not trip_row.is_empty() else host.TRIPS.back()
+  var spawn=trip_spawn(row)
+  p=spawn[0]
+  yaw=spawn[1]
+  goal=row[2]
+  chosen=goal==12
+ elif not snapshot.is_empty() or (not fresh and (not host.silent_test or host.journey) and FileAccess.file_exists(path)):
+  var saved=snapshot if not snapshot.is_empty() else JSON.parse_string(FileAccess.get_file_as_string(path))
   if saved is Dictionary and int(saved.get("version",0)) in [10,11,12] and saved.get("p",[]) is Array and saved.get("p",[]).size()==3:
+   if host.bag and saved.get("inventory") is Dictionary:host.bag.restore(saved.inventory)
    if host.journey and saved.get("journey") is Dictionary:host.journey.restore(saved.journey)
+   if host.story and saved.get("story") is Dictionary:host.story.restore_progress(saved.story)
    p=pt(saved.p)
    yaw=float(saved.get("yaw",0.))
+   if not saved.has("quay43"):
+    var relocated=layout.Quay.remap(p,layout.old_fracture)
+    if relocated!=null:
+     p=relocated[0]
+     yaw=relocated[1]
+   if not saved.has("ground45"):p=layout.raise_checkpoint(p)
+   if not saved.has("ground46"):p=layout.regrade_checkpoint(p)
+   if not saved.has("ward51") and Ward.on_retired_bridge(p):
+    p=Vector3(-1012,152,966)
+    yaw=PI*.5
+   breach.restore(p,saved.get("breach41",{}))
    guided=saved.get("guided",true)
    chosen=saved.get("chosen",false)
    goal=clampi(int(saved.get("goal",0)),0,13)
    if int(saved.get("alignment",0))<14 and p.x>=530. and p.x<710. and absf(p.z+1180.)<8. and absf(p.y-540.)<5.:
     # Migrate only the abandoned eastbound approach, retaining visit history.
-    var bend=runs[29]
+    var bend=runs[layout.index["dawn"]]
     var closest=INF
     var replacement=p
     for j in range(1,bend.size()):
@@ -323,8 +436,20 @@ func depart(fresh,trip_row=[]):
       var axis=bend[j]-bend[j-1]
       yaw=atan2(-axis.x,-axis.z)
     p=replacement
+   if not saved.has("lift_route") and p.x>368. and p.y>525. and p.z< -1070.:
+    for lane in [layout.old_dawn,layout.old_vista]:
+     for j in range(1,lane.size()):
+      var old=Geometry3D.get_closest_point_to_segment(p,pt(lane[j-1]),pt(lane[j]))
+      if p.distance_to(old)>4.5 or p.distance_to(incline.TOP)<17.:continue
+      p=Vector3(637,504,-1180) if lane==layout.old_dawn else Vector3(720,540,-1180)
+      yaw=-PI*.5
+      break
+   pillars.restore(saved.get("pillars47",[]))
    for id in saved.get("seen",[]):
     if int(id)>=0 and int(id)<14 and not seen.has(int(id)):seen.append(int(id))
+   cartography.restore(self,saved)
+ cartography.survey.visit(p)
+ incline.set_travel(0. if p.x>=698. and p.y>530. else 1.,0.)
  position_lift(200. if p.y>270 else 0.)
  host.checkpoint=p
  host.last_yaw=yaw
@@ -337,12 +462,27 @@ func depart(fresh,trip_row=[]):
  host.style.screen.set_shader_parameter("clip",Vector2(.075,11500))
  sync(p)
  navigate(p)
+func save_data():
+ var p=host.checkpoint
+ var data_to_save={"version":12,"alignment":14,"lift_route":38,"p":[p.x,p.y,p.z],"yaw":host.last_yaw,"seen":seen,"goal":goal,"guided":guided,"chosen":chosen}
+ if host.story and not host.story.disabled:
+  data_to_save.story=host.story.progress_data()
+  if host.bag:data_to_save.inventory=host.bag.snapshot()
+ data_to_save.breach41=breach.snapshot()
+ data_to_save.ward51=true
+ data_to_save.quay43=true
+ data_to_save.ground45=true
+ data_to_save.ground46=true
+ data_to_save.pillars47=pillars.known.duplicate()
+ data_to_save.exploration48=cartography.survey.snapshot()
+ if host.journey:data_to_save.journey=host.journey.snapshot()
+ return data_to_save
+
 func persist():
+ if host.story_preview:return
  if trip.short_trip or (host.silent_test and not host.journey):return
  if "--map-check" in OS.get_cmdline_user_args() and STORE not in ["user://qa/test11.json","user://qa/trek19.json"]:return
- var p=host.checkpoint
- var data_to_save={"version":12,"alignment":14,"p":[p.x,p.y,p.z],"yaw":host.last_yaw,"seen":seen,"goal":goal,"guided":guided,"chosen":chosen}
- if host.journey:data_to_save.journey=host.journey.snapshot()
+ var data_to_save=save_data()
  var f=FileAccess.open(STORE,FileAccess.WRITE)
  if f:f.store_string(JSON.stringify(data_to_save))
  else:host.say("本次存档写入失败，请检查磁盘。")
@@ -370,13 +510,9 @@ func navigate(p):
  var direction=vertices[edge[1]]-vertices[edge[0]]
  road_yaw=atan2(-direction.x,-direction.z)
  if cos(road_yaw-host.player.rotation.y)<0:road_yaw+=PI
- if host.air_time==0. and winner<edges.size() and best<4.45 and host.driving and host.player.is_on_floor() and not host.flying:
+ if not incline.carry and host.air_time==0. and winner<edges.size() and best<4.45 and host.driving and host.player.is_on_floor() and not host.flying:
   host.checkpoint=road_point
   host.last_yaw=road_yaw
- # The old apron is still traversable, but never guides the driver east.
- if host.air_time==0. and p.x>726. and p.x<914. and absf(p.z+1180.)<3.9 and absf(p.y-540.79)<.48 and host.driving and host.player.is_on_floor() and not host.flying:
-  host.checkpoint=Vector3(p.x,540.,p.z)
-  host.last_yaw=-PI/2 if -host.player.basis.z.x>=0. else PI/2
  nav=[p]
  if best>10:nav.append(road_point)
  var cost=INF
@@ -420,7 +556,7 @@ func navigate(p):
   if i==0:inside=inside or kind in ["duct","pipe","truss"]
   elif i==2:inside=inside or (q.x> -83 and q.x<276 and q.z> -25 and q.z<135 and absf(q.y)<26)
   elif i==1:inside=inside or (q.x>105 and q.x<159 and q.z> -207 and q.z<100 and absf(q.y)<47)
-  elif i==10:inside=inside or (absf(q.x)<23 and q.z<12 and q.z> -226 and absf(q.y)<24)
+  elif i==10:inside=not incline.carry and (inside or (absf(q.x)<23 and q.z<12 and q.z> -226 and absf(q.y)<5))
   elif i in [11,12]:inside=inside or (absf(q.x)<45 and absf(q.z)<105 and absf(q.y)<24)
   elif i==7:inside=inside or (absf(q.z)<38 and q.x> -36 and q.x<108 and q.y> -4 and q.y<468)
   else:inside=inside or (absf(q.x-w.spawn.x)<30 and q.z<=w.spawn.z+8 and q.z> -102 and absf(q.y)<25)
@@ -436,9 +572,14 @@ func navigate(p):
    if not seen.has(i):goal=i;break
 
 func tick(dt):
+ breach.tick(host,dt)
+ incline.tick(host,dt)
  if host.flying:host.fly_step(dt)
  var p=host.player.position
- air.update(dt,host.cam.position if lifting else p,at,lifting,lift_phase)
+ cartography.tick(self,dt)
+ var sky_dt=dt
+ if incline.carry and not incline.going_down and incline.clock37>=6. and Input.is_key_pressed(KEY_SHIFT):sky_dt*=3.
+ air.update(sky_dt,host.cam.position if lifting else p,at,lifting,lift_phase)
  climb_frame=trip.tick(dt)
  if climb_frame:return
  if lifting:
@@ -475,32 +616,8 @@ func select_goal(i):
  host.field()
  navigate(host.player.position)
  host.say("已标记　"+names[i]+"　上车按 P 自动驾驶")
-func atlas():
- var h=host
- if h.flying:navigate(h.player.position)
- h.state="atlas"
- Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
- h.clean()
- h.panel(0,0,1440,810,Color("101d25"))
- h.txt(("拾荒地图" if h.journey else "漫游地图")+"　/　"+str(seen.size())+" 处足迹",48,28,32)
- h.txt("开发者飞行　橙点为车辆位置，暖线直指目的地。" if host.flying else "选中地点后按 P 自动驾驶。Shift + P 到站后继续巡游。",48,85,18,h.MUTE)
- var map_window=h.panel(48,135,787,577,Color("182b35"))
- map_window.clip_contents=true
- var map=preload("res://city_plan.gd").new()
- map.city=self
- map.position=Vector2.ZERO
- map.size=Vector2(787,577)
- map.mouse_filter=Control.MOUSE_FILTER_IGNORE
- map_window.add_child(map)
- map_note=h.txt(h.bearing.xyz(h.player.position)+"　F4 复制",430,45,16,h.GOLD,447)
- h.txt("目的地",884,36,26,h.GOLD)
- for i in names.size():
-  h.button(("%02d  "%(i+1))+names[i]+("  ✓" if seen.has(i) else ""),875+(i%2)*264,101+floori(i/2.)*65,253,select_goal.bind(i),i==goal and guided)
- h.button("恢复顺路引导",875,568,252,auto_guide)
- h.button("停止自动驾驶   P" if pilot.active else "自动驾驶   P",1139,568,252,drive_button,true)
- h.button("关闭指引" if guided else "打开指引",875,643,252,func():guided=not guided;host.field())
- h.button("继续拾荒   Tab" if h.journey else "继续漫游   Tab",1139,643,252,h.field,true)
- h.txt("位置依同人模型估算，连接道路为补建。    Girls' Last Tour Tiered City by Zixuan Qin  ·  github.com/Zixuanqin1897/girls-last-tour-tiered-city  ·  CC BY-NC 4.0",48,754,15,h.MUTE,1360)
+func atlas():cartography.open(self)
+func atlas_page(white,selected=""):cartography.open(self,white,selected)
 func drive_button():
  host.field()
  pilot.toggle(self)
@@ -516,6 +633,8 @@ func begin_lift():
  host.pitch=-.19
 
 func handle(k):
+ if k==KEY_F and incline.action(host):return true
+ if incline.running and incline.carry:return k not in [KEY_H,KEY_C]
  if k==KEY_P:
   pilot.toggle(self,Input.is_key_pressed(KEY_SHIFT))
   return true
@@ -553,7 +672,9 @@ func handle(k):
   KEY_F:
    if host.flying:return true
    if trip.action():return true
-   if near_lift and host.player.is_on_floor():begin_lift()
+   if near_lift and host.player.is_on_floor():
+    if host.story and host.story.handle_lift_interact():return true
+    begin_lift()
    elif host.journey:host.journey.action()
   _:return false
  return true
@@ -601,16 +722,24 @@ func hud_tick():
   if at==goal and not pilot.active:text="已在此处    ·    "+names[goal]
   if at==12 and trip.short_trip:text=""
   if at>0 and not pilot.active and not h.flying and h.player.position.distance_to(vertices[gates[at]])<12:
-   text=["隧道外的公路","沿管线穿过仓库，走到水坝边","穿过倒楼，在塔脚按 F 上楼","穿过门廊，步行到莲池","棚檐下有一台收音机","沿跑道去机库","下车走进生产线","穿过墓墙，沿井壁连续盘升","步行去看最后一条鱼","从站台走进车厢","穿过光带继续走　按住 X 侧望夕阳","穿过板阵，向南接上斜桥","沿街直行，靠近艇身的黄梯停车","上层风很轻"][at]
+   text=["隧道外的公路","沿管线穿过仓库，走到水坝边","穿过倒楼，在塔脚按 F 上楼","穿过门廊，步行到莲池","棚檐下有一台收音机","沿跑道去机库","下车走进生产线","穿过墓墙，沿井壁连续盘升","步行去看最后一条鱼","从站台走进车厢","沿光带向前直行","穿过板阵，向北接上斜桥","沿街直行，靠近艇身的黄梯停车","上层风很轻"][at]
   elif not h.flying and at!=goal:
    text+=turn_note
- if not h.flying and h.driving and h.slot_weight(h.player.position)>.01:
-  text="按住 X  侧望层间光缝    ·    松开看路" if not Input.is_key_pressed(KEY_X) else "松开 X  看路"
+ if h.driving and not h.flying and kind=="dawn" and goal>=10 and h.player.position.x>340:
+  text="直行进入下层机房    ·    驶上升降台，停稳后按 F 上升" if not pilot.active else "前往下层机房    ·    将自动搭乘升降台"
  if pilot.active and not lifting:
   if pilot.waiting>0.:
    text="停靠  "+names[goal]+"    ·    %d 秒后出发    P 停车"%ceili(pilot.waiting)
   elif not guided:text="自动前往  "+names[goal]
   elif near_lift:text="正驶向升降台    ·    将自动搭乘"
+ if pilot.active and pilot.state_text=="候梯":text="等候斜行升降台    ·    到站后自动驶入"
+ if incline.running and incline.carry:
+  text="斜行升降台    ·    F  继续" if incline.brake else "斜行升降台    ·    F  暂停    Shift  加速"
+ elif incline.running and incline.dock_at(h)>=0:
+  text="正在呼叫升降台"
+ elif not incline.running:
+  var dock=incline.dock_at(h)
+  if dock>=0:text="F  呼叫升降台" if incline.fraction!=dock else ("F  下降至机房" if dock==0 else "F  上升至层间")
  if h.air_time>.2 and not h.flying and h.driving:
   text="正在下落    ·    G  重新起飞"
  elif not pilot.active or pilot.waiting<=0.:text=trip.hud(text)

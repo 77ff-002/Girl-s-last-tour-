@@ -107,6 +107,24 @@ const CATALOG={
   "action":"",
   "desc":"在水坝下的清澈浅池里捞起的银蓝色小鱼。据说以前的大海里，生活着数不清的这种生物。",
  },
+ "lift_part":{
+  "name":"升降机零件",
+  "cat":"关键",
+  "badge":Color("c99a5b"),
+  "usable":false,
+  "droppable":false,
+  "action":"",
+  "desc":"在联络塔基座旁搜集到的旧传动齿轮、继电器保险盒与钢缆扣，凑齐三件就能修好外挂升降台。",
+ },
+ "camera":{
+  "name":"金泽的成影仪",
+  "cat":"装备",
+  "badge":Color("8fb8c9"),
+  "usable":false,
+  "droppable":false,
+  "action":"",
+  "desc":"金泽在灯火亮起的夜晚临别前送给千户和尤莉的便携式老相机。挂绳上还残留着淡淡的烟草味，按 C 可以随时拍下旅途中的风景。",
+ },
 }
 
 var h

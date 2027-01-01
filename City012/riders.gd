@@ -14,6 +14,8 @@ var laps=[]
 var knees=[]
 var caps=[]
 var live=false
+var shared=0.
+var hidden_for_scene=false
 var flake
 func build(parent,sheltered=false):
  vehicle=parent
@@ -106,6 +108,19 @@ func pose(i,t,steer):
     var pose24=ride.passenger(j,body,t,grip)
     grip=pose24[0]
     glove=pose24[1]
+    if shared>0.:
+     # +X in Yuuri's rear-facing frame is the neighbouring passenger.
+     var rest=Vector3(.095,.159,.25)
+     if j==0:
+      rest=Vector3(-.17,.128,.24)
+      var rail=body.to_local(vehicle.to_global(Vector3(.46,1.04,-1.06)))
+      rest=rest.lerp(rail,maxf(ride.guard,ride.hold))
+      rest=rest.lerp(Vector3(-.39,.34,.29),maxf(ride.point,ride.peek*.6))
+      rest=rest.lerp(Vector3(-.24,.62,.23),maxf(ride.stretch,ride.catch))
+     else:
+      rest=rest.lerp(Vector3(.046,.355,.28),maxf(ride.warm,ride.hand))
+     grip=grip.lerp(rest,shared)
+     glove=glove.lerp(Vector3(-.22,-s*.53,0.),shared)
    else:
     var adjust=ride.rub
     grip=grip.lerp(Vector3(.189,.693,.215),adjust)+Vector3(.045,.0,.099)*sin(adjust*PI)
@@ -123,9 +138,13 @@ func pose(i,t,steer):
   pair[2].rotation=glove if glove!=null else Vector3(.13,turn if not i and not resting else -s*.66,0)
 func animate(t,driving,speed,steer,h=null):
  live=h and h.city and driving and not h.flying and not resting
+ shared=0.
+ if h and h.city and not resting:
+  var guest=h.city.breach.guest
+  if h.city.breach.joined:shared=smoothstep(.0,.69,guest.seat)
  for i in crew.size():
   var row=crew[i]
-  row[0].visible=driving or seated[i]
+  row[0].visible=(driving or seated[i]) and not hidden_for_scene
   row[0].position.x=0.
   row[0].rotation.y=PI*i
   if not resting:
@@ -185,11 +204,25 @@ func animate(t,driving,speed,steer,h=null):
     voice=maxf(voice,maxf(.72*ride.stretch,.38*ride.warm))
     faces[i].set_shader_parameter("joy",maxf(ride.stretch,ride.cheer))
     faces[i].set_shader_parameter("flush_amount",maxf(ride.warm,ride.cheer))
+  if i and shared>0.:
+   var g=h.city.breach.guest
+   var listen=clampf((h.story.speaking(2) if h.story else 0.)+.6*smoothstep(.45,.94,sin(t*.82)),0.,1.)
+   var curious=ride.pulse(g.age,.32,1.4,3.6,4.8) if g.action=="map" else 0.
+   var glance=maxf(curious,listen)
+   row[0].position.x=lerpf(row[0].position.x,.297+.016*sin(t*2.2)+.014*ride.guard,shared)
+   row[0].rotation.z=lerpf(row[0].rotation.z,.035+.026*ride.turn,shared)
+   row[0].rotation.y=lerp_angle(row[0].rotation.y,PI+.135*glance+.12*ride.yaw,shared)
+   row[1].rotation.y=lerpf(row[1].rotation.y,.89*glance-.25*ride.peek,shared)
+   row[1].rotation.x=lerpf(row[1].rotation.x,.31*curious-.13*listen+.074*sin(t*2.8),shared)
+   laps[1].transform=row[0].transform.affine_inverse()*Transform3D(Basis(Vector3.UP,PI),Vector3(row[0].position.x,row[3].y,row[3].z))
+   for j in 2:
+    knees[j].rotation.x*=1.-shared*(.44 if j==0 else .82)
+    knees[j].rotation.z=lerpf(knees[j].rotation.z,-.04,shared)
   expression(i,blink,smile,voice)
   pose(i,t,steer)
  if flake:
   var u=ride.timer
-  flake.visible=live and ride.action=="catch" and ride.catch>.6 and u>.73 and u<2.96
+  flake.visible=live and not hidden_for_scene and shared<.1 and ride.action=="catch" and ride.catch>.6 and u>.73 and u<2.96
   if flake.visible:
    var palm=arms[3 if ride.side>0. else 2][2].global_position
    var fall=maxf(0.,1.86-u)

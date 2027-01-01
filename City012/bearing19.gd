@@ -1,5 +1,12 @@
 extends RefCounted
 # Coordinates are Godot world metres, never district-local or projected map pixels.
+# Atlas space uses (X, Z), with positive Z down on the printed sheet.
+const NORTH=Vector2.DOWN
+const EAST=Vector2(-NORTH.y,NORTH.x)
+static func heading(d:Vector3)->float:
+ var flat=Vector2(d.x,d.z)
+ return fposmod(rad_to_deg(atan2(flat.dot(EAST),flat.dot(NORTH))),360.)
+
 var enabled=false
 var plate
 var reticle
@@ -25,8 +32,7 @@ func tag(h):
 func xyz(p):
  return "X %.2f   Y %.2f   Z %.2f"%[p.x,p.y,p.z]
 func degrees(h):
- var d=-h.cam.basis.z
- return fposmod(rad_to_deg(atan2(d.x,-d.z)),360.)
+ return heading(-h.cam.basis.z)
 func probe(h):
  var o=h.cam.position
  var ray=PhysicsRayQueryParameters3D.create(o,o-h.cam.basis.z*1600.,1,[h.player.get_rid()])

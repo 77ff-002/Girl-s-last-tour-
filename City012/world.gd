@@ -298,25 +298,27 @@ func crossing():
  load_model("res/Depot.glb",Vector3(129,0,-14))
  solid(Vector3(128,10,-14),Vector3(11,20,10))
  solid(Vector3(128,-.5,-10),Vector3(40,1,36))
- box(165,-.5,-6,34,1,10,trim,true)
- for s in [-1,1]:
-  box(165,3,-6+s*5,35,7,.5,trim,true)
-  box(206,.55,-6+s*4.85,48,1.15,.3,trim,true)
-  for j in range(150,182,5):
-   block(Vector3(j,1.45,-6+s*4.7),Vector3(1.3,.14,.21),warm,false,0,true)
- box(165,6.6,-6,34,.6,10,trim,true)
- load_model("res/Viaduct.glb",Vector3(182,0,-6),-PI/2)
- solid(Vector3(206,-.5,-6),Vector3(48,1,10))
- load_model("res/Bend.glb",Vector3(230,0,-6),-PI/2)
- for j in 24:
-  var a=(j+.5)*PI/48
-  var dir=Vector3(sin(a),0,-cos(a))
-  solid(Vector3(230,-.5,20)+dir*26,Vector3(2.17,1,10),-a)
-  for r in [21.1,30.84]:solid(Vector3(230,.55,20)+dir*r,Vector3(r*.066+.15,1.2,.29),-a)
- box(256,-.5,49,10,1,58,wall,true)
- for s in [-1,1]:
-  box(256+s*4.89,.53,49,.22,1.1,58,trim,true)
-  for j in range(24,68,6):box(256+s*4.74,1.21,j,.36,.31,.39,warm)
+ if not integrated:
+  box(165,-.5,-6,34,1,10,trim,true)
+  for s in [-1,1]:
+   box(165,3,-6+s*5,35,7,.5,trim,true)
+   box(206,.55,-6+s*4.85,48,1.15,.3,trim,true)
+   for j in range(150,182,5):
+    block(Vector3(j,1.45,-6+s*4.7),Vector3(1.3,.14,.21),warm,false,0,true)
+  box(165,6.6,-6,34,.6,10,trim,true)
+  load_model("res/Viaduct.glb",Vector3(182,0,-6),-PI/2)
+  solid(Vector3(206,-.5,-6),Vector3(48,1,10))
+  load_model("res/Bend.glb",Vector3(230,0,-6),-PI/2)
+  for j in 24:
+   var a=(j+.5)*PI/48
+   var dir=Vector3(sin(a),0,-cos(a))
+   solid(Vector3(230,-.5,20)+dir*26,Vector3(2.17,1,10),-a)
+   for r in [21.1,30.84]:solid(Vector3(230,.55,20)+dir*r,Vector3(r*.066+.15,1.2,.29),-a)
+ if not integrated:
+  box(256,-.5,49,10,1,58,wall,true)
+  for s in [-1,1]:
+   box(256+s*4.89,.53,49,.22,1.1,58,trim,true)
+   for j in range(24,68,6):box(256+s*4.74,1.21,j,.36,.31,.39,warm)
  tower=load_model("Tower_02/RelayStation.tscn",Vector3(256,0,118),PI)
  tower.set_height_m(0)
  solid(Vector3(256,-.44,78),Vector3(12,.88,6))

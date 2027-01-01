@@ -286,16 +286,16 @@ func resolve_route_goal(p:Vector3)->Dictionary:
   return {"pos":Vector3(400.,152.,1105.),"label":"星空桥尽头","direct":false}
  if not dir_ref.reached("range_talk") and not fuel_taken:
   var fp=fuel_pos if fuel_built else FUEL_CACHE_POS
-  return {"pos":fp,"label":"东南空地 · 备用汽油","direct":true}
+  return {"pos":fp,"label":"西北空地 · 备用汽油","direct":true}
  if not dir_ref.reached("range_talk") and not ammo_taken:
   var ap=ammo_pos if ammo_built else AMMO_CACHE_POS
-  return {"pos":ap,"label":"东北空地 · 步枪子弹","direct":true}
+  return {"pos":ap,"label":"西南空地 · 步枪子弹","direct":true}
  if not dir_ref.reached("range_talk") and not explore_triggered:
   if not dir_ref.yuuri_armed and h.bike and p.distance_to(RANGE_CAMP_POS)<38.:
-   return {"pos":h.bike.position if not h.driving else RANGE_CAMP_POS,"label":"中北空地 · 雪原靶场" if h.driving else "履带车取枪","direct":true}
+   return {"pos":h.bike.position if not h.driving else RANGE_CAMP_POS,"label":"中南空地 · 雪原靶场" if h.driving else "履带车取枪","direct":true}
   if dir_ref.yuuri_armed and p.distance_to(RANGE_POS)<42.:
    return {"pos":RANGE_POS,"label":"罐子靶场","direct":true}
-  return {"pos":RANGE_CAMP_POS,"label":"中北空地 · 雪原靶场","direct":true}
+  return {"pos":RANGE_CAMP_POS,"label":"中南空地 · 雪原靶场","direct":true}
  if not dir_ref.reached("ep1_weapons_field"):
   return {"pos":Vector3(286.,152.5,1116.),"label":"武器墓场","direct":p.distance_to(Vector3(286.,152.5,1116.))<60.}
  if not dir_ref.reached("ep1_airplane"):
@@ -510,7 +510,7 @@ func pickup_ammo()->bool:
   to_bag=10
  if h.bag:
   h.bag.add_item("ammo",to_bag)
- h.say("获得了 6.5mm 步枪弹 ×15（可前往中北空地打靶）",2.8)
+ h.say("获得了 6.5mm 步枪弹 ×15（可前往中南空地打靶）",2.8)
  return true
 
 # ---------- X3 North-Mid Open Plaza: Tin-Can Shooting Range ----------

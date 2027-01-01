@@ -2,6 +2,7 @@ shader_type spatial;
 render_mode unshaded, fog_disabled, cull_disabled, depth_test_disabled, depth_draw_never;
 uniform sampler2D scene:hint_screen_texture,filter_linear_mipmap,repeat_disable;
 uniform sampler2D depth_map:hint_depth_texture,filter_nearest,repeat_disable;
+#include "res://art/air56.gdshaderinc"
 uniform sampler2D paper:repeat_enable,filter_linear;
 uniform vec2 sun_uv;
 uniform float sun_radius;
@@ -15,6 +16,7 @@ uniform bool night=false;
 uniform float shelter=0.;
 uniform vec3 mist_col=vec3(.865,.942,.962);
 uniform float cam_y=150.;
+uniform float depth54=0.;
 uniform float weather_haze=0.;
 uniform float blizzard=0.;
 uniform float camp_glow=0.;
@@ -106,7 +108,7 @@ void fragment(){
   vec3 local=mix(raw*vec3(.966,1.03,1.04),hue,stone*(.22+.56*fg));
   local+=.14*(raw-veil)*(1.-soft);
   local*=1.-cavity*.73;
-  vec3 air=mix(vec3(.346,.66,.808),vec3(.679,.891,.97),high);
+  vec3 air=mix(vec3(.371,.64,.772),vec3(.664,.842,.924),high);
   float veil_amt=(.73*soft+.14*high)*(1.-.46*lit);
   vec3 light=mix(local,air,veil_amt);
   float haze=smoothstep(54.,490.,r);
@@ -123,13 +125,14 @@ void fragment(){
   // Seamless atmospheric horizon mist dissolve so far ocean/terrain blends smoothly into the layered skyline!
   vec3 viewray=vec3((uv*2.-1.)/vec2(PROJECTION_MATRIX[0][0],PROJECTION_MATRIX[1][1]),-1.);
   vec3 worldray=normalize(mat3(INV_VIEW_MATRIX)*viewray);
-  float base_y=-clamp(cam_y/14000.,0.,.082);
+  float base_y=-elevation56(0.,cam_y);
   float ray_u=atan(worldray.x,worldray.z)/6.2831853+.5;
   float mw=textureLod(paper,vec2(ray_u*8.,(worldray.y-base_y)*5.+.3),1.).r;
-  float far_dissolve=smoothstep(1100.,5200.,distance_m);
-  float horizon_band=smoothstep(480.,2200.,distance_m)*exp(-pow((worldray.y-base_y)/(.044+.024*mw),2.))*(.68+.32*mw);
+  float far_dissolve=smoothstep(420.,2600.,distance_m);
+  float horizon_band=smoothstep(280.,1500.,distance_m)*exp(-pow((worldray.y-base_y)/(.078+.032*mw),2.))*(.58+.32*mw);
   float mist_blend=clamp(max(far_dissolve,horizon_band),0.,1.)*opaque*(1.-shelter);
-  light=mix(light,mist_col,mist_blend);
+  vec3 far_air=depth_air56(mist_col,worldray.y-base_y,wash);
+  light=mix(light,far_air,mist_blend);
   // Soft shafts cut through the damp air between the overhead decks.
   // Project three samples towards the opening in world space, not screen UVs.
   if(basin>.001){
@@ -148,9 +151,13 @@ void fragment(){
    light+=basin*near_water*(beams*vec3(.16,.174,.168)+vec3(.026,.042,.033)*soft);
   }
   light=mix(light,raw,sky);
-  // Soft milky mist veil right along the waterline seam (never covers the distant skyline above!)
-  float seam_veil=smoothstep(2800.,7600.,distance_m)*exp(-pow((worldray.y-base_y+.006)/(.013+.008*mw),2.))*(.54+.24*mw)*(1.-shelter);
-  light=mix(light,mist_col,seam_veil);
+  // The lower city already includes two layers of mist and distance attenuation.
+  float altitude=CAMERA_POSITION_WORLD.y+(mat3(INV_VIEW_MATRIX)*viewray).y*distance_m;
+  float below=1.-smoothstep(-100.,0.,altitude);
+  light=mix(light,raw,depth54*below*.97*opaque);
+  // Soft translucent horizon veil right along the far waterline seam (never creates a stark white band!)
+  float seam_veil=smoothstep(1200.,5600.,distance_m)*exp(-pow((worldray.y-base_y+.006)/(.030+.014*mw),2.))*(.42+.20*mw)*(1.-shelter);
+  light=mix(light,far_air,seam_veil);
   light=mix(light,raw,.58*(1.-smoothstep(6.,11.,distance_m))*smoothstep(.59,.89,val));
   light+=grain*(.47+.35*opaque)+fiber.g*.021;
   c=mix(c,light,k);
@@ -160,7 +167,10 @@ void fragment(){
   float sky_m=1.-smoothstep(clip.x/clip.y*1.008,clip.x/clip.y*1.05,d);
   float far_m=smoothstep(mix(1600.,480.,weather_haze),mix(7600.,2600.,weather_haze),distance_m)*(1.-sky_m)*(1.-shelter)*(1.-wash*(1.-slit));
   if(far_m>.002){
-   vec3 target_m=mono?vec3(dot(mist_col,L)):mix(mist_col,vec3(.86,.24,.18),slit);
+   vec3 local_ray=vec3((uv*2.-1.)/vec2(PROJECTION_MATRIX[0][0],PROJECTION_MATRIX[1][1]),-1.);
+   float sight=elevation56((mat3(INV_VIEW_MATRIX)*normalize(local_ray)).y,cam_y);
+   vec3 target_m=depth_air56(horizon56(mist_col,slit),sight,wash);
+   if(mono)target_m=vec3(dot(target_m,L));
    c=mix(c,target_m,far_m*.92);
   }
  }

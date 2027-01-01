@@ -17,6 +17,9 @@ func run(h):
  h.city_start(true,false,0)
  for i in 12:await h.get_tree().physics_frame
 
+ if "--share61" in OS.get_cmdline_user_args():
+  await preload("res://qa61.gd").new().run(h)
+  return
  if "--film36" in OS.get_cmdline_user_args():
   await preload("res://qa36.gd").new().run(h)
   return
@@ -292,9 +295,10 @@ func run(h):
  print("STORY_CHALK_ROUTE ",rg_ok," pts=",h.story.guide.route_points.size()," beacon=",h.story.guide.route_has_beacon," goal=",h.story.guide.route_goal_label)
  if not rg_ok:errs+=1
 
- var snow_off_ok=not h.city.air.snow.volumetric_enabled and not h.city.air.snow.sheet.visible and h.city.air.snow.surface<=.001
- print("STORY_VOL_SNOW_OFF ",snow_off_ok," enabled=",h.city.air.snow.volumetric_enabled," sheet=",h.city.air.snow.sheet.visible)
- if not snow_off_ok:errs+=1
+ var snow=h.city.air.snow
+ var fixed_ok=not snow.legacy_sheet and not snow.sheet.visible and snow.fixed.root.get_child_count()>0 and snow.fixed.depth_at(Vector3(350,682,-1136))>.01
+ print("STORY_FIXED_SNOW ",fixed_ok)
+ if not fixed_ok:errs+=1
 
  # Verify Episode 2 Blizzard weather: driving snow & wind curtains active while volumetric ground sheet stays OFF!
  h.city.air.set_weather(h.city.air.Weather.BLIZZARD)
@@ -429,6 +433,168 @@ func run(h):
  var ep2_all_ok=ep2_wavs_ok and ep2_bliz_beat and bath_ok and camp_ok and rb_beat_ok and rb_dir_ok and fish_ok
  print("STORY_EP02 ",ep2_all_ok," wavs12=",ep2_wavs_ok," bliz=",ep2_bliz_beat," bath=",bath_ok," camp=",camp_ok," rb=",rb_beat_ok," rb_dir=",rb_dir_ok," cam_fwd=",cam_fwd," fish=",fish_ok)
  if not ep2_all_ok:errs+=1
+
+ # 12. Episode 3 (Ch02->Ch03 route handoff, valid chalk callouts with zero <null>, Kanazawa dialogue, etc.)
+ var ch3=h.story.ch03
+ var ep3_wavs_ok=ch3!=null
+ if ep3_wavs_ok:
+  for i in range(1,19):
+   if h.story.resolve_voice("ep03_%02d"%i)==null:
+    ep3_wavs_ok=false
+    break
+ # Immediately after Episode 2 fish pickup at the Dam, pressing Z must guide straight into Episode 3 (NOT "all_done")!
+ var ch2_to_ch3_goal=h.story.guide._resolve_goal()
+ var handoff_ok=not ch2_to_ch3_goal.is_empty() and ch2_to_ch3_goal.get("pos")==ch3.LOOKOUT and not bool(ch2_to_ch3_goal.get("all_done",false))
+ # Road -> Cigarette -> Collapse -> Kanazawa Callout & Dialogue -> Join -> Depot -> Tower Dusk
+ h.story.clip_playing=false
+ h.player.position=ch3.LOOKOUT+Vector3.UP*.9
+ for i in 12:await h.get_tree().physics_frame
+ var ep3_road_ok=h.story.reached("ep3_road_bridge") and h.city.air.manual==h.city.air.Light.DAY and h.story.is_scenic()
+ h.story.skip_scenic()
+ for i in 98:await h.get_tree().physics_frame
+ h.story.clip_playing=false
+ h.player.position=ch3.CIGARETTE_POS+Vector3(5.2,.9,0.)
+ for i in 8:await h.get_tree().physics_frame
+ var cig_items=h.story.guide.active_callout_items("ep3_cig")
+ var cig_ui_ok=cig_items.size()==1 and cig_items[0] is Dictionary and str(cig_items[0].get("key",""))=="F" and str(cig_items[0].get("label",""))=="查看烟头"
+ var cig_ok=cig_ui_ok and h.story.handle_interact() and ch3.cigarette_seen and h.story.reached("ep3_cigarette")
+ h.story.clip_playing=false
+ h.player.position=Vector3(-818.,152.9,1004.)
+ for i in 22:await h.get_tree().physics_frame
+ var collapse_ok=h.story.reached("ep3_collapse") and (h.city.breach.switch_delay>=0. or h.city.breach.fx!=null or h.city.breach.fallen)
+ h.city.breach.switch_bridge(true)
+ h.story.clip_playing=false
+ for i in 4:await h.get_tree().physics_frame
+ var dust_ok=h.story.cur_clip_key=="ep03_04" and not h.city.breach.joined
+ h.story.clip_playing=false
+ h.player.position=Vector3(-801.,152.97,976.8)
+ for i in 8:await h.get_tree().physics_frame
+ var k_items=h.story.guide.active_callout_items("ep3_kanazawa")
+ var k_ui_ok=k_items.size()==1 and k_items[0] is Dictionary and str(k_items[0].get("key",""))=="F" and str(k_items[0].get("label",""))!=""
+ var k_talk_ok=k_ui_ok and h.story.handle_interact() and h.story.cur_clip_key=="ep03_05" and h.story.clip_clock>=9.5
+ h.story.clip_playing=false
+ h.story.skip_scenic()
+ for i in 85:await h.get_tree().physics_frame
+ var k_join_talk=h.story.handle_interact() and h.story.cur_clip_key=="ep03_06" and not h.city.breach.joined
+ h.story.clip_playing=false
+ for i in 4:await h.get_tree().physics_frame
+ var join_ok=dust_ok and k_talk_ok and k_join_talk and h.city.breach.joined
+ h.bag.fuel_pct=35.
+ h.player.position=Vector3(-905,164.6,966)
+ for i in 4:await h.get_tree().physics_frame
+ var intro=h.story.cur_clip_key=="ep03_07"
+ h.story.clip_playing=false
+ h.player.position=ch3.DEPOT_POS+Vector3.UP*.9
+ for i in 5:await h.get_tree().physics_frame
+ var depot_ok=intro and h.story.cur_clip_key=="ep03_08" and not h.story.reached("ep3_depot_talk")
+ h.story.clip_playing=false
+ depot_ok=depot_ok and h.story.handle_interact() and h.bag.fuel_pct>=99. and not h.story.reached("ep3_depot_talk")
+ h.player.position=ch3.WARD_ENTRY+Vector3.UP*.9
+ for i in 4:await h.get_tree().physics_frame
+ depot_ok=depot_ok and h.story.cur_clip_key=="ep03_09" and h.city.air.manual==h.city.air.Light.DAY
+ h.player.position=Vector3(-1136,152.9,937)
+ for i in 4:await h.get_tree().physics_frame
+ depot_ok=depot_ok and not h.story.reached("ep3_tower_arrive")
+ h.story.clip_playing=false
+ for i in 4:await h.get_tree().physics_frame
+ var dusk_ok=h.city.air.manual==h.city.air.Light.DUSK and h.story.cur_clip_key=="ep03_10"
+ var lift_blocked=h.story.handle_lift_interact() and not ch3.lift_repaired
+ h.story.skip_scenic()
+ for i in 98:await h.get_tree().physics_frame
+ h.story.clip_playing=false
+ h.player.position=Vector3(-1136,152.9,899)
+ for i in 4:await h.get_tree().physics_frame
+ lift_blocked=lift_blocked and h.story.cur_clip_key=="ep03_11" and h.story.handle_lift_interact() and not ch3.lift_repaired
+ h.story.clip_playing=false
+ lift_blocked=lift_blocked and h.story.handle_lift_interact() and not ch3.lift_repaired
+ # All three mechanical components must be installed at the control box.
+ for part in ch3.REPAIR_PARTS:
+  h.player.position=part.pos+Vector3(.4,.9,.4)
+  for i in 4:await h.get_tree().physics_frame
+  h.story.handle_interact()
+ var parts_ok=ch3._parts_count()==3 and h.bag.count_of("lift_part")==3
+ h.player.position=ch3.TOWER_CTRL_POS+Vector3(.5,.9,.5)
+ for i in 4:await h.get_tree().physics_frame
+ var repair_ok=h.story.handle_interact() and ch3.lift_repaired and h.bag.count_of("lift_part")==0
+ # Elevator ride -> mid-ride tilt malfunction -> 48 scattering maps -> night recovery
+ h.story.clip_playing=false
+ h.player.position=h.city.lower+Vector3(0.,.79,0.)
+ h.city.begin_lift()
+ for i in 8:await h.get_tree().physics_frame
+ var lift_start_ok=h.city.lifting and h.story.reached("ep3_lift_ride")
+ h.story.clip_playing=false
+ h.city.lift_phase=.30
+ for i in 8:await h.get_tree().physics_frame
+ h.story.clip_clock=32.5
+ if h.story.voice_player and h.story.voice_player.playing:h.story.voice_player.seek(32.5)
+ for i in 22:await h.get_tree().physics_frame
+ var tilt_ok=ch3._snap_fired and h.city.lift_paused_by_story and absf(h.city.lift_tilt_rad)>.15 and absf(h.city.places[2].tower.cabin.rotation.z)>.15
+ h.story.clip_playing=false
+ for i in 90:await h.get_tree().physics_frame
+ h.story.clip_playing=false
+ for i in 75:await h.get_tree().physics_frame
+ h.story.clip_clock=1.2
+ if h.story.voice_player and h.story.voice_player.playing:h.story.voice_player.seek(1.2)
+ for i in 24:await h.get_tree().physics_frame
+ var paper63=preload("res://sfx_synth.gd").load_pcm("res://bgm/sfx_maps63.wav")
+ var dock63=preload("res://sfx_synth.gd").load_pcm("res://bgm/sfx_dock63.wav")
+ var mix63=paper63 and dock63 and paper63.get_length()>7. and dock63.get_length()>1. and paper63.loop_mode==0 and dock63.loop_mode==0 and h.story.scene_motor_db< -15.
+ var maps_ok=ch3._maps_spawned and ch3._falling_maps.size()==48 and h.city.breach.guest.panic_reach>.08
+ if "--ep03shots" in OS.get_cmdline_user_args() and not h.silent_test:
+  var sdir="C:/Users/33709/.gemini/antigravity/brain/d0661e5a-be36-4184-bf7c-809bff35d4cf/scratch/ep03_qa/"
+  DirAccess.make_dir_recursive_absolute(sdir)
+  h.cam.position=h.bike.global_position+Vector3(-4.2,2.4,-4.5)
+  h.cam.look_at(h.bike.global_position+Vector3(-.6,.6,-.4))
+  for _f in 3:await h.get_tree().process_frame
+  await RenderingServer.frame_post_draw
+  h.get_viewport().get_texture().get_image().save_jpg(sdir+"01_tilted_maps.jpg",.92)
+ h.story.clip_playing=false
+ var fx=h.story.title_fx
+ var cut_phase=h.city.lift_phase
+ var black_landing=false
+ var held_position=true
+ for i in 150:
+  await h.get_tree().physics_frame
+  if h.city.lifting:
+   held_position=held_position and is_equal_approx(h.city.lift_phase,cut_phase) and h.city.air.manual==h.city.air.Light.DUSK
+  elif not black_landing:
+   mix63=mix63 and ch3._dock_age==0. and h.story.scene_wind_db< -35. and h.story.scene_motor_db< -35.
+   black_landing=fx.dawn_active and fx.dawn_alpha==1. and fx.dawn_col==Color.BLACK and fx.canvas.get_parent()==h.overlay
+   break
+ for i in 48:await h.get_tree().physics_frame
+ var night_recover_ok=held_position and black_landing and not fx.dawn_active and not h.city.lifting and not h.city.lift_paused_by_story and not h.city.lift_story_locked
+ night_recover_ok=night_recover_ok and h.checkpoint.is_equal_approx(h.city.upper_port) and h.bike.position.distance_to(h.city.upper_port)<2. and h.city.air.manual==h.city.air.Light.NIGHT and h.city.air.night>.95
+ night_recover_ok=night_recover_ok and absf(h.city.lift_tilt_rad)<.001 and ch3.acting.mode=="" and not h.riders.hidden_for_scene and h.city.breach.joined and not h.story.reached("ep3_lamps_on")
+ night_recover_ok=night_recover_ok and h.bike.basis.z.dot(h.city.upper_port.direction_to(ch3.UPPER_LAMPS_POS))>.9
+ print("CUT62 held=",held_position," black=",black_landing," top=",h.checkpoint," bike=",h.bike.position," night=",h.city.air.night," crew=",h.city.breach.joined)
+ # Upper-deck sequential streetlamp cascade + ration share + camera gift & farewell
+ h.story.clip_playing=false
+ h.player.position=ch3.UPPER_LAMPS_POS+Vector3(0.,.9,0.)
+ for i in 150:await h.get_tree().physics_frame
+ mix63=mix63 and ch3._dock_age<0. and h.story.scene_motor_db==0. and h.story.scene_wind_db==0.
+ print("MIX63 nonloop, cut and release ",mix63)
+ if not mix63:errs+=1
+ var lamps_ok=h.story.reached("ep3_lamps_on") and ch3.lamps_lit and ch3._lamp_groups.size()>=6 and ch3._lamps_lit_count>=1 and h.story.is_scenic()
+ if "--ep03shots" in OS.get_cmdline_user_args() and not h.silent_test:
+  var sdir2="C:/Users/33709/.gemini/antigravity/brain/d0661e5a-be36-4184-bf7c-809bff35d4cf/scratch/ep03_qa/"
+  for _f in 3:await h.get_tree().process_frame
+  await RenderingServer.frame_post_draw
+  h.get_viewport().get_texture().get_image().save_jpg(sdir2+"02_lamps_night.jpg",.92)
+ h.story.skip_scenic()
+ for i in 95:await h.get_tree().physics_frame
+ h.story.clip_playing=false
+ ch3._trigger_by_id("ep3_share_food")
+ h.story.clip_playing=false
+ ch3._trigger_by_id("ep3_camera_farewell")
+ ch3._farewell_t=12.0
+ for i in 6:await h.get_tree().physics_frame
+ var cam_ok=ch3.camera_received and h.bag.count_of("camera")==1 and h.city.breach.guest.camera_gifted
+ ch3._farewell_t=33.0
+ for i in 6:await h.get_tree().physics_frame
+ var farewell_ok=ch3.is_done() and not h.city.breach.joined and h.city.breach.rack.position.length()<.01
+ var ep3_all_ok=ep3_wavs_ok and handoff_ok and ep3_road_ok and cig_ok and collapse_ok and join_ok and depot_ok and dusk_ok and lift_blocked and parts_ok and repair_ok and lift_start_ok and tilt_ok and maps_ok and night_recover_ok and lamps_ok and cam_ok and farewell_ok
+ print("STORY_EP03 ",ep3_all_ok," handoff=",handoff_ok," wavs18=",ep3_wavs_ok," road=",ep3_road_ok," cig=",cig_ok," blast=",collapse_ok," join=",join_ok," depot=",depot_ok," dusk=",dusk_ok," blocked=",lift_blocked," parts=",parts_ok," repair=",repair_ok," lift=",lift_start_ok," tilt=",tilt_ok," maps=",maps_ok," night=",night_recover_ok," lamps=",lamps_ok," cam=",cam_ok," farewell=",farewell_ok)
+ if not ep3_all_ok:errs+=1
 
  print("STORY28 ERRORS ",errs)
  h.leave()

@@ -1,5 +1,5 @@
 from pathlib import Path
-import struct as st, hashlib
+import struct as st, hashlib, sys
 
 out = Path(__file__).resolve().parents[1]
 src = out / 'City012'
@@ -42,7 +42,9 @@ for p in sorted(src.rglob('*')):
             files.pop(rel + 'c', None)
             files.pop(rel + '.remap', None)
 
-with (out / 'CityTest/LastLight.pck').open('wb') as f:
+target = out / ('Study/Refactor40/CityTest' if '--audit40' in sys.argv else 'CityTest')
+target.mkdir(parents=True, exist_ok=True)
+with (target / 'LastLight.pck').open('wb') as f:
     f.write(b[:base])
     idx = bytearray(st.pack('<I', len(files)))
     for name, (data, flags) in sorted(files.items()):

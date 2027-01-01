@@ -16,6 +16,7 @@ var contact
 var phase=0.
 var gust=Vector2.ZERO
 var prev=Vector3.INF
+var had_contact=false
 var tread=0
 var steps=0
 var probes=0
@@ -24,9 +25,9 @@ var sent_depth=-1.
 var bank=[]
 var next_sample=0.
 var grade=Vector3.ZERO
-# Dev-phase volumetric snow switch: disabled in live gameplay until user supplies boxed permanent snow zones.
-var volumetric_enabled=false
-var permanent_zones=[]
+# Retain the old moving sheet only for its historical test fixtures.
+var legacy_sheet=false
+var fixed=preload("res://drifts59.gd").new()
 func contact_patch(h):
  contact=MeshInstance3D.new()
  contact.mesh=PlaneMesh.new()
@@ -49,22 +50,24 @@ func contact_patch(h):
  contact.visible=false
 func setup(h):
  var args=OS.get_cmdline_user_args()
- volumetric_enabled=("--feel20" in args) or ("--ride24" in args) or ("--climate27" in args)
+ legacy_sheet="--legacy-snow20" in args
  contact_patch(h)
  field=ImageTexture.create_from_image(grid)
  marks.setup(h)
- var patch=PlaneMesh.new()
- patch.size=Vector2(48.,48.)
- patch.subdivide_width=383
- patch.subdivide_depth=383
- sheet.mesh=patch
- sheet.extra_cull_margin=8.
- sheet.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
- material.shader=preload("res://art/drift20.gdshader")
- material.set_shader_parameter("paper",preload("res://art/paper.png"))
- marks.link(material)
- material.set_shader_parameter("ground",field)
- sheet.material_override=material
+ if not legacy_sheet and "--survey59" not in args:fixed.build(h,marks)
+ if legacy_sheet:
+  var patch=PlaneMesh.new()
+  patch.size=Vector2(48.,48.)
+  patch.subdivide_width=383
+  patch.subdivide_depth=383
+  sheet.mesh=patch
+  sheet.extra_cull_margin=8.
+  sheet.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+  material.shader=preload("res://art/drift20.gdshader")
+  material.set_shader_parameter("paper",preload("res://art/paper.png"))
+  marks.link(material)
+  material.set_shader_parameter("ground",field)
+  sheet.material_override=material
  sheet.visible=false
  h.world.add_child(sheet)
  rng.seed=17521
@@ -169,9 +172,9 @@ func sample(h,p):
  material.set_shader_parameter("anchor",anchor)
 func press(p,ax,r,amount):
  marks.press(p,ax,r,amount)
-func trail(h):
+func trail(h,receiver):
  var axis=Vector2(h.bike.basis.z.x,h.bike.basis.z.z).normalized()
- var car=h.bike.position
+ var car=h.bike.position if h.bike.visible and not h.flying else Vector3(0.,-3000.,0.)
  var a=Vector3(0,-3000,0)
  var b=a
  var moving=h.player.is_on_floor() and not h.flying
@@ -201,14 +204,14 @@ func trail(h):
      var shoe=actor.legs[actor.step_foot][2]
      var dir=shoe.global_basis.z
      var ax=Vector2(dir.x,dir.z).normalized()
-     press(shoe.global_position+dir*.086,ax,Vector2(.096,.082),.96)
-     press(shoe.global_position-dir*.059,ax,Vector2(.054,.071),.87)
+     marks.press(shoe.global_position+dir*.086,ax,Vector2(.108,.084),.86,true)
+     marks.press(shoe.global_position-dir*.059,ax,Vector2(.064,.073),.73,true)
      steps+=1
  marks.flush()
- material.set_shader_parameter("axis",axis)
- material.set_shader_parameter("car",car)
- material.set_shader_parameter("boot_a",a)
- material.set_shader_parameter("boot_b",b)
+ receiver.set_shader_parameter("axis",axis)
+ receiver.set_shader_parameter("car",car)
+ receiver.set_shader_parameter("boot_a",a)
+ receiver.set_shader_parameter("boot_b",b)
 func update(h,air,p,dt,storm,indoors,deck):
  if h.driving:contact.visible=not h.flying and h.player.is_on_floor() and not h.dropping
  else:contact.visible=not h.flying and not h.dropping and h.bike!=null and h.bike.visible
@@ -219,9 +222,9 @@ func update(h,air,p,dt,storm,indoors,deck):
   if axis.length()>.7:contact.basis=Basis(axis,n,axis.cross(n))
   contact.position=h.bike.position+Vector3.UP*.017-forward*.176
   if h.driving:contact.position.y=h.player.position.y-.79-.74*(1./maxf(.7,n.y)-1.)+.021-forward.y*.176
- # Volumetric ground snow sheet is disabled during dev phase until boxed permanent snow zones are set,
- # while atmospheric snowfall & Episode 2 blizzard particles/curtains/breath ALWAYS stay active!
- var allow_ground=volumetric_enabled or not permanent_zones.is_empty()
+ var base=p-Vector3.UP*(.79 if h.driving else .9)
+ var landed=h.player.is_on_floor() and not h.flying and not h.dropping
+ var on_snow=false
  phase+=dt
  var bliz=air.blizzard if "blizzard" in air else 0.
  var g_wave=air.gust_wave if "gust_wave" in air else .5
@@ -229,26 +232,35 @@ func update(h,air,p,dt,storm,indoors,deck):
  var wind_z=(.41*cos(phase*.23))+bliz*(2.2+2.6*sin(phase*.41+.7))
  gust+=Vector2(wind_sp,wind_z)*dt
  var thick=air.frost
- if deck and not indoors and allow_ground:thick=maxf(thick,.86)
- if not allow_ground:
-  surface=0.
- elif not indoors:
-  if anchor==Vector3.INF and deck:surface=thick
-  else:surface=move_toward(surface,thick,dt*(.46 if thick>surface else .088))
- var cover=0. if (indoors or not allow_ground) else surface
+ if legacy_sheet:
+  if deck and not indoors:thick=maxf(thick,.86)
+  if not indoors:
+   if anchor==Vector3.INF and deck:surface=thick
+   else:surface=move_toward(surface,thick,dt*(.46 if thick>surface else .088))
+ else:
+  var depth=fixed.depth_at(base) if landed and not indoors else 0.
+  surface=smoothstep(.002,.064,depth)
+  on_snow=depth>.007
+  if on_snow:
+   marks.region(base)
+   trail(h,fixed.material)
+  elif had_contact:
+   prev=Vector3.INF
+   for key in ["car","boot_a","boot_b"]:fixed.material.set_shader_parameter(key,Vector3(0.,-3000.,0.))
+  had_contact=on_snow
+ # Never turn a local contact into a global coat on every city material.
+ var cover=surface if legacy_sheet and not indoors else 0.
  if absf(sent_depth-cover)>.01 or (cover==0. and sent_depth!=0.):
   for m in bank:m.set_shader_parameter("snow_depth",cover)
   sent_depth=cover
- var active=storm or thick>.02 or surface>.02 or bliz>.02
+ var active=storm or thick>.02 or on_snow or surface>.02 or bliz>.02
  if not active or indoors:
   sheet.visible=false
   for node in cloud:node.visible=false
   prev=Vector3.INF
   if not active:surface=0.
   return
- var base=p-Vector3.UP*(.79 if h.driving else .9)
- var landed=h.player.is_on_floor() and not h.flying and not h.dropping
- if allow_ground:
+ if legacy_sheet:
   if landed:
    next_sample-=dt
    if next_sample<=0. or base.distance_to(anchor)>.73:
@@ -259,12 +271,12 @@ func update(h,air,p,dt,storm,indoors,deck):
   if sheet.visible:
    material.set_shader_parameter("depth",surface)
    material.set_shader_parameter("focus",Vector2(p.x,p.z))
-   trail(h)
+   trail(h,material)
   else:prev=Vector3.INF
+  on_snow=sheet.visible
  else:
   sheet.visible=false
-  prev=Vector3.INF
- var use_ground=1. if (allow_ground and base.distance_to(anchor)<3.) else 0.
+ var use_ground=1. if (legacy_sheet and base.distance_to(anchor)<3.) else 0.
  var density=maxf(air.frost,bliz)
  var tint=Vector3(.96,.978,1.).lerp(Vector3(.52,.649,.764),air.night).lerp(Vector3(.99,.803,.71),air.amber*.57)
  tint=tint.lerp(Vector3(.82,.89,.95),bliz*.35*(1.-air.night))
@@ -278,14 +290,14 @@ func update(h,air,p,dt,storm,indoors,deck):
   if i==0:
    amount=density
   elif i==1:
-   amount=maxf(density*smoothstep(.6,1.93,wind_sp)*(1. if sheet.visible else 0.),bliz*(.58+.42*g_wave))
+   amount=maxf(density*smoothstep(.6,1.93,wind_sp)*(1. if on_snow else 0.),bliz*(.58+.42*g_wave))
   elif i==2:
-   amount=(surface*smoothstep(.88,7.3,absf(h.speed))*float(h.driving and landed and air.shelter<.5)) if sheet.visible else 0.
+   amount=(surface*smoothstep(.88,7.3,absf(h.speed))*float(h.driving and landed and air.shelter<.5)) if on_snow else 0.
   else:
    var cold_breath=maxf(surface,bliz*.95)
    amount=cold_breath*.91*(1.-air.shelter*.5) if landed and absf(h.speed)<2.5 else 0.
    if not h.driving and (not h.stroll or not h.stroll.active or h.stroll.age<.83):amount=0.
-  node.visible=amount>.018 and (i in [0,1,3,4] or sheet.visible)
+  node.visible=amount>.018 and (i in [0,1,3,4] or on_snow)
   if not node.visible:continue
   node.position=p
   var m=node.material_override

@@ -5,6 +5,7 @@ extends RefCounted
 #    so buildings & skyline occlude them naturally and none ever clip into the city!).
 # 2. Renders the smooth Chapter 1 finale warm-white dawn flash (闪白) switching Night -> Day.
 
+const Pen=preload("res://ui_chalk28.gd")
 var h
 var canvas
 var active=false
@@ -14,6 +15,7 @@ var alpha=0.
 var dur=12.5
 
 # Chapter finale dawn white-flash & reusable soft scene transition fade state.
+var cover_hud=false
 var dawn_active=false
 var dawn_t=0.
 var dawn_alpha=0.
@@ -30,6 +32,8 @@ const DAWN_END=3.65
 
 class TitleCanvas extends Control:
  var fx
+ func _process(_dt):
+  if fx and fx.cover_hud:visible=fx.h.state=="play"
  func _draw():
   if fx:fx._draw_fx(self)
 
@@ -44,7 +48,14 @@ func field():
  canvas.fx=self
  canvas.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
  canvas.mouse_filter=Control.MOUSE_FILTER_IGNORE
- h.ui.add_child(canvas)
+ if cover_hud:h.overlay.add_child(canvas)
+ else:h.ui.add_child(canvas)
+
+func dispose():
+ dawn_on_peak=Callable()
+ if is_instance_valid(canvas):
+  canvas.fx=null
+  canvas.queue_free()
 
 func begin(fx_style:String,duration:float):
  active=true
@@ -74,7 +85,11 @@ func update(scenic_t:float,title_alpha:float):
 func begin_dawn_flash(on_peak:Callable):
  begin_transition(Color(1.,.992,.965,1.),DAWN_RISE,DAWN_HOLD,DAWN_END,on_peak)
 
-func begin_transition(col:Color,rise_s:float,hold_s:float,end_s:float,on_peak:Callable):
+func begin_transition(col:Color,rise_s:float,hold_s:float,end_s:float,on_peak:Callable,fullscreen:bool=false):
+ # A scene cut has to cover the world even when the player hid the HUD.
+ cover_hud=fullscreen
+ if cover_hud and is_instance_valid(canvas) and canvas.get_parent()!=h.overlay:
+  canvas.reparent(h.overlay,false)
  dawn_active=true
  dawn_t=0.
  dawn_alpha=0.
@@ -111,6 +126,10 @@ func tick_dawn(dt:float):
    if dawn_on_peak.is_valid():dawn_on_peak.call()
   dawn_active=false
   dawn_alpha=0.
+  dawn_on_peak=Callable()
+  if cover_hud and is_instance_valid(canvas) and canvas.get_parent()==h.overlay:
+   canvas.reparent(h.ui,false)
+  cover_hud=false
  if is_instance_valid(canvas):
   canvas.visible=active or dawn_active
   canvas.queue_redraw()
@@ -119,9 +138,18 @@ func tick_dawn(dt:float):
 
 func _rect_glow(ctrl:Control,origin:Vector2,sz:float,x:float,y:float,w:float,h_f:float,a:float):
  var r=Rect2(origin+Vector2(x*sz,y*sz),Vector2(w*sz,h_f*sz))
- ctrl.draw_rect(r.grow(5.5),Color(.46,.72,1.,a*.11),true)
- ctrl.draw_rect(r.grow(2.2),Color(.72,.88,1.,a*.24),true)
- ctrl.draw_rect(r,Color(.95,.97,1.,a),true)
+ var along=Vector2.RIGHT if w>h_f else Vector2.DOWN
+ var breadth=minf(w,h_f)*sz
+ var start=r.position+along.orthogonal().abs()*breadth*.5
+ var finish=start+along*maxf(w,h_f)*sz
+ var seed_v=(x+y)*83.
+ var index=int(t*Pen.BOIL_FPS)
+ var path=Pen.make_sketch_line(start,finish,13,1.1,index,seed_v)
+ Pen.draw_chalk_stroke(ctrl,path,breadth,a*.92,.26,index,seed_v,Pen.CHALK_WHITE)
+ for j in 3:
+  var shift=along.orthogonal()*breadth*(j-1)*.35
+  var trail=Pen.make_sketch_line(start+shift-along*2.,finish+shift+along*2.,15,1.3,index,seed_v+j)
+  ctrl.draw_polyline(trail,Color(1.,1.,1.,a*.63),1.5,true)
 
 func _draw_glyph_xing(ctrl:Control,origin:Vector2,sz:float,a:float):
  # Top architectural 日 box with iconic circular dot inside (Girls' Last Tour Ep.01 title font)
@@ -131,9 +159,10 @@ func _draw_glyph_xing(ctrl:Control,origin:Vector2,sz:float,a:float):
  _rect_glow(ctrl,origin,sz,.805,.00,.135,.46,a)
  var dot_c=origin+Vector2(.50*sz,.228*sz)
  var dot_r=.092*sz
- ctrl.draw_circle(dot_c,dot_r+6.0,Color(.46,.72,1.,a*.12))
- ctrl.draw_circle(dot_c,dot_r+2.4,Color(.72,.88,1.,a*.24))
- ctrl.draw_circle(dot_c,dot_r,Color(.96,.98,1.,a))
+ var index=int(t*Pen.BOIL_FPS)
+ var loop=Pen.make_sketch_oval(dot_c,dot_r,dot_r,-.06,index,19.)
+ ctrl.draw_circle(dot_c,dot_r,Color(.96,.98,1.,a*.86))
+ Pen.draw_chalk_stroke(ctrl,loop,2.3,a,.19,index,19.)
  # Bottom architectural 生
  _rect_glow(ctrl,origin,sz,.00,.555,.135,.175,a)
  _rect_glow(ctrl,origin,sz,.125,.635,.775,.046,a)
